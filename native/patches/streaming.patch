@@ -1,0 +1,336 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5f8847f..fd091bc 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -138,3 +138,7 @@ if(Python3_Interpreter_FOUND)
+ endif()
+ 
+ #add_subdirectory(examples/stream)
++
++add_executable(voxtral-live-worker src/live-worker.cpp)
++target_link_libraries(voxtral-live-worker PRIVATE voxtral_lib)
++install(TARGETS voxtral-live-worker RUNTIME DESTINATION bin)
+diff --git a/include/voxtral.h b/include/voxtral.h
+index 627f545..405d725 100644
+--- a/include/voxtral.h
++++ b/include/voxtral.h
+@@ -101,6 +101,7 @@ struct voxtral_model;
+ // ============================================================================
+ 
+ struct voxtral_context_params {
++    bool                 live = false;
+     int32_t              n_threads  = 0;
+     voxtral_log_level    log_level  = voxtral_log_level::info;
+     voxtral_log_callback logger     = nullptr;
+@@ -152,6 +153,10 @@ bool voxtral_transcribe_audio(
+     int32_t            max_tokens,
+     voxtral_result   & result);
+ 
++bool voxtral_live_reset(voxtral_context & ctx);
++bool voxtral_live_push(voxtral_context & ctx, const std::vector<float> & audio, bool final,
++    const std::function<void(const std::string &)> & emit);
++
+ #endif // __cplusplus
+ 
+ #endif // VOXTRAL_H
+--- a/src/voxtral.cpp
++++ b/src/voxtral.cpp
+@@ -172,11 +172,27 @@
+ // Context structure
+ // ============================================================================
+ 
++static constexpr int32_t LIVE_ENC_CAPACITY = 1024;
+ struct voxtral_context {
+     voxtral_model        * model     = nullptr;
+     voxtral_log_level      log_level = voxtral_log_level::info;
+     voxtral_log_callback   logger    = nullptr;
+     int32_t                n_threads = 4;
++
++    // Live dictation state. Decoder capacity covers recordings up to 60 seconds.
++    int32_t dec_capacity = VOXTRAL_DEC_WINDOW;
++    bool live = false;
++    ggml_tensor * live_k = nullptr;
++    ggml_tensor * live_v = nullptr;
++    int32_t live_cached = 0;
++    int32_t live_skip = 0;
++    int32_t live_mel_done = 0;
++    int32_t live_pos = 0;
++    int32_t live_token = VOXTRAL_TOKEN_STREAMING_PAD;
++    bool live_prefilled = false;
++    bool live_eos = false;
++    std::vector<float> live_audio;
++    std::vector<int32_t> live_tokens;
+ 
+     // Backend
+     ggml_backend_t         backend      = nullptr;
+@@ -1054,6 +1070,8 @@
+     if (gpu == voxtral_gpu_backend::none && model && model->weights_on_gpu) {
+         gpu = model->gpu_type;
+     }
++    ctx->live = params.live;
++    ctx->dec_capacity = params.live ? 1024 : VOXTRAL_DEC_WINDOW;
+     ctx->gpu_type = voxtral_gpu_backend::none;
+ 
+     // GPU compute backend (registry): match the requested backend, or any GPU.
+@@ -1100,7 +1118,7 @@
+ 
+     // Allocate persistent tensors: encoder chunk output, decoder logits, KV cache
+     {
+-        constexpr size_t n_tensors = 5;
++        constexpr size_t n_tensors = 7;
+         ggml_init_params p = {
+             /*.mem_size  =*/ ggml_tensor_overhead() * n_tensors,
+             /*.mem_buffer=*/ nullptr,
+@@ -1128,13 +1146,18 @@
+         const int32_t kv_dim = ctx->model->hp.dec_kv_heads * ctx->model->hp.dec_head_dim;  // 1024
+         const int32_t kv_layers = ctx->model->hp.dec_layers;
+         ctx->kv_self_k = ggml_new_tensor_3d(ctx->ctx_persistent, GGML_TYPE_F32,
+-            kv_dim, VOXTRAL_DEC_WINDOW, kv_layers);
++            kv_dim, ctx->dec_capacity, kv_layers);
+         ggml_set_name(ctx->kv_self_k, "kv_self_k");
+ 
+         ctx->kv_self_v = ggml_new_tensor_3d(ctx->ctx_persistent, GGML_TYPE_F32,
+-            kv_dim, VOXTRAL_DEC_WINDOW, kv_layers);
++            kv_dim, ctx->dec_capacity, kv_layers);
+         ggml_set_name(ctx->kv_self_v, "kv_self_v");
+ 
++        if (ctx->live) {
++            ctx->live_k = ggml_new_tensor_4d(ctx->ctx_persistent, GGML_TYPE_F16,
++                VOXTRAL_ENC_HEAD_DIM, VOXTRAL_ENC_KV_HEADS, LIVE_ENC_CAPACITY, VOXTRAL_ENC_LAYERS);
++            ctx->live_v = ggml_dup_tensor(ctx->ctx_persistent, ctx->live_k);
++        }
+         ctx->buf_persistent = ggml_backend_alloc_ctx_tensors(ctx->ctx_persistent, ctx->backend);
+         if (!ctx->buf_persistent) {
+             fprintf(stderr, "voxtral: failed to allocate persistent buffer\n");
+@@ -1232,7 +1255,7 @@
+     if (!ctx || shift <= 0 || !ctx->kv_self_k || !ctx->kv_self_v) {
+         return;
+     }
+-    const int32_t window = VOXTRAL_DEC_WINDOW;
++    const int32_t window = ctx->dec_capacity;
+     if (shift >= window) {
+         clear_kv_cache(ctx);
+         return;
+@@ -1526,6 +1549,12 @@
+     ggml_tensor * x = ggml_permute(gctx, x_len_first, 1, 0, 2, 3); // [enc_dim, seq_len, 1]
+     x = ggml_cont(gctx, x);
+     x = ggml_reshape_2d(gctx, x, model->hp.enc_dim, seq_len);
++    if (ctx->live && ctx->live_skip) {
++        seq_len -= ctx->live_skip;
++        x = ggml_cont(gctx, ggml_view_2d(gctx, x, model->hp.enc_dim, seq_len,
++            x->nb[1], ctx->live_skip * x->nb[1]));
++    }
++    const int32_t past = ctx->live ? ctx->live_cached : 0;
+     // Offline Whisper encoder: add fixed sinusoidal positional embeddings to the
+     // conv output (it uses absolute positions, not RoPE).
+     if (model->hp.is_offline && model->enc_pos_embedding) {
+@@ -1544,7 +1573,7 @@
+     // Whisper encoder uses full bidirectional attention, so no mask is created.
+     ggml_tensor * enc_attn_mask_f16 = nullptr;
+     if (!model->hp.is_offline) {
+-        ggml_tensor * enc_attn_mask = ggml_new_tensor_2d(gctx, GGML_TYPE_F32, seq_len, seq_len);
++        ggml_tensor * enc_attn_mask = ggml_new_tensor_2d(gctx, GGML_TYPE_F32, past + seq_len, seq_len);
+         ggml_set_name(enc_attn_mask, "enc_attn_mask");
+         ggml_backend_sched_set_tensor_backend(ctx->sched_encoder, enc_attn_mask, ctx->backend);
+         enc_attn_mask_f16 = ggml_cast(gctx, enc_attn_mask, GGML_TYPE_F16);
+@@ -1584,10 +1613,21 @@
+                 e_hd, 0, 0, hp.enc_rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+         }
+ 
++        v = ggml_reshape_3d(gctx, v, e_hd, e_kv_heads, seq_len);
++        if (ctx->live) {
++            auto cache = [&](ggml_tensor * value, ggml_tensor * storage) {
++                ggml_tensor * dst = ggml_view_3d(gctx, storage, e_hd, e_kv_heads, seq_len,
++                    storage->nb[1], storage->nb[2], i * storage->nb[3] + past * storage->nb[2]);
++                ggml_build_forward_expand(gf, ggml_cpy(gctx, value, dst));
++                return ggml_view_3d(gctx, storage, e_hd, e_kv_heads, past + seq_len,
++                    storage->nb[1], storage->nb[2], i * storage->nb[3]);
++            };
++            k = cache(k, ctx->live_k);
++            v = cache(v, ctx->live_v);
++        }
+         q = ggml_permute(gctx, q, 0, 2, 1, 3); // [hd, seq_len, e_heads]
+         k = ggml_permute(gctx, k, 0, 2, 1, 3); // [hd, seq_len, e_kv_heads]
+ 
+-        v = ggml_reshape_3d(gctx, v, e_hd, e_kv_heads, seq_len);
+         v = ggml_permute(gctx, v, 0, 2, 1, 3); // [hd, seq_len, e_kv_heads]
+ 
+         const float scale = 1.0f / sqrtf((float)e_hd);
+@@ -2080,7 +2120,12 @@
+         return false;
+     }
+     set_inputs(gf);
+-    ggml_backend_sched_graph_compute(sched, gf);
++    if (ggml_backend_sched_graph_compute(sched, gf) != GGML_STATUS_SUCCESS) {
++        LOG_ERR(ctx, "Vulkan graph computation failed");
++        ggml_backend_sched_reset(sched);
++        ggml_free(gctx);
++        return false;
++    }
+     ggml_backend_sched_reset(sched);
+     ggml_free(gctx);
+     return true;
+@@ -2164,19 +2209,26 @@
+     // Set encoder sliding causal mask (local to chunk)
+     ggml_tensor * mask_t = find_tensor_in_graph(gf, "enc_attn_mask");
+     if (mask_t) {
+-        std::vector<float> mask((size_t) chunk_seq_len * chunk_seq_len);
++        const int32_t past = ctx->live ? ctx->live_cached : 0;
++        const int32_t total = past + chunk_seq_len;
++        std::vector<float> mask((size_t) chunk_seq_len * total);
+         for (int32_t q = 0; q < chunk_seq_len; ++q) {
+-            const int32_t min_kv = std::max<int32_t>(0, q - (VOXTRAL_ENC_WINDOW - 1));
+-            for (int32_t kv = 0; kv < chunk_seq_len; ++kv) {
+-                const bool allow = (kv <= q) && (kv >= min_kv);
+-                mask[(size_t) q * chunk_seq_len + kv] = allow ? 0.0f : -INFINITY;
++            const int32_t min_kv = std::max<int32_t>(0, past + q - (VOXTRAL_ENC_WINDOW - 1));
++            for (int32_t kv = 0; kv < total; ++kv) {
++                const bool allow = (kv <= past + q) && (kv >= min_kv);
++                mask[(size_t) q * total + kv] = allow ? 0.0f : -INFINITY;
+             }
+         }
+         ggml_backend_tensor_set(mask_t, mask.data(), 0, mask.size() * sizeof(float));
+     }
+ 
+     // Compute
+-    ggml_backend_sched_graph_compute(ctx->sched_encoder, gf);
++    if (ggml_backend_sched_graph_compute(ctx->sched_encoder, gf) != GGML_STATUS_SUCCESS) {
++        LOG_ERR(ctx, "Vulkan graph computation failed");
++        ggml_backend_sched_reset(ctx->sched_encoder);
++        ggml_free(gctx);
++        return false;
++    }
+     ggml_backend_sched_reset(ctx->sched_encoder);
+     ggml_free(gctx);
+ 
+@@ -2365,7 +2417,12 @@
+         return false;
+     }
+ 
+-    ggml_backend_sched_graph_compute(ctx->sched_adapter, gf);
++    if (ggml_backend_sched_graph_compute(ctx->sched_adapter, gf) != GGML_STATUS_SUCCESS) {
++        LOG_ERR(ctx, "Vulkan graph computation failed");
++        ggml_backend_sched_reset(ctx->sched_adapter);
++        ggml_free(gctx);
++        return false;
++    }
+     ggml_backend_sched_reset(ctx->sched_adapter);
+     ggml_free(gctx);
+ 
+@@ -2387,7 +2444,7 @@
+ {
+     LOG_INFO(ctx, "decoder prefill: %d tokens", n_tokens);
+ 
+-    if (n_tokens > VOXTRAL_DEC_WINDOW) {
++    if (n_tokens > ctx->dec_capacity) {
+         LOG_ERR(ctx, "decoder prefill: n_tokens=%d exceeds DEC_WINDOW=%d", n_tokens, VOXTRAL_DEC_WINDOW);
+         return false;
+     }
+@@ -2411,7 +2468,7 @@
+     }
+ 
+     ggml_backend_tensor_get(ctx->decoder_logits, logits_out, 0, VOXTRAL_VOCAB_SIZE * sizeof(float));
+-    ctx->kv_used = std::min(n_tokens, VOXTRAL_DEC_WINDOW);
++    ctx->kv_used = std::min(n_tokens, ctx->dec_capacity);
+ 
+     LOG_INFO(ctx, "decoder prefill done");
+     return true;
+@@ -2429,9 +2486,9 @@
+     float           * logits_out,   // [vocab_size] — optional, full logits readback
+     int32_t         * token_out)    // optional — greedy argmax token (cheap readback)
+ {
+-    if (ctx->kv_used >= VOXTRAL_DEC_WINDOW) {
++    if (ctx->kv_used >= ctx->dec_capacity) {
+         kv_cache_shift_left(ctx, 1);
+-        ctx->kv_used = VOXTRAL_DEC_WINDOW - 1;
++        ctx->kv_used = ctx->dec_capacity - 1;
+     }
+ 
+     static thread_local std::vector<uint8_t> step_meta_buf;
+@@ -2802,3 +2859,86 @@
+     return voxtral_transcribe_from_audio(
+         ctx, audio.data(), (int32_t) audio.size(), max_tokens, result, false);
+ }
++
++// Live PCM input. Encoder KV and decoder KV persist between pushes. Conv overlap
++// retains the causal stem's receptive field; only completed STFT frames advance.
++bool voxtral_live_reset(voxtral_context & ctx) {
++    if (!ctx.live || ctx.model->hp.is_offline || ctx.gpu_type != voxtral_gpu_backend::vulkan) return false;
++    clear_kv_cache(&ctx);
++    ctx.live_cached = ctx.live_skip = ctx.live_mel_done = ctx.live_pos = 0;
++    ctx.live_prefilled = ctx.live_eos = false;
++    ctx.live_token = VOXTRAL_TOKEN_STREAMING_PAD;
++    ctx.live_tokens.clear();
++    ctx.live_audio.assign(VOXTRAL_N_LEFT_PAD_TOKENS * VOXTRAL_RAW_AUDIO_LENGTH_PER_TOK, 0.0f);
++    return true;
++}
++
++bool voxtral_live_push(voxtral_context & ctx, const std::vector<float> & audio, bool final,
++    const std::function<void(const std::string &)> & emit) {
++    if (!ctx.live || ctx.live_audio.empty() || audio.size() > 16000) return false;
++    ctx.live_audio.insert(ctx.live_audio.end(), audio.begin(), audio.end());
++    constexpr int left = VOXTRAL_N_LEFT_PAD_TOKENS * VOXTRAL_RAW_AUDIO_LENGTH_PER_TOK;
++    if (ctx.live_audio.size() > left + 60 * VOXTRAL_SAMPLE_RATE) return false;
++    if (final) {
++        int align = (1280 - ctx.live_audio.size() % 1280) % 1280;
++        ctx.live_audio.resize(ctx.live_audio.size() + align + VOXTRAL_N_RIGHT_PAD_TOKENS * 1280, 0.0f);
++    }
++    const int complete = final ? ctx.live_audio.size() / 160 : (ctx.live_audio.size() - 200) / 160 + 1;
++    const int end = complete / 8 * 8;
++    // Keep first prefill's audio features together, including all 39 prompt positions.
++    if (end < 39 * 8) return true;
++    while (ctx.live_mel_done < end && !ctx.live_eos) {
++        const int stop = std::min(end, ctx.live_mel_done + (ctx.live_prefilled ? 64 : 320));
++        const int begin = std::max(0, ctx.live_mel_done - 8);
++        const int frames = stop - begin;
++        const int samples = std::min<int>(ctx.live_audio.size() - begin * 160, frames * 160 + 200);
++        std::vector<float> mel;
++        int computed = 0;
++        compute_mel_even(ctx, ctx.live_audio.data() + begin * 160, samples, mel, computed);
++        std::vector<float> input(VOXTRAL_NUM_MEL_BINS * frames);
++        for (int m = 0; m < VOXTRAL_NUM_MEL_BINS; ++m)
++            std::copy_n(mel.data() + m * computed, frames, input.data() + m * frames);
++        // Bound encoder cache to its trained 750-frame attention window.
++        if (ctx.live_cached > VOXTRAL_ENC_WINDOW - 1) {
++            const int keep = VOXTRAL_ENC_WINDOW - 1;
++            for (auto storage : {ctx.live_k, ctx.live_v}) {
++                std::vector<uint8_t> scratch(keep * storage->nb[2]);
++                for (int layer = 0; layer < VOXTRAL_ENC_LAYERS; ++layer) {
++                    const size_t base = layer * storage->nb[3];
++                    ggml_backend_tensor_get(storage, scratch.data(),
++                        base + (ctx.live_cached - keep) * storage->nb[2], scratch.size());
++                    ggml_backend_tensor_set(storage, scratch.data(), base, scratch.size());
++                }
++            }
++            ctx.live_cached = keep;
++        }
++        ctx.live_skip = (ctx.live_mel_done - begin) / 2;
++        int produced = 0;
++        if (!run_encoder_chunk(&ctx, input.data(), frames, ctx.live_mel_done / 2, &produced)) return false;
++        ctx.live_cached += produced;
++        if (!alloc_encoder_output(&ctx, produced)) return false;
++        std::vector<float> encoded(produced * VOXTRAL_ENC_DIM);
++        ggml_backend_tensor_get(ctx.encoder_chunk_output, encoded.data(), 0, encoded.size() * sizeof(float));
++        ggml_backend_tensor_set(ctx.encoder_output, encoded.data(), 0, encoded.size() * sizeof(float));
++        ctx.enc_seq_used = produced;
++        if (!run_adapter(&ctx)) return false;
++        int local_pos = 0;
++        if (!ctx.live_prefilled) {
++            std::vector<int32_t> prompt(38, VOXTRAL_TOKEN_STREAMING_PAD);
++            prompt[0] = VOXTRAL_TOKEN_BOS;
++            std::vector<float> logits(VOXTRAL_VOCAB_SIZE);
++            if (!run_decoder_prefill(&ctx, prompt.data(), 38, logits.data())) return false;
++            ctx.live_prefilled = true;
++            ctx.live_pos = local_pos = 38;
++        }
++        for (; local_pos < ctx.dec_seq_len; ++local_pos, ++ctx.live_pos) {
++            if (ctx.live_pos >= ctx.dec_capacity) return false;
++            if (!run_decoder_step(&ctx, ctx.live_token, ctx.live_pos, local_pos, nullptr, &ctx.live_token)) return false;
++            if (ctx.live_token == VOXTRAL_TOKEN_EOS) { ctx.live_eos = true; break; }
++            ctx.live_tokens.push_back(ctx.live_token);
++            emit(decode_tokens(*ctx.model, {ctx.live_token}));
++        }
++        ctx.live_mel_done = stop;
++    }
++    return true;
++}

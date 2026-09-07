@@ -1,0 +1,127 @@
+{
+  description = "Voxmasq: local and hosted streaming dictation";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  outputs =
+    { self, nixpkgs }:
+    let
+      systems = [ "x86_64-linux" ];
+      eachSystem = nixpkgs.lib.genAttrs systems;
+      clean =
+        path:
+        nixpkgs.lib.cleanSourceWith {
+          src = path;
+          filter =
+            path: type:
+            builtins.baseNameOf path != "__pycache__"
+            && !(nixpkgs.lib.hasSuffix ".pyc" path)
+            && nixpkgs.lib.cleanSourceFilter path type;
+        };
+    in
+    {
+      packages = eachSystem (
+        system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+          python = pkgs.python3.withPackages (p: [
+            p.websockets
+            p.tomli-w
+          ]);
+          runtime = pkgs.callPackage ./nix/voxtral.nix { };
+          model = pkgs.callPackage ./nix/voxtral-model.nix { };
+          package =
+            withLocal:
+            pkgs.stdenvNoCC.mkDerivation {
+              pname = "voxmasq";
+              version = "0.1.0";
+              dontUnpack = true;
+              nativeBuildInputs = [ pkgs.makeWrapper ];
+              installPhase = ''
+                mkdir -p $out/bin $out/lib/voxmasq $out/share/doc/voxmasq $out/share/systemd/user
+                cp -r ${clean ./voxmasq} $out/lib/voxmasq/voxmasq
+                cp ${./README.md} $out/share/doc/voxmasq/README.md
+                cp ${./LICENSE} $out/share/doc/voxmasq/LICENSE
+                cp ${./THIRD_PARTY.md} $out/share/doc/voxmasq/THIRD_PARTY.md
+                mkdir -p $out/share/doc/voxmasq/native
+                cp ${./native/LICENSE.voxtral.cpp} $out/share/doc/voxmasq/native/LICENSE.voxtral.cpp
+                cp ${./native/LICENSE.ggml} $out/share/doc/voxmasq/native/LICENSE.ggml
+                cp ${./native/LICENSE.model} $out/share/doc/voxmasq/native/LICENSE.model
+                cp -r ${./docs} $out/share/doc/voxmasq/docs
+                cp -r ${./examples} $out/share/doc/voxmasq/examples
+                makeWrapper ${python}/bin/python $out/bin/voxmasq \
+                  --add-flags '-m voxmasq' \
+                  --prefix PYTHONPATH : $out/lib/voxmasq \
+                  --set VOXMASQ_DEFAULT_BACKEND ${if withLocal then "voxtral-local" else "voxtral-api"} \
+                  ${pkgs.lib.optionalString withLocal "--set VOXMASQ_MODEL ${model}"} \
+                  --prefix PATH : ${pkgs.lib.makeBinPath ([ pkgs.pipewire ] ++ pkgs.lib.optional withLocal runtime)}
+                substitute ${./packaging/voxmasq.service} $out/share/systemd/user/voxmasq.service \
+                  --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
+              '';
+              meta = {
+                description = "Streaming dictation with Voxtral, locally or through Mistral";
+                mainProgram = "voxmasq";
+                license = pkgs.lib.licenses.mit;
+                platforms = systems;
+              };
+            };
+        in
+        {
+          default = package true;
+          voxmasq = package true;
+          api = package false;
+          voxtral-runtime = runtime;
+          voxtral-model = model;
+          sample = pkgs.callPackage ./nix/sample.nix { };
+        }
+      );
+      devShells = eachSystem (
+        system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [
+              (pkgs.python3.withPackages (p: [
+                p.websockets
+                p.tomli-w
+                p.pytest
+                p.pytest-asyncio
+              ]))
+              pkgs.ruff
+              pkgs.nixfmt
+              pkgs.pipewire
+            ];
+          };
+        }
+      );
+      checks = eachSystem (
+        system:
+        let
+          pkgs = import nixpkgs { inherit system; };
+        in
+        {
+          unit =
+            pkgs.runCommand "voxmasq-tests"
+              {
+                nativeBuildInputs = [
+                  (pkgs.python3.withPackages (p: [
+                    p.websockets
+                    p.tomli-w
+                    p.pytest
+                    p.pytest-asyncio
+                  ]))
+                  pkgs.ruff
+                ];
+              }
+              ''
+                cp -r ${clean ./voxmasq} voxmasq
+                cp -r ${clean ./tests} tests
+                chmod -R u+w voxmasq tests
+                ruff check voxmasq tests
+                PYTHONPATH=$PWD pytest -q tests
+                touch $out
+              '';
+        }
+      );
+    };
+}

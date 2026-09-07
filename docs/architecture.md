@@ -1,0 +1,128 @@
+# Architecture
+
+Voxmasq has a CLI and a systemd user service. The service runs `voxmasq daemon`;
+both use the same Python package. Backend-specific inference lives behind a small
+adapter interface. Keymasq is an optional output adapter, not a configuration
+integration.
+
+```mermaid
+flowchart LR
+    CLI[CLI controls] -->|private Unix socket| Controller[Daemon]
+    Capture[PipeWire capture] --> Controller
+    Controller --> Local[Native Voxtral worker]
+    Controller --> API[Mistral realtime API]
+    Local --> Output[Text output]
+    API --> Output
+    Output --> Keymasq[Existing Keymasq session]
+    Output --> Terminal[stdout]
+```
+
+## Responsibilities
+
+- `cli.py` parses commands and provides the interactive configuration and demo.
+- `config.py` validates and atomically saves Voxmasq settings and private credentials.
+- `daemon.py` owns the control socket, selected backend, and recording state.
+- `recording.py` coordinates capture, backend, text output, flush, and cancellation.
+- `audio.py` captures 16 kHz mono float PCM or replays a WAV with sample-count pacing.
+- `backends/` contains descriptors and independently imported inference adapters.
+- `output.py` sends literal text to stdout or one tracked Keymasq connection.
+- `native/` contains the worker and maintained patches to pinned voxtral.cpp.
+- `nix/` pins the native runtime, model, and optional test sample.
+
+The daemon and demo use the same recording function. A private single-instance
+lock prevents duplicate daemons or a concurrent demo loading a second model.
+Control commands remain responsive while inference and output run asynchronously.
+
+## Backend interface
+
+A descriptor declares the backend name, description, settings, recording limit,
+and finalization deadline. Settings declare their type through a default value,
+optional allowed choices, and whether configuration requires private credentials.
+The CLI discovers its setup fields from the descriptor.
+
+An adapter implements:
+
+| Method/property | Contract |
+| --- | --- |
+| `validate()` | Check local configuration/dependencies without recording or paid inference |
+| `prepare()` | Become ready; idempotent when already prepared |
+| `ready` | Whether preparation succeeded and the backend remains usable |
+| `begin(emit)` | Begin one session, emitting append-only text through the callback |
+| `send(pcm)` | Accept little-endian float PCM with backpressure |
+| `finish()` | Flush once, complete the session, return backend metrics |
+| `cancel()` | End the session and discard remaining work |
+| `close()` | Release connections/processes and all inference resources |
+
+To add a backend, add its adapter and descriptor in `backends/__init__.py`, plus
+protocol and lifecycle tests. CLI syntax remains `backend set NAME` and
+`backend configure NAME`, with settings under `[backends.NAME]`. There is no
+external plugin loader. The initial release ships only `voxtral-local` and
+`voxtral-api`.
+
+## Local inference
+
+The Nix package builds pinned voxtral.cpp against its pinned ggml Vulkan backend.
+The pinned Q4_K GGUF is fetched and hash-checked automatically. Model weights stay
+quantized; small model tensors, activations, and caches retain their normal
+floating-point formats. The worker requires a Vulkan device and has no automatic
+CPU or higher-precision model fallback.
+
+`vulkan-cache.patch` replaces CPU memory accesses against device cache storage
+with backend-safe operations. `streaming.patch` adds incremental encoder and
+decoder state, convolution overlap, completed-STFT-frame handling, and graph-error
+checks. The encoder retains its 750-frame attention window. The live decoder has
+1024 cache positions, sufficient for 60 seconds plus model padding.
+
+The worker stays loaded between completed recordings. Cancelling reaps it to
+isolate any pending native work; the next start reloads it before capture opens.
+Switching to the API or shutting down reaps the worker and releases its GPU memory.
+
+The private pipe protocol starts with a version handshake. Each event contains
+its tag, recording ID, and payload. Text bytes pass through an incremental UTF-8
+decoder. Audio acknowledgements report processed samples; the controller waits
+for each packet's acknowledgement. EOF, truncated packets, invalid IDs, and native
+errors fail the recording. The native process is owned by the daemon, never shared
+with unrelated clients.
+
+## Hosted inference
+
+The API adapter uses Mistral's Voxtral realtime endpoint with a 480 ms target
+delay. It converts float PCM into PCM16 wire audio and forwards text deltas
+immediately. Finish sends flush/end in order and waits for completion without
+appending the provider's final transcript a second time.
+
+The API backend validates credentials without making an inference call. Each
+recording opens its own authenticated connection; idle mode has none. No local
+model or inference worker is started by this adapter. There is no automatic
+fallback between local inference and the paid API.
+
+## States and limits
+
+States are `starting`, `idle`, `connecting`, `recording`, `flushing`, `draining`,
+`switching`, and `error`. Only recording opens capture. Stop while connecting
+cancels startup before capture can open. Stop during capture closes it, flushes
+recognition, and drains output. Repeated starts/stops are idempotent where
+applicable; starts while finishing fail as busy. Toggle while finishing is a no-op.
+
+Live capture has a bounded queue of at most five seconds of audio. Overflow fails
+explicitly. Sample replay uses backpressure at the same queue. Local packets are
+acknowledged after processing; API socket writes use transport backpressure.
+Output buffering is capped at 16,384 pending characters. Ordered Keymasq playback
+has no artificial duration deadline, but the pending-text bound still applies.
+
+Local finalization has a 30-second deadline; API finalization has 60 seconds.
+Control-client waiting is independent and does not cancel a recording on timeout.
+A failure closes capture and cancels owned pending output without replaying text.
+The daemon remains available for status and recovery. An unusable local backend
+requires selecting a backend again; ordinary cancellation allows the next start.
+
+Both initial descriptors limit recording to 60 seconds. The limit performs a
+normal stop/flush, not hidden segmentation. Longer local recordings require a
+validated decoder cache change and are not enabled by configuration alone.
+
+## Configuration ownership
+
+Only explicit Voxmasq configuration commands write its TOML/credential files.
+Backend changes persist and apply to the running idle daemon. Configuration is
+strictly validated; there is no implicit import of old prototype settings.
+Keymasq configuration and lifecycle are entirely user-owned.

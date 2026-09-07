@@ -1,0 +1,331 @@
+import argparse
+import asyncio
+import getpass
+import json
+import signal
+import sys
+from pathlib import Path
+
+from . import __version__
+from .audio import microphones
+from .backends import BACKENDS
+from .config import atomic_write, config_path, credential_path, load, save
+from .daemon import Daemon, control
+from .process import instance_lock
+from .recording import record
+
+
+def parser():
+    p = argparse.ArgumentParser(description="Voxmasq streaming dictation")
+    p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("--config", type=Path, default=config_path())
+    sub = p.add_subparsers(dest="command", required=True)
+    for name in ("daemon", "demo"):
+        s = sub.add_parser(name)
+        s.add_argument("--backend", choices=BACKENDS)
+        s.add_argument("--microphone")
+        if name == "daemon":
+            s.add_argument("--output", choices=["keymasq", "stdout"])
+        else:
+            s.add_argument("--seconds", type=float)
+            s.add_argument("--sample", type=Path)
+            s.add_argument("--fast", action="store_true")
+    for name in ("start", "stop", "toggle", "cancel", "status", "shutdown"):
+        s = sub.add_parser(name)
+        s.add_argument("--json", action="store_true")
+        if name in {"start", "stop", "cancel"}:
+            s.add_argument("--wait", action="store_true")
+            s.add_argument("--timeout", type=float, default=30)
+    sub.add_parser("setup", help="Configure Voxmasq; does not configure Keymasq or enable services")
+    b = sub.add_parser("backend").add_subparsers(dest="action", required=True)
+    b.add_parser("list")
+    b.add_parser("set").add_argument("name", choices=BACKENDS)
+    s = b.add_parser("configure")
+    s.add_argument("name", choices=BACKENDS)
+    s.add_argument("--set", nargs=2, action="append", default=[], metavar=("FIELD", "VALUE"))
+    m = sub.add_parser("microphone").add_subparsers(dest="action", required=True)
+    m.add_parser("list")
+    m.add_parser("set").add_argument("name", nargs="?")
+    sub.add_parser("doctor")
+    return p
+
+
+def note(text):
+    print(text, file=sys.stderr, flush=True)
+
+
+def result(response, as_json=False):
+    if response.get("status") != "ok":
+        note(response.get("message", "Operation failed"))
+        return 3 if response.get("status") == "timeout" else 1
+    if as_json:
+        print(json.dumps(response))
+    else:
+        print(f"{response['state']} | {response['backend']} | output={response['output']}")
+        if response.get("error"):
+            note(response["error"])
+    return 0
+
+
+def prompt(label, default):
+    if not sys.stdin.isatty():
+        raise ValueError("Interactive setup needs a terminal; use configuration fields or --set")
+    return input(f"{label} [{default}]: ").strip() or str(default)
+
+
+def configure_fields(config, name, assignments=()):
+    spec = BACKENDS[name]
+    options = config.options(name)
+    if assignments:
+        for key, value in assignments:
+            if key not in spec.fields:
+                raise ValueError(f"Unknown field for {name}: {key}")
+            f = spec.fields[key]
+            options[key] = int(value) if type(f.default) is int else value
+    else:
+        for key, f in spec.fields.items():
+            if f.secret:
+                if not sys.stdin.isatty():
+                    raise ValueError("API key entry needs a terminal; use --set api_key_file PATH")
+                secret = getpass.getpass(
+                    f"{name} API key, blank keeps current credentials: "
+                ).strip()
+                if secret:
+                    if any(c.isspace() for c in secret):
+                        raise ValueError("API key cannot contain whitespace")
+                    path = credential_path(name)
+                    atomic_write(path, secret + "\n")
+                    options[key] = str(path)
+            else:
+                value = prompt(f.label, options[key])
+                options[key] = int(value) if type(f.default) is int else value
+    config.backends[name] = options
+    config.validate()
+
+
+async def choose_microphone():
+    sources = await microphones()
+    print("auto: PipeWire default")
+    for source in sources:
+        print(f"{source['description']}\n  {source['name']}")
+    return sources
+
+
+async def apply_config(config, path):
+    config.validate()
+    response = await control(
+        {"command": "configure", "config": config.as_dict(), "config_path": str(path.resolve())},
+        optional=True,
+    )
+    if response is not None:
+        return result(response)
+    BACKENDS[config.backend].create(config).validate()
+    save(config, path)
+    print(f"Saved {path}")
+    return 0
+
+
+async def demo(config, args):
+    config.output = "stdout"
+    if args.seconds is not None and not 0 < args.seconds <= BACKENDS[config.backend].max_seconds:
+        raise ValueError("--seconds must be greater than zero and at most 60")
+    if args.fast and not args.sample:
+        raise ValueError("--fast requires --sample")
+    interactive = args.seconds is None and args.sample is None
+    if interactive and not sys.stdin.isatty():
+        raise ValueError("Use a terminal, --seconds, or --sample")
+    backend = BACKENDS[config.backend].create(config)
+    with instance_lock():
+        lines = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+        reader_added = False
+        current = None
+        interrupted = False
+        stop = None
+        current_state = "idle"
+
+        def on_state(value):
+            nonlocal current_state
+            current_state = value
+            note(value)
+
+        def interrupt():
+            nonlocal interrupted
+            if interrupted or current is None:
+                if current:
+                    current.cancel()
+                else:
+                    lines.put_nowait(None)
+            else:
+                interrupted = True
+                stop.set()
+                if current_state == "connecting":
+                    current.cancel()
+                note("Flushing...")
+
+        def read_line():
+            value = sys.stdin.readline()
+            lines.put_nowait(value if value else None)
+            if not value:
+                loop.remove_reader(sys.stdin)
+
+        try:
+            note(f"Loading {config.backend}...")
+            await backend.prepare()
+            if getattr(backend, "startup_seconds", None) is not None:
+                note(f"Ready in {backend.startup_seconds:.2f}s.")
+            else:
+                note("Ready.")
+            loop.add_signal_handler(signal.SIGINT, interrupt)
+            if interactive:
+                loop.add_reader(sys.stdin, read_line)
+                reader_added = True
+            while True:
+                if interactive:
+                    note("Enter starts recording; q quits.")
+                    line = await lines.get()
+                    if line is None or line.strip().lower() == "q":
+                        break
+                stop = asyncio.Event()
+                current_state = "connecting"
+                current = asyncio.create_task(
+                    record(
+                        config,
+                        backend,
+                        stop,
+                        on_state,
+                        sample=args.sample,
+                        fast=args.fast,
+                        seconds=args.seconds or 60,
+                    )
+                )
+                waiter = asyncio.create_task(lines.get()) if interactive else None
+                try:
+                    if waiter:
+                        done, _ = await asyncio.wait(
+                            [current, waiter], return_when=asyncio.FIRST_COMPLETED
+                        )
+                        if waiter in done:
+                            if waiter.result() is None:
+                                interrupted = True
+                            stop.set()
+                            note("Flushing...")
+                    stats = await current
+                    note(json.dumps(stats))
+                except asyncio.CancelledError:
+                    note("Cancelled.")
+                    break
+                finally:
+                    if waiter:
+                        waiter.cancel()
+                        await asyncio.gather(waiter, return_exceptions=True)
+                    current = None
+                if interrupted or not interactive:
+                    break
+        finally:
+            if reader_added:
+                loop.remove_reader(sys.stdin)
+            loop.remove_signal_handler(signal.SIGINT)
+            if current:
+                current.cancel()
+                await asyncio.gather(current, return_exceptions=True)
+            await backend.close()
+    return 0
+
+
+async def dispatch(args):
+    # Controls work even if the startup config has become invalid.
+    if args.command in {"start", "stop", "toggle", "cancel", "status", "shutdown"}:
+        return result(
+            await control(
+                {
+                    "command": args.command,
+                    "wait": getattr(args, "wait", False),
+                    "timeout": getattr(args, "timeout", 30),
+                }
+            ),
+            args.json,
+        )
+    config = load(args.config)
+    if args.command in {"daemon", "demo"}:
+        for key in ("backend", "microphone", "output"):
+            if getattr(args, key, None) is not None:
+                setattr(config, key, getattr(args, key))
+        config.validate()
+        if args.command == "daemon":
+            await Daemon(config, args.config).run()
+            return 0
+        return await demo(config, args)
+    if args.command == "backend":
+        if args.action == "list":
+            for name, spec in BACKENDS.items():
+                print(f"{name}: {spec.description}")
+            return 0
+        if args.action == "set":
+            config.backend = args.name
+        else:
+            configure_fields(config, args.name, args.set)
+            BACKENDS[args.name].create(config).validate()
+        return await apply_config(config, args.config)
+    if args.command == "microphone":
+        if args.action == "list":
+            await choose_microphone()
+            return 0
+        if not args.name:
+            await choose_microphone()
+        config.microphone = args.name or prompt("Microphone node name", config.microphone)
+        return await apply_config(config, args.config)
+    if args.command == "setup":
+        for name, spec in BACKENDS.items():
+            print(f"{name}: {spec.description}")
+        config.backend = prompt("Backend", config.backend)
+        config.validate()
+        configure_fields(config, config.backend)
+        await choose_microphone()
+        config.microphone = prompt("Microphone node name", config.microphone)
+        code = await apply_config(config, args.config)
+        if code == 0:
+            print("Start the service with `systemctl --user enable --now voxmasq.service`.")
+        return code
+    if args.command == "doctor":
+        import shutil
+
+        checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}
+        backend = BACKENDS[config.backend].create(config)
+        backend.validate()
+        if config.output == "keymasq":
+            from .output import Session
+
+            session = await Session().connect(config.keymasq_socket())
+            try:
+                response = await session.request({"command": "get_status"})
+                checks["keymasq"] = response.get(
+                    "keymasqd_connected",
+                    response.get("daemon_connected", response.get("connected", False)),
+                )
+            finally:
+                await session.close()
+        print(json.dumps({"backend": config.backend, "checks": checks}, indent=2))
+        return 0 if all(checks.values()) else 1
+    raise ValueError("Unknown command")
+
+
+def main():
+    args = parser().parse_args()
+    try:
+        return asyncio.run(dispatch(args))
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, TypeError) as error:
+        note(f"Configuration error: {error}")
+        return 2
+    except Exception as error:
+        # Avoid printing HTTP responses or connection objects containing credentials.
+        from websockets.exceptions import WebSocketException
+
+        note(
+            "API connection failed; check credentials and connectivity"
+            if isinstance(error, WebSocketException)
+            else str(error)
+        )
+        return 1

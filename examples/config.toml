@@ -1,0 +1,15 @@
+backend = "voxtral-local"
+microphone = "auto"
+output = "keymasq"
+
+[backends.voxtral-local]
+chunk_ms = 160
+threads = 4
+
+[backends.voxtral-api]
+api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
+
+[keymasq]
+ordered = true
+down_ms = 2
+pause_ms = 2

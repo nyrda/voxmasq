@@ -1,0 +1,163 @@
+import asyncio
+import contextlib
+import json
+
+
+def literal_text(text: str) -> str:
+    # Dictation is text. Newlines/tabs must not become Enter/Tab keystrokes.
+    return text.replace("\r", " ").replace("\n", " ").replace("\t", " ").replace("<", "\\<")
+
+
+class Session:
+    """One owner connection, one RPC at a time, independently received events."""
+
+    async def connect(self, path):
+        try:
+            self.reader, self.writer = await asyncio.open_unix_connection(
+                str(path), limit=4 * 1024 * 1024
+            )
+        except OSError as error:
+            raise RuntimeError(
+                "Keymasq session is unavailable; start your session or use stdout output"
+            ) from error
+        self.replies = asyncio.Queue()
+        self.finished = asyncio.Queue()
+        self.lock = asyncio.Lock()
+        self.failure = None
+        self.receiver = asyncio.create_task(self._receive())
+        return self
+
+    async def _receive(self):
+        try:
+            while line := await self.reader.readline():
+                event = json.loads(line)
+                if event.get("event") == "macro_playback_finished":
+                    self.finished.put_nowait(event)
+                elif "event" not in event:
+                    self.replies.put_nowait(event)
+            raise ConnectionError("Keymasq disconnected; playback outcome may be unknown")
+        except (OSError, ValueError, ConnectionError) as exc:
+            self.failure = exc
+            self.replies.put_nowait(exc)
+            self.finished.put_nowait(exc)
+
+    async def request(self, payload):
+        async with self.lock:
+            if self.failure:
+                raise self.failure
+            self.writer.write((json.dumps(payload) + "\n").encode())
+            await self.writer.drain()
+            try:
+                reply = await asyncio.wait_for(self.replies.get(), 5)
+            except TimeoutError:
+                await self.close()
+                raise RuntimeError(
+                    "Keymasq acknowledgement timed out; not replaying text"
+                ) from None
+            if isinstance(reply, Exception):
+                raise reply
+            if reply.get("status") != "ok":
+                raise RuntimeError(reply.get("message", "Keymasq request failed"))
+            return reply
+
+    async def completion(self, playback_id):
+        if self.failure:
+            raise self.failure
+        # Events can arrive before their acceptance response. The queue preserves them.
+        event = await self.finished.get()
+        if isinstance(event, Exception):
+            raise event
+        if event.get("playback_id") != playback_id:
+            raise RuntimeError("Unexpected playback ID on the voice connection")
+        if event.get("state") != "completed":
+            raise RuntimeError(event.get("message", "Playback did not complete"))
+        return event
+
+    async def close(self):
+        self.writer.close()
+        with contextlib.suppress(OSError):
+            await self.writer.wait_closed()
+        self.receiver.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await self.receiver
+
+
+class Output:
+    def __init__(self, config):
+        self.config = config
+        self.pending = ""
+        self.wake = asyncio.Event()
+        self.idle = asyncio.Event()
+        self.idle.set()
+        self.error = None
+        self.session = None
+        self.task = None
+        self.chars = 0
+        self.playback_id = None
+
+    async def open(self):
+        if self.config.output == "keymasq":
+            self.session = await Session().connect(self.config.keymasq_socket())
+        self.task = asyncio.create_task(self._run())
+        return self
+
+    def append(self, text):
+        if self.error:
+            raise self.error
+        if not text:
+            return
+        if len(self.pending) + len(text) > 16384:
+            raise RuntimeError("Typing is too far behind; stopped with pending text discarded")
+        self.pending += text
+        self.idle.clear()
+        self.wake.set()
+
+    async def _run(self):
+        try:
+            while True:
+                await self.wake.wait()
+                self.wake.clear()
+                text, self.pending = self.pending, ""
+                if self.session:
+                    response = await self.session.request(
+                        {
+                            "command": "type_text",
+                            "text": literal_text(text),
+                            "track": True,
+                            "ordered": self.config.ordered,
+                            "cancel_on_disconnect": True,
+                            "down_ms": self.config.down_ms,
+                            "pause_ms": self.config.pause_ms,
+                        }
+                    )
+                    self.playback_id = response.get("playback_id")
+                    if not self.playback_id:
+                        raise RuntimeError(
+                            "Keymasq must support tracked playback requests; see docs/keymasq.md"
+                        )
+                    await self.session.completion(self.playback_id)
+                    self.playback_id = None
+                else:
+                    print(text, end="", flush=True)
+                self.chars += len(text)
+                if not self.pending:
+                    self.idle.set()
+        except Exception as exc:
+            self.error = exc
+            self.idle.set()
+
+    async def drain(self):
+        await self.idle.wait()
+        if self.error:
+            raise self.error
+
+    async def close(self):
+        self.pending = ""
+        if self.task:
+            self.task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.task
+        if self.session:
+            # Ownership is connection-scoped. Closing also cancels a request
+            # accepted by Keymasq whose acknowledgement we haven't received yet.
+            await self.session.close()
