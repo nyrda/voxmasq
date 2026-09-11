@@ -1,12 +1,17 @@
 # Voxmasq
 
-Streaming dictation for Linux, built to work with
-[Keymasq](https://github.com/nyrda/keymasq), an input customization tool for Linux.
-Voxmasq turns your speech into text. Keymasq provides global push-to-talk hotkeys
-and types the recognized text into the focused application.
+Hold a key, speak, and text appears in the focused app.
 
-Choose local inference or Mistral's hosted API. Both use the same `voxmasq` CLI,
-recording controls, and systemd user service.
+Voxmasq is streaming speech-to-text for Linux. Words show up while you talk,
+not after you stop. Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or
+send audio to Mistral's API.
+
+Typing into applications goes through [Keymasq](https://github.com/nyrda/keymasq).
+The global hold-to-talk hotkey does too. Every Linux dictation tool needs
+something that injects text. Others use ydotool or wtype. Keymasq types Unicode
+correctly, queues playback on a FIFO so overlapping output waits its turn, and
+works on Wayland and X11. The terminal demo is still the full recognition
+pipeline. It prints text instead of typing it.
 
 | Backend | Runs on | Needs |
 | --- | --- | --- |
@@ -17,16 +22,29 @@ Local inference loads the model on first dictation and keeps it in memory betwee
 recordings by default. The API-only package has no local model or inference
 runtime.
 
+The model is natively multilingual. It transcribes English, Chinese, Hindi,
+Spanish, Arabic, French, Portuguese, Russian, German, Japanese, Korean, Italian,
+and Dutch.
+
 ## Requirements
 
-- Linux on x86_64, Nix with flakes enabled, and PipeWire.
-- A Vulkan GPU driver for local inference, or a Mistral API key for hosted inference.
-- [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq), installed separately,
-  with its daemon and user session running.
+| You need | Notes |
+| --- | --- |
+| x86_64 Linux and PipeWire | No aarch64 package |
+| Nix with flakes | First local install builds the Vulkan runtime and downloads a 2.34 GiB Q4_K model |
+| Vulkan GPU, about 2.8 GiB VRAM | Tested on NixOS with an AMD RX 7900 XT using RADV. NVIDIA is untested. No CPU fallback |
+| Keymasq 0.20.0 or newer | Required to type into apps and for global hotkeys |
+| A Mistral API key | Only if you skip local inference |
+
+If you do not have Nix yet, install it from the
+[Nix download page](https://nixos.org/download/). Enable flakes by adding this
+line to `~/.config/nix/nix.conf` if it is not already there:
+
+```
+experimental-features = nix-command flakes
+```
 
 ## Install and try it
-
-Choose one package variant.
 
 For local inference and API support:
 
@@ -35,7 +53,8 @@ nix profile add github:nyrda/voxmasq
 ```
 
 Nix sets up the Python environment, builds the Vulkan runtime, and downloads the
-pinned 2.34 GiB Q4_K model. The first build can take several minutes.
+pinned 2.34 GiB Q4_K model. The first build can take several minutes. Later
+launches reuse the built runtime and downloaded model.
 
 For API use only, without local inference dependencies:
 
@@ -43,23 +62,27 @@ For API use only, without local inference dependencies:
 nix profile add github:nyrda/voxmasq#api
 ```
 
-Both packages provide the same `voxmasq` command and user service. After installing
-either variant, choose your backend and microphone, then test dictation in the
-terminal:
+Both packages provide the same `voxmasq` command and user service. After
+installing either variant, choose your backend and microphone, then test
+dictation in the terminal:
 
 ```sh
 voxmasq setup
 voxmasq demo
 ```
 
-Setup prompts for an API key if you choose the hosted backend. In the demo, Enter
-starts and stops recording, and `q` quits while idle. Ctrl+C finishes the current
-recording and exits; a second Ctrl+C cancels. The demo uses the same recording
-pipeline as the service.
+Setup prompts for an API key if you choose the hosted backend. In the demo,
+Enter starts and stops recording, and `q` quits while idle. Ctrl+C finishes the
+current recording and exits; a second Ctrl+C cancels. The demo uses the same
+recording pipeline as the service. It does not need Keymasq.
 
 ## Type into applications
 
-With your Keymasq daemon and session running, start the Voxmasq service:
+To type into the focused application you need Keymasq running. The global
+push-to-talk hotkey is bound there too.
+
+Install and start [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq)
+so its daemon and user session are running. Then start the Voxmasq service:
 
 ```sh
 systemctl --user daemon-reload
@@ -67,12 +90,18 @@ systemctl --user enable --now voxmasq.service
 voxmasq doctor
 ```
 
+`voxmasq doctor` prints JSON. It checks that `pw-record` and `pw-dump` are on
+`PATH`, and that Keymasq answers when output is `keymasq`. It does not type,
+load the model, or call the API. Exit status 0 means every check passed.
+
 If systemd cannot find the unit, [link it from your Nix profile](docs/cli.md#service).
 `voxmasq setup` saves configuration; it does not enable the service.
 
-Setup installs a **Voxmasq** superkey in Keymasq. In your Keymasq profile, select
-the key or button you want to use, choose **Super Keys** in the action picker,
-and select **Voxmasq**. Hold it to dictate; release it to finish typing.
+Setup installs a Voxmasq superkey in Keymasq. In your Keymasq profile, select
+the key or button you want, choose Super Keys in the action picker, and select
+Voxmasq. Hold it to dictate; release it to finish typing. The superkey runs
+`voxmasq start` on press and `voxmasq stop --wait` on release, so you do not add
+`--wait` yourself for that binding.
 
 You choose the binding and profile. See [Keymasq setup](docs/keymasq.md#push-to-talk)
 for the superkey definition and other recording controls.
@@ -85,14 +114,15 @@ for the superkey definition and other recording controls.
 | `voxmasq cancel` | Discard pending dictation; already typed text remains |
 | `voxmasq status` | Show the current state |
 
-Text goes to whichever application has focus when Keymasq types it. Recordings
-stop automatically after 60 seconds. Use `voxmasq stop --wait` when you need to
-wait for recognition and typing to finish.
+Text goes to whichever application has focus when Keymasq types it. Voxmasq
+does not switch or pin focus. Line breaks and tabs become spaces. Recordings
+stop automatically after 60 seconds. Use `voxmasq stop --wait` from a script
+when you need to wait for recognition and typing without the hotkey.
 
 See [Keymasq connection and bindings](docs/keymasq.md) for setup details and
-[CLI and service](docs/cli.md) for recording controls, logs, upgrades, and removal.
-The demo and service cannot run at the same time. Before returning to the demo,
-stop the service with `systemctl --user stop voxmasq.service`.
+[CLI and service](docs/cli.md) for recording controls, logs, upgrades, and
+removal. The demo and service cannot run at the same time. Before returning to
+the demo, stop the service with `systemctl --user stop voxmasq.service`.
 
 ## Configuration
 
@@ -118,25 +148,8 @@ run the command again. Switching to the API releases the local worker and its GP
 memory.
 
 Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME` when
-set. Restart the service after editing the file by hand.
-
-```toml
-backend = "voxtral-local"
-microphone = "auto"
-output = "keymasq"
-
-[backends.voxtral-local]
-chunk_ms = 160
-threads = 4
-
-[backends.voxtral-api]
-api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
-
-[keymasq]
-ordered = true
-```
-
-See the [example configuration](examples/config.toml) for more settings. Use
+set. Restart the service after editing the file by hand. See the
+[example configuration](examples/config.toml) for the full set of keys. Use
 `output = "stdout"` to print transcripts instead of typing through Keymasq.
 
 ### Release GPU memory while idle
@@ -210,6 +223,11 @@ is `x86_64-linux`.
 Local inference has been tested on NixOS with an AMD RX 7900 XT using RADV.
 NVIDIA Vulkan support has not yet been validated with Voxmasq.
 
+## Documentation
+
+- [CLI and service](docs/cli.md)
+- [Keymasq connection and bindings](docs/keymasq.md)
+- [Vocabulary and training](docs/vocabulary.md)
 - [Architecture and adding a backend](docs/architecture.md)
 - [Validation and host tests](docs/validation.md)
 
