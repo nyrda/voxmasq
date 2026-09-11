@@ -25,6 +25,10 @@ flowchart LR
 - `recording.py` coordinates capture, backend, text output, flush, and cancellation.
 - `audio.py` captures 16 kHz mono float PCM or replays a WAV with sample-count pacing.
 - `backends/` contains descriptors and independently imported inference adapters.
+- `vocabulary.py` handles TOML corrections and streaming phrase matching.
+- `vocabulary_cli.py` provides mapping commands and the terminal trainer.
+- `training.py` owns private training recordings on the daemon connection.
+- `notifications.py` sends optional desktop state notifications asynchronously.
 - `output.py` sends literal text to stdout or one tracked Keymasq connection.
 - `native/` contains the worker and maintained patches to pinned voxtral.cpp.
 - `nix/` pins the native runtime, model, and optional test sample.
@@ -73,8 +77,14 @@ decoder state, convolution overlap, completed-STFT-frame handling, and graph-err
 checks. The encoder retains its 750-frame attention window. The live decoder has
 1024 cache positions, sufficient for 60 seconds plus model padding.
 
-The worker stays loaded between completed recordings. Cancelling reaps it to
-isolate any pending native work; the next start reloads it before capture opens.
+Daemon startup and backend selection validate local dependencies without starting
+a worker or allocating model VRAM. First dictation uses the same capture and reload
+path as an evicted backend. The worker stays loaded between completed recordings
+by default. The local
+`idle_timeout_seconds` setting unloads it after an idle interval; zero disables
+unloading. The timer starts when recording/output completion returns the daemon to idle. Eviction and recording start share the control lock.
+An unloaded backend remains idle with `ready: false` and reloads on the next start.
+Cancelling reaps the worker to isolate pending native work.
 Switching to the API or shutting down reaps the worker and releases its GPU memory.
 
 The private pipe protocol starts with a version handshake. Each event contains
@@ -104,8 +114,13 @@ cancels startup before capture can open. Stop during capture closes it, flushes
 recognition, and drains output. Repeated starts/stops are idempotent where
 applicable; starts while finishing fail as busy. Toggle while finishing is a no-op.
 
-Live capture has a bounded queue of at most five seconds of audio. Overflow fails
-explicitly. Sample replay uses backpressure at the same queue. Local packets are
+Live capture normally buffers about five seconds of audio. For an unprepared
+backend whose descriptor sets `capture_during_prepare`, capture starts alongside
+preparation and buffers up to the recording limit, currently 60 seconds or about
+3.7 MiB of PCM. The local adapter enables this; API connection behavior is unchanged.
+Stopping during local reload closes capture and later transcribes all buffered
+audio. Cancellation discards it and reaps the worker. Audio remains in RAM only.
+Overflow fails explicitly. Sample replay uses backpressure at the same queue. Local packets are
 acknowledged after processing; API socket writes use transport backpressure.
 Output buffering is capped at 16,384 pending characters. Ordered Keymasq playback
 has no artificial duration deadline, but the pending-text bound still applies.
@@ -124,5 +139,34 @@ validated decoder cache change and are not enabled by configuration alone.
 
 Only explicit Voxmasq configuration commands write its TOML/credential files.
 Backend changes persist and apply to the running idle daemon. Configuration is
-strictly validated; there is no implicit import of old prototype settings.
+strictly validated.
 Keymasq configuration and lifecycle are entirely user-owned.
+
+## Notifications
+
+The daemon uses the Nix-packaged `notify-send` to display recording state.
+Listening begins at capture readiness; Finishing covers recognition flush and
+output drain. Completion, cancellation, and errors replace that notification
+with a brief result. The terminal demo uses its existing terminal status output.
+
+`[notifications] enabled = false` disables desktop notifications. Delivery is
+serialized using the returned notification ID, with pending updates coalesced
+when the notification service is slow. Calls have a two-second timeout and
+failures do not interrupt recording. Notifications contain only fixed status
+messages. Visibility and expiration are controlled by the desktop service.
+
+## Vocabulary and training
+
+Normal recordings load a vocabulary snapshot from beside the selected config,
+then apply a streaming matcher before the output adapter. The matcher buffers
+possible phrase prefixes and flushes at normal completion. Cancellation drops
+pending corrections. File reads run outside the event loop; CLI mutations use a
+file lock and atomic replacement.
+
+Training uses a private persistent control connection. The daemon reserves normal
+recording/configuration controls for its lifetime and reuses the existing backend
+and capture pipeline. A bounded in-memory output adapter collects raw recognition;
+no Keymasq connection is opened and no replacements are applied. Transcript results
+are returned only to the owning connection, never in status or normal logs.
+Disconnect and service shutdown cancel the owned recording and release capture.
+The CLI keeps marked examples in memory and saves only confirmed mapping pairs.

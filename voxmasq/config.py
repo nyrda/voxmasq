@@ -72,6 +72,7 @@ class Config:
     output: str = "keymasq"
     backends: dict = field(default_factory=dict)
     keymasq: dict = field(default_factory=dict)
+    notifications: dict = field(default_factory=dict)
 
     def options(self, name=None):
         name = name or self.backend
@@ -108,6 +109,11 @@ class Config:
             raise ValueError("output must be keymasq or stdout")
         if not isinstance(self.backends, dict) or not isinstance(self.keymasq, dict):
             raise ValueError("backends and keymasq must be configuration tables")
+        if not isinstance(self.notifications, dict):
+            raise ValueError("notifications must be a configuration table")
+        for key, value in self.notifications.items():
+            if key != "enabled" or type(value) is not bool:
+                raise ValueError(f"Invalid notification setting: {key}")
         for name, options in self.backends.items():
             if name not in BACKENDS or not isinstance(options, dict):
                 raise ValueError(f"Unknown backend configuration: {name}")
@@ -118,8 +124,8 @@ class Config:
                 f = fields[key]
                 if type(value) is not type(f.default) or (f.choices and value not in f.choices):
                     raise ValueError(f"Invalid value: backends.{name}.{key}")
-                if type(value) is int and value <= 0:
-                    raise ValueError(f"{key} must be positive")
+                if type(value) is int and value < f.minimum:
+                    raise ValueError(f"{key} must be at least {f.minimum}")
         fields = {"ordered": bool, "down_ms": int, "pause_ms": int, "session_socket": str}
         for key, value in self.keymasq.items():
             if key not in fields or type(value) is not fields[key]:
@@ -135,6 +141,7 @@ class Config:
             "output": self.output,
             "backends": self.backends,
             "keymasq": self.keymasq,
+            "notifications": self.notifications,
         }
 
 

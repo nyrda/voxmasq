@@ -5,6 +5,7 @@ output = "keymasq"
 [backends.voxtral-local]
 chunk_ms = 160
 threads = 4
+idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
 
 [backends.voxtral-api]
 api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
@@ -13,3 +14,6 @@ api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
 ordered = true
 down_ms = 2
 pause_ms = 2
+
+[notifications]
+enabled = true

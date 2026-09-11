@@ -9,10 +9,11 @@ def test_generic_backend_config_roundtrip(tmp_path):
     config = Config(
         backend="voxtral-api",
         backends={
-            "voxtral-local": {"chunk_ms": 320},
+            "voxtral-local": {"chunk_ms": 320, "idle_timeout_seconds": 0},
             "voxtral-api": {"api_key_file": "/private/key"},
         },
         keymasq={"ordered": False},
+        notifications={"enabled": False},
     )
     path = tmp_path / "config.toml"
     save(config, path)
@@ -24,6 +25,11 @@ def test_generic_backend_config_roundtrip(tmp_path):
     "config",
     [
         Config(backend="unknown"),
+        Config(backends={"voxtral-local": {"idle_timeout_seconds": -1}}),
+        Config(backends={"voxtral-local": {"threads": 0}}),
+        Config(notifications={"enabled": "yes"}),
+        Config(notifications={"unknown": True}),
+        Config(notifications=False),
         Config(backends={"voxtral-api": {"api_key": "never-store-inline"}}),
         Config(backends={"voxtral-local": {"threads": True}}),
         Config(keymasq={"ordered": "yes"}),

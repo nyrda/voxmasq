@@ -4,12 +4,15 @@ import json
 import os
 import signal
 import sys
+import time
 import uuid
 
 from .backends import BACKENDS
 from .config import load, runtime_dir, save
+from .notifications import Notifications
 from .process import instance_lock
 from .recording import record
+from .vocabulary import load as load_vocabulary, path_for
 
 
 class Daemon:
@@ -17,7 +20,9 @@ class Daemon:
         self.config, self.path = config, path
         self.backend = BACKENDS[config.backend].create(config)
         self.state = "starting"
+        self.idle_since = time.monotonic()
         self.active = None
+        self.training = False
         self.stop_capture = asyncio.Event()
         self.shutdown = asyncio.Event()
         self.lock = asyncio.Lock()
@@ -25,6 +30,7 @@ class Daemon:
         self.last_result = None
         self.error = None
         self.recording_id = None
+        self.notifications = Notifications(config.notifications.get("enabled", True))
 
     def snapshot(self):
         return {
@@ -33,21 +39,45 @@ class Daemon:
             "backend": self.config.backend,
             "ready": self.backend.ready,
             "output": self.config.output,
+            "training": self.training,
             "recording_id": self.recording_id,
             "last_result": self.last_result,
             "error": self.error,
         }
 
     def set_state(self, state):
+        previous = self.state
         self.state = state
+        if state == "idle":
+            self.idle_since = time.monotonic()
+        if state != previous:
+            if state == "recording":
+                self.notifications.show("Listening", ongoing=True)
+            elif state == "flushing":
+                self.notifications.show("Finishing…", ongoing=True)
+            elif state == "error":
+                self.notifications.show("Dictation failed. Run voxmasq status for details.")
         print(f"Voxmasq: {state}", file=sys.stderr, flush=True)
 
-    async def _record(self):
+    async def _record(self, *, sink=None):
+        attempted_inference = False
         try:
-            result = await record(self.config, self.backend, self.stop_capture, self.set_state)
+            options = {}
+            if sink is not None:
+                options["sink"] = sink
+            else:
+                mappings = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+                if mappings:
+                    options["mappings"] = mappings
+            attempted_inference = True
+            result = await record(
+                self.config, self.backend, self.stop_capture, self.set_state, **options
+            )
             self.last_result = {"recording_id": self.recording_id, "status": "completed", **result}
+            self.notifications.show("Finished")
         except asyncio.CancelledError:
             self.last_result = {"recording_id": self.recording_id, "status": "cancelled"}
+            self.notifications.show("Cancelled")
         except Exception as error:
             self.error = str(error)
             self.last_result = {
@@ -55,9 +85,36 @@ class Daemon:
                 "status": "failed",
                 "error": self.error,
             }
+            if self.backend.ready or not attempted_inference:
+                self.notifications.show("Dictation failed. Run voxmasq status for details.")
             print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
         finally:
-            self.set_state("error" if self.error and not self.backend.ready else "idle")
+            self.set_state(
+                "error" if self.error and attempted_inference and not self.backend.ready else "idle"
+            )
+
+    async def evict_idle_backend(self):
+        # Serialize eviction with start/configuration so a new recording cannot
+        # acquire a worker that is still being closed.
+        if self.lock.locked():
+            return
+        async with self.lock:
+            timeout = self.config.options().get("idle_timeout_seconds", 0)
+            running = self.active is not None and not self.active.done()
+            if (
+                timeout
+                and self.state == "idle"
+                and not running
+                and self.backend.ready
+                and time.monotonic() - self.idle_since >= timeout
+            ):
+                await self.backend.close()
+                print("Voxmasq: unloaded idle backend", file=sys.stderr, flush=True)
+
+    async def initialize_backend(self):
+        self.backend.validate()
+        if not BACKENDS[self.config.backend].capture_during_prepare:
+            await self.backend.prepare()
 
     async def configure(self, config):
         candidate = BACKENDS[config.backend].create(config)
@@ -66,8 +123,9 @@ class Daemon:
         await self.backend.close()
         self.backend = candidate
         self.config = config
+        self.notifications.enabled = config.notifications.get("enabled", True)
         try:
-            await candidate.prepare()
+            await self.initialize_backend()
             save(config, self.path)
             self.error = None
             self.set_state("idle")
@@ -86,6 +144,8 @@ class Daemon:
             self.shutdown.set()
             return self.snapshot()
         async with self.lock:
+            if self.training:
+                raise RuntimeError("Vocabulary training owns the daemon; close the trainer first")
             if self.state in {"starting", "switching"}:
                 raise RuntimeError("Backend is not ready")
             running = self.active is not None and not self.active.done()
@@ -117,6 +177,7 @@ class Daemon:
                                 "recording_id": self.recording_id,
                                 "status": "cancelled",
                             }
+                            self.notifications.show("Cancelled")
                             self.set_state("idle")
                     elif self.state == "recording":
                         self.set_state("flushing")
@@ -173,6 +234,11 @@ class Daemon:
                 timeout = request.get("timeout", 30)
                 if type(timeout) not in {int, float} or not 0 < timeout <= 3600:
                     raise ValueError("timeout must be between 0 and 3600 seconds")
+                if request.get("command") == "training":
+                    from .training import serve
+
+                    await serve(self, reader, writer, request)
+                    return
                 response = await self.command(request)
                 if request.get("wait") and request["command"] in {"start", "stop", "cancel"}:
                     response = await self.wait_for_command(request, response)
@@ -197,7 +263,7 @@ class Daemon:
             loop = asyncio.get_running_loop()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(sig, self.shutdown.set)
-            opener = asyncio.create_task(self.backend.prepare())
+            opener = asyncio.create_task(self.initialize_backend())
             stopper = asyncio.create_task(self.shutdown.wait())
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
@@ -209,6 +275,7 @@ class Daemon:
                         self.error = str(error)
                         self.set_state("error")
                 while not self.shutdown.is_set():
+                    await self.evict_idle_backend()
                     process = getattr(self.backend, "process", None)
                     if self.state == "idle" and process and process.returncode is not None:
                         self.error = "Local worker exited; select the backend again to reload"
@@ -231,6 +298,7 @@ class Daemon:
                     with contextlib.suppress(asyncio.CancelledError):
                         await self.active
                 await self.backend.close()
+                await self.notifications.close()
                 path.unlink(missing_ok=True)
                 for sig in (signal.SIGINT, signal.SIGTERM):
                     loop.remove_signal_handler(sig)

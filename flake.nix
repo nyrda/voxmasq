@@ -52,7 +52,7 @@
                   --prefix PYTHONPATH : $out/lib/voxmasq \
                   --set VOXMASQ_DEFAULT_BACKEND ${if withLocal then "voxtral-local" else "voxtral-api"} \
                   ${pkgs.lib.optionalString withLocal "--set VOXMASQ_MODEL ${model}"} \
-                  --prefix PATH : ${pkgs.lib.makeBinPath ([ pkgs.pipewire ] ++ pkgs.lib.optional withLocal runtime)}
+                  --prefix PATH : ${pkgs.lib.makeBinPath ([ pkgs.pipewire pkgs.libnotify ] ++ pkgs.lib.optional withLocal runtime)}
                 substitute ${./packaging/voxmasq.service} $out/share/systemd/user/voxmasq.service \
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
               '';

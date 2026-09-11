@@ -23,10 +23,18 @@ class FakeBackend:
         self.closed = True
 
 
+async def recording_started(app):
+    async with asyncio.timeout(1):
+        while app.state != "recording":
+            await asyncio.sleep(0.001)
+
+
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.setattr(BackendSpec, "create", lambda spec, config: FakeBackend())
-    d = daemon.Daemon(Config(output="stdout"), tmp_path / "config.toml")
+    d = daemon.Daemon(
+        Config(output="stdout", notifications={"enabled": False}), tmp_path / "config.toml"
+    )
     d.state = "idle"
     return d
 
@@ -46,7 +54,7 @@ async def test_repeated_start_and_stop_no_surprise_recording(app, monkeypatch):
 
     monkeypatch.setattr(daemon, "record", recording)
     first = await app.command({"command": "start"})
-    await asyncio.sleep(0)
+    await recording_started(app)
     second = await app.command({"command": "start"})
     assert first["recording_id"] == second["recording_id"]
     await app.command({"command": "stop"})
@@ -87,7 +95,166 @@ async def test_wait_does_not_block_cancellation(app, monkeypatch):
 
     monkeypatch.setattr(daemon, "record", recording)
     response = await app.command({"command": "start"})
-    await asyncio.sleep(0)
+    await recording_started(app)
     waiter = asyncio.create_task(app.wait_for_command({"command": "stop", "timeout": 2}, response))
     await app.command({"command": "cancel"})
     assert (await asyncio.wait_for(waiter, 1))["last_result"]["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_notifications_follow_recording_completion_and_cancellation(app, monkeypatch):
+    messages = []
+    monkeypatch.setattr(app.notifications, "show", lambda text, **kwargs: messages.append(text))
+
+    async def recording(config, backend, stop, state):
+        state("recording")
+        await stop.wait()
+        state("flushing")
+        state("draining")
+        return {}
+
+    monkeypatch.setattr(daemon, "record", recording)
+    await app.command({"command": "start"})
+    assert messages == []
+    await recording_started(app)
+    await app.command({"command": "stop"})
+    await app.active
+    assert messages == ["Listening", "Finishing…", "Finished"]
+    messages.clear()
+    await app.command({"command": "start"})
+    await recording_started(app)
+    await app.command({"command": "cancel"})
+    assert messages == ["Listening", "Cancelled"]
+
+
+@pytest.mark.asyncio
+async def test_notification_error_does_not_include_exception_content(app, monkeypatch):
+    messages = []
+    monkeypatch.setattr(app.notifications, "show", lambda text, **kwargs: messages.append(text))
+
+    async def recording(*args):
+        raise RuntimeError("private provider response")
+
+    monkeypatch.setattr(daemon, "record", recording)
+    await app.command({"command": "start"})
+    await app.active
+    assert messages == ["Dictation failed. Run voxmasq status for details."]
+
+
+@pytest.mark.asyncio
+async def test_idle_timeout_disabled_then_evicts_and_restarts(app, monkeypatch):
+    app.idle_since -= 10
+    await app.evict_idle_backend()
+    assert app.backend.ready
+    app.config.backends = {"voxtral-local": {"idle_timeout_seconds": 5}}
+    app.set_state("recording")
+    await app.evict_idle_backend()
+    assert app.backend.ready
+    app.state = "idle"
+    await app.evict_idle_backend()
+    assert app.state == "idle" and not app.backend.ready and app.backend.closed
+
+    async def recording(config, backend, stop, state):
+        state("recording")
+        await backend.prepare()
+        await stop.wait()
+        return {}
+
+    monkeypatch.setattr(daemon, "record", recording)
+    await app.command({"command": "start"})
+    await recording_started(app)
+    assert app.backend.ready
+    await app.command({"command": "stop"})
+    await app.active
+    assert app.state == "idle"
+
+
+@pytest.mark.asyncio
+async def test_start_waits_for_eviction_to_finish(app, monkeypatch):
+    app.config.backends = {"voxtral-local": {"idle_timeout_seconds": 1}}
+    app.idle_since -= 2
+    closing = asyncio.Event()
+    release = asyncio.Event()
+
+    async def close():
+        closing.set()
+        await release.wait()
+        app.backend.ready = False
+
+    monkeypatch.setattr(app.backend, "close", close)
+    eviction = asyncio.create_task(app.evict_idle_backend())
+    await closing.wait()
+    start = asyncio.create_task(app.command({"command": "start"}))
+    await asyncio.sleep(0)
+    assert not start.done()
+    release.set()
+    await eviction
+    await start
+    await app.command({"command": "cancel"})
+    assert app.state == "idle"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name, prepares", [("voxtral-local", 0), ("voxtral-api", 1)])
+async def test_service_startup_defers_local_inference(tmp_path, monkeypatch, name, prepares):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    backend = FakeBackend()
+    backend.ready = False
+    calls = []
+
+    async def prepare():
+        calls.append("prepare")
+        backend.ready = True
+
+    monkeypatch.setattr(backend, "prepare", prepare)
+    monkeypatch.setattr(BackendSpec, "create", lambda spec, config: backend)
+    app = daemon.Daemon(
+        Config(backend=name, notifications={"enabled": False}), tmp_path / "config.toml"
+    )
+    task = asyncio.create_task(app.run())
+    try:
+        async with asyncio.timeout(1):
+            while app.state == "starting":
+                await asyncio.sleep(0.01)
+        assert app.state == "idle"
+        assert len(calls) == prepares
+        assert app.snapshot()["ready"] == bool(prepares)
+    finally:
+        app.shutdown.set()
+        await task
+
+
+@pytest.mark.asyncio
+async def test_selecting_local_backend_keeps_it_unloaded(app, monkeypatch):
+    backend = FakeBackend()
+    backend.ready = False
+
+    async def prepare():
+        pytest.fail("Selecting local backend must not load the model")
+
+    monkeypatch.setattr(backend, "prepare", prepare)
+    monkeypatch.setattr(BackendSpec, "create", lambda spec, config: backend)
+    await app.command({"command": "backend", "backend": "voxtral-local"})
+    assert app.state == "idle" and not app.backend.ready
+
+
+@pytest.mark.asyncio
+async def test_invalid_vocabulary_can_be_fixed_without_backend_reconfiguration(app, monkeypatch):
+    file = app.path.parent / "vocabulary.toml"
+    file.write_text("invalid TOML")
+    app.backend.ready = False
+    await app.command({"command": "start"})
+    await app.active
+    assert app.state == "idle" and app.error
+    file.write_text('[replacements]\n"key mask" = "Keymasq"\n')
+    seen = []
+
+    async def recording(config, backend, stop, state, **kwargs):
+        seen.append(kwargs["mappings"])
+        return {}
+
+    monkeypatch.setattr(daemon, "record", recording)
+    await app.command({"command": "start"})
+    await app.active
+    assert app.state == "idle" and not app.error
+    assert seen == [{"key mask": "Keymasq"}]

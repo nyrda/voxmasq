@@ -7,11 +7,12 @@ nix flake check
 nix build . .#api
 ```
 
-The 21 automated tests cover configuration, private credentials, API streaming and cancellation,
-tracked Keymasq output, literal text, disconnect without replay, daemon recording
-controls, persistent backend switching, sample tails, recording limits, and
-cancellation with a full audio queue. Tests use fake inference and socket peers;
-no API key, model, GPU, microphone, or desktop session is required.
+The automated tests cover configuration, private credentials, API streaming,
+tracked Keymasq output, literal text, disconnect without replay, recording
+controls, backend switching, sample tails, recording limits, and notifications.
+They also cover lazy startup, idle eviction, and buffering or cancelling audio
+during model loading. Tests use fake inference and socket peers; no API key,
+model, GPU, microphone, or desktop session is required.
 
 ## Host checks
 
@@ -55,14 +56,13 @@ nix run .#api -- demo --sample ./result-sample --fast
 
 Host: x86_64 NixOS, AMD RX 7900 XT, RADV. September 7, 2026.
 
-The original incremental implementation was checked against the complete-recording
-API for 11- and 30-second samples. Both transcripts matched, including repeated
-recordings. A 60-second repeated sample completed without cache overflow and held
+Incremental inference was checked against complete-recording inference for 11-
+and 30-second samples. Both transcripts matched, including repeated recordings. A 60-second repeated sample completed without cache overflow and held
 worker VRAM at about 2.84 GiB. Paced 11-second replay with 160 ms chunks produced
 first text at about 1.31 seconds and flushed in about 0.17 seconds. Cached startup
 was about 1.2 seconds.
 
-After promotion into Voxmasq's shared recording pipeline:
+Packaged pipeline measurements:
 
 - Local packaged worker startup was 1.31 seconds. The 11-second sample completed
   in 1.66 seconds with unpaced input and produced the expected transcript.
@@ -76,9 +76,27 @@ After promotion into Voxmasq's shared recording pipeline:
 - Inspection of the API package closure found no local model, ggml, native
   inference worker, PyTorch, or ROCm dependency.
 
-The final live Keymasq typing check could not run because the user session
-socket was absent. The adapter is covered by simulated session tests, including
-Keymasq's actual status field and tracked completion protocol.
+After installation into the user's Nix profile, both backends passed live typing
+checks against the running Keymasq session. A temporary PipeWire source replayed
+the public 11-second sample into the systemd daemon. A focused terminal captured
+the resulting keystrokes: all 109 reported local characters and all 108 API
+characters arrived, including the complete final sentence. First text appeared
+at 1.53 seconds locally and 1.93 seconds through the API, including sample lead-in.
+
+The installed service also passed backend switching, Yeti microphone startup,
+cancellation, stop, and restart checks. Direct child-process inspection confirmed
+that switching to the API and cancelling released the local worker, cancellation
+closed microphone capture, and stopping the service reaped its worker. The later
+lazy-startup check confirmed that restarting the service leaves it idle with no
+worker, no GPU descriptors, and about 23 MiB of resident RAM. The installed
+terminal demo transcribed the unpaced sample in 1.64 seconds after model loading.
+
+Idle eviction and first-recording startup were tested with a temporary PipeWire
+source and the real Vulkan worker. Capture started in about 0.10 seconds while
+the model was still loading. The complete public speech sample, including its
+opening words, was preserved. Stop during reload completed transcription; cancel
+during reload reaped both capture and inference processes. Desktop notification
+delivery and replacement were also verified against the host notification service.
 
 These are individual measurements, not guarantees across GPUs, drivers, networks,
 or speech. The first Nix build/download is separate from cached model startup.

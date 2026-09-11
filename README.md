@@ -3,13 +3,25 @@
 Streaming dictation for Linux. Two backends, one CLI and one systemd user service:
 
 - **`voxtral-local`** runs Voxtral Mini Realtime 4B locally with Q4_K weights and
-  Vulkan. The model stays loaded between recordings.
+  Vulkan. The model loads on first dictation and stays loaded between recordings
+  by default.
 - **`voxtral-api`** uses Mistral's hosted Voxtral realtime endpoint. No local model
   or inference GPU memory is needed.
 
 Voxmasq types through an existing Keymasq session, or prints text in a terminal.
 You choose your own hotkeys. Voxmasq never creates Keymasq profiles, changes
 bindings, grabs devices, or starts Keymasq services.
+
+## Requirements
+
+- Linux on x86_64, Nix, and PipeWire.
+- **Keymasq 0.20.0 or newer**, with its daemon and user session running, for typing
+  into applications. The terminal demo works without Keymasq.
+- A working Vulkan GPU driver for `voxtral-local`, or a Mistral API key for
+  `voxtral-api`.
+
+Local inference is tested on AMD RX 7900 XT with RADV. NVIDIA Vulkan support has
+not yet been validated with Voxmasq.
 
 ## Install
 
@@ -112,13 +124,55 @@ transcripts, so running that mode under systemd puts text into its journal.
 Hosted audio is sent to Mistral only during active dictation; provider retention
 settings are managed in the user's Mistral account.
 
+## Local idle timeout
+
+To release GPU memory after five idle minutes:
+
+```sh
+voxmasq backend configure voxtral-local --set idle_timeout_seconds 300
+```
+
+Daemon startup leaves the model unloaded. The default is `0`, which keeps the
+model loaded after the first dictation. The timeout starts after the
+backend becomes idle, including completion of pending typing. Recording after
+unloading captures audio immediately and buffers it in RAM while the model
+reloads. You can speak and release the hotkey normally; text arrives after loading.
+Cancel discards buffered audio. No audio is written to disk.
+
+## Vocabulary
+
+Correct recurring names and spellings with a mapping or guided training:
+
+```sh
+voxmasq vocabulary add "key mask" "Keymasq"
+voxmasq vocabulary teach "Keymasq"
+```
+
+Training collects repeated phrases and a sentence, lets you mark the incorrect
+words, and previews corrections before saving. Mappings live in
+`~/.config/voxmasq/vocabulary.toml` and apply to the next dictation.
+See [vocabulary and training](docs/vocabulary.md) for matching rules and controls.
+
+## Notifications
+
+The daemon shows desktop notifications for Listening, Finishing, Finished,
+Cancelled, and errors. Updates replace the previous notification and contain no
+transcript text. Nix includes `notify-send`; your desktop notification service
+handles display. Notifications are enabled by default. To disable them, add this
+to your configuration and restart the service:
+
+```toml
+[notifications]
+enabled = false
+```
+
 ## Documentation
 
 - [CLI and service](docs/cli.md)
+- [Vocabulary and training](docs/vocabulary.md)
 - [Keymasq connection and user-owned bindings](docs/keymasq.md)
 - [Architecture and adding a backend](docs/architecture.md)
 - [Validation and measured performance](docs/validation.md)
-- [Configuration migration](docs/migration.md)
 - [Third-party sources and licenses](THIRD_PARTY.md)
 
 ## Development

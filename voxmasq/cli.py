@@ -16,7 +16,7 @@ from .recording import record
 
 
 def parser():
-    p = argparse.ArgumentParser(description="Voxmasq streaming dictation")
+    p = argparse.ArgumentParser(prog="voxmasq", description="Voxmasq streaming dictation")
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--config", type=Path, default=config_path())
     sub = p.add_subparsers(dest="command", required=True)
@@ -46,6 +46,17 @@ def parser():
     m = sub.add_parser("microphone").add_subparsers(dest="action", required=True)
     m.add_parser("list")
     m.add_parser("set").add_argument("name", nargs="?")
+    v = sub.add_parser("vocabulary", help="Manage corrections and train vocabulary").add_subparsers(
+        dest="action", required=True
+    )
+    v.add_parser("list")
+    a = v.add_parser("add")
+    a.add_argument("source")
+    a.add_argument("target")
+    a.add_argument("--force", action="store_true")
+    v.add_parser("remove").add_argument("source")
+    v.add_parser("test").add_argument("text")
+    v.add_parser("teach").add_argument("phrase")
     sub.add_parser("doctor")
     return p
 
@@ -188,6 +199,9 @@ async def demo(config, args):
                         break
                 stop = asyncio.Event()
                 current_state = "connecting"
+                from .vocabulary import load as load_vocabulary, path_for
+
+                mappings = await asyncio.to_thread(load_vocabulary, path_for(args.config))
                 current = asyncio.create_task(
                     record(
                         config,
@@ -197,6 +211,7 @@ async def demo(config, args):
                         sample=args.sample,
                         fast=args.fast,
                         seconds=args.seconds or 60,
+                        mappings=mappings,
                     )
                 )
                 waiter = asyncio.create_task(lines.get()) if interactive else None
@@ -246,6 +261,10 @@ async def dispatch(args):
             ),
             args.json,
         )
+    if args.command == "vocabulary":
+        from .vocabulary_cli import dispatch as vocabulary_dispatch
+
+        return await vocabulary_dispatch(args)
     config = load(args.config)
     if args.command in {"daemon", "demo"}:
         for key in ("backend", "microphone", "output"):

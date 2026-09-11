@@ -10,6 +10,7 @@ class Field:
     default: object
     choices: tuple = ()
     secret: bool = False
+    minimum: int = 1
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class BackendSpec:
     fields: dict
     max_seconds: int = 60
     flush_timeout: int = 30
+    capture_during_prepare: bool = False
 
     def create(self, config):
         return import_module(self.module).Backend(config.options(self.name))
@@ -33,7 +35,11 @@ BACKENDS = {
         {
             "chunk_ms": Field("Audio chunk milliseconds", 160, (160, 320, 640)),
             "threads": Field("CPU threads", 4),
+            "idle_timeout_seconds": Field(
+                "Unload after idle seconds (0 keeps loaded)", 0, minimum=0
+            ),
         },
+        capture_during_prepare=True,
     ),
     "voxtral-api": BackendSpec(
         "voxtral-api",

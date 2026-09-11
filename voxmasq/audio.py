@@ -1,6 +1,7 @@
 import array
 import asyncio
 import json
+import math
 import sys
 import time
 import wave
@@ -42,10 +43,12 @@ def pcm16_to_float(data):
     return result.tobytes()
 
 
-async def frames(microphone, stop, chunk_ms, seconds, ready, sample=None, fast=False):
+async def frames(
+    microphone, stop, chunk_ms, seconds, ready, sample=None, fast=False, buffer_seconds=5
+):
     chunk_samples = RATE * chunk_ms // 1000
     chunk_bytes = chunk_samples * 4
-    queue = asyncio.Queue(maxsize=max(1, 5000 // chunk_ms))
+    queue = asyncio.Queue(maxsize=max(1, math.ceil(buffer_seconds * 1000 / chunk_ms)))
     failure = None
     process = None
     reader = None
@@ -117,7 +120,7 @@ async def frames(microphone, stop, chunk_ms, seconds, ready, sample=None, fast=F
                         queue.put_nowait(data)
                     except asyncio.QueueFull:
                         raise RuntimeError(
-                            "Inference is over five seconds behind; recording stopped"
+                            f"Audio buffer exceeded {buffer_seconds:g} seconds; recording stopped"
                         ) from None
             if count >= limit:
                 stopped_by_limit = True

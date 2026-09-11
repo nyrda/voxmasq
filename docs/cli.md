@@ -30,15 +30,28 @@ Custom Nix profiles need an `ExecStart` override pointing at their `voxmasq` bin
 The standard unit uses the profile path so profile upgrades select the new binary
 on restart. After upgrading, run `systemctl --user restart voxmasq.service`.
 
-For foreground operation:
+## Update and remove
+
+Use `nix profile list` to find the installed Voxmasq entry. Its name depends on
+where it was installed from. Upgrade that entry with `nix profile upgrade NAME`,
+then run `systemctl --user restart voxmasq.service` when dictation is idle.
+
+To remove Voxmasq, first run `systemctl --user disable --now voxmasq.service`,
+then `nix profile remove NAME` using that entry's name. Run
+`systemctl --user daemon-reload` afterward. Settings and credentials remain in
+`~/.config/voxmasq` and can be removed separately if no longer needed.
+
+## Foreground operation
+
 
 ```sh
 voxmasq daemon
 voxmasq daemon --backend voxtral-api --output stdout
 ```
 
-The microphone stays closed while idle or loading. Local mode keeps the model
-loaded. API mode has no idle inference connection. Service stop, SIGTERM, or
+The microphone stays closed while idle. Local mode loads the model on first
+dictation and keeps it loaded by default; `idle_timeout_seconds` can unload it
+after an idle interval. API mode has no idle inference connection. Service stop, SIGTERM, or
 `voxmasq shutdown` cancels active work and releases resources. To finish pending
 text first, call `voxmasq stop --wait` before stopping the service.
 
@@ -93,10 +106,13 @@ The credential file is usually simpler for service use.
 
 Hand-editing TOML requires a service restart. Normal CLI configuration changes
 persist and apply immediately while idle. Backend switches validate the target,
-close the previous backend, then prepare the new one. Preparation failure leaves
+close the previous backend, then initialize the new one. Local inference loads
+lazily on the next recording. Preparation failure leaves
 an explicit error state; no cloud fallback or automatic retranscription occurs.
 Select a backend again to retry. Cancelling local inference reaps its worker;
-the next recording reloads before opening the microphone.
+the next recording captures and buffers audio while reloading. Stop during reload
+finishes captured speech once inference is ready; cancel discards it. An unloaded
+backend reports `idle` with `ready: false`, and accepts recording commands normally.
 
 ## Terminal testing
 
@@ -114,3 +130,10 @@ stderr; transcript text goes to stdout. `--seconds` records once immediately.
 WAV replay is paced by sample count unless `--fast` is selected. `doctor` checks
 configured tools and the Keymasq connection when that output is selected; it
 never types, loads the model, or makes a transcription API call.
+
+## Vocabulary commands
+
+`vocabulary add SOURCE TARGET`, `remove SOURCE`, `list`, and `test TEXT` manage
+or preview corrections without inference. `add --force` overwrites a conflicting
+rule. `vocabulary teach PHRASE` opens guided training through the running daemon.
+See [Vocabulary](vocabulary.md) for the complete workflow and file format.

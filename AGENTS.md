@@ -1,0 +1,44 @@
+# Voxmasq agent guide
+
+## Project
+
+Voxmasq is a Linux streaming dictation app packaged with Nix. It has a `voxmasq`
+CLI and a `voxmasq.service` systemd user service running `voxmasq daemon`.
+The daemon captures audio through PipeWire and sends recognized text to an
+existing Keymasq session or stdout. CLI recording controls use a private Unix
+socket. The terminal demo shares the daemon's recording pipeline.
+
+## Backends
+
+- `voxtral-local`: Voxtral Mini Realtime 4B Q4_K through voxtral.cpp and Vulkan.
+  Nix supplies the native runtime and model.
+- `voxtral-api`: hosted Voxtral through Mistral, using an API key. The API-only
+  Nix package has no local inference dependencies.
+
+Backend descriptors and adapters provide a shared interface. Configuration uses
+TOML with backend settings under `[backends.NAME]`. See `docs/architecture.md`
+for lifecycle and protocol details.
+
+## Code structure
+
+- `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
+- `voxmasq/daemon.py`: control socket and recording lifecycle.
+- `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
+- `voxmasq/backends/`: backend registry and inference adapters.
+- `voxmasq/output.py`: stdout and Keymasq playback requests.
+- `native/`: native worker and patches to pinned voxtral.cpp sources.
+- `nix/`, `flake.nix`: runtime, model, packages, development shell, and checks.
+- `packaging/`: systemd user unit.
+- `tests/`: pytest suite.
+- `docs/`, `examples/`: architecture, usage, validation, and sample configuration.
+
+## Work rules
+
+- Work in the current checkout and preserve unrelated local changes.
+- Match surrounding code patterns and keep daemon operations async-friendly.
+- Update behavior docs and examples when user-visible behavior changes.
+- Run Python tools through `nix develop -c`.
+- For code changes, run `nix flake check`, which runs Ruff and pytest.
+  For packaging or native changes, also run `nix build . .#api`.
+- Keep verification proportional. Documentation-only edits need a diff review.
+  Live inference and desktop checks are described in `docs/validation.md`.

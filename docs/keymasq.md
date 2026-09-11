@@ -1,9 +1,8 @@
 # Keymasq connection
 
-Voxmasq uses an already-running Keymasq session for literal text output. Keymasq
-must support tracked playback requests with completion events, ordering, and
-cancellation. These were introduced by
-[Keymasq PR #262](https://github.com/nyrda/keymasq/pull/262).
+Voxmasq requires **Keymasq 0.20.0 or newer** for typing into applications.
+It connects to an already-running Keymasq session and uses tracked playback,
+completion events, ordering, cancellation, and Unicode typing from that release.
 
 Default session socket: `$XDG_RUNTIME_DIR/keymasq/session.sock`. To select another:
 
