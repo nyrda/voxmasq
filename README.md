@@ -1,101 +1,124 @@
 # Voxmasq
 
-Streaming dictation for Linux. Two backends, one CLI and one systemd user service:
+Streaming dictation for Linux, built to work with
+[Keymasq](https://github.com/nyrda/keymasq), an input customization tool for Linux.
+Voxmasq turns your speech into text. Keymasq provides global push-to-talk hotkeys
+and types the recognized text into the focused application.
 
-- **`voxtral-local`** runs Voxtral Mini Realtime 4B locally with Q4_K weights and
-  Vulkan. The model loads on first dictation and stays loaded between recordings
-  by default.
-- **`voxtral-api`** uses Mistral's hosted Voxtral realtime endpoint. No local model
-  or inference GPU memory is needed.
+Choose local inference or Mistral's hosted API. Both use the same `voxmasq` CLI,
+recording controls, and systemd user service.
 
-Voxmasq types through an existing Keymasq session, or prints text in a terminal.
-You choose your own hotkeys. Voxmasq never creates Keymasq profiles, changes
-bindings, grabs devices, or starts Keymasq services.
+| Backend | Runs on | Needs |
+| --- | --- | --- |
+| `voxtral-local` | Your machine, using Voxtral Mini Realtime 4B with Q4_K weights | A working Vulkan GPU driver |
+| `voxtral-api` | Mistral's hosted Voxtral realtime endpoint | A Mistral API key and internet access |
+
+Local inference loads the model on first dictation and keeps it in memory between
+recordings by default. The API-only package has no local model or inference
+runtime.
 
 ## Requirements
 
-- Linux on x86_64, Nix, and PipeWire.
-- **Keymasq 0.20.0 or newer**, with its daemon and user session running, for typing
-  into applications. The terminal demo works without Keymasq.
-- A working Vulkan GPU driver for `voxtral-local`, or a Mistral API key for
-  `voxtral-api`.
+- Linux on x86_64, Nix with flakes enabled, and PipeWire.
+- A Vulkan GPU driver for local inference, or a Mistral API key for hosted inference.
+- [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq), installed separately,
+  with its daemon and user session running.
 
-Local inference is tested on AMD RX 7900 XT with RADV. NVIDIA Vulkan support has
-not yet been validated with Voxmasq.
+## Install and try it
 
-## Install
+Choose one package variant.
 
-From this checkout, install the full package:
+For local inference and API support:
 
 ```sh
-nix profile add .
+nix profile add github:nyrda/voxmasq
+```
+
+Nix sets up the Python environment, builds the Vulkan runtime, and downloads the
+pinned 2.34 GiB Q4_K model. The first build can take several minutes.
+
+For API use only, without local inference dependencies:
+
+```sh
+nix profile add github:nyrda/voxmasq#api
+```
+
+Both packages provide the same `voxmasq` command and user service. After installing
+either variant, choose your backend and microphone, then test dictation in the
+terminal:
+
+```sh
 voxmasq setup
+voxmasq demo
+```
+
+Setup prompts for an API key if you choose the hosted backend. In the demo, Enter
+starts and stops recording, and `q` quits while idle. Ctrl+C finishes the current
+recording and exits; a second Ctrl+C cancels. The demo uses the same recording
+pipeline as the service.
+
+## Type into applications
+
+With your Keymasq daemon and session running, start the Voxmasq service:
+
+```sh
 systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
+voxmasq doctor
 ```
 
-Nix builds the Vulkan runtime and downloads the pinned 2.34 GiB Q4_K model.
-No manual model download or Python environment setup is needed. The first build
-can take several minutes; subsequent launches reuse it.
+If systemd cannot find the unit, [link it from your Nix profile](docs/cli.md#service).
+`voxmasq setup` saves configuration; it does not enable the service.
 
-For API use without the local inference dependencies, install this alternative:
+Setup installs a **Voxmasq** superkey in Keymasq. In your Keymasq profile, select
+the key or button you want to use, choose **Super Keys** in the action picker,
+and select **Voxmasq**. Hold it to dictate; release it to finish typing.
 
-```sh
-nix profile add .#api
-voxmasq setup
-```
+You choose the binding and profile. See [Keymasq setup](docs/keymasq.md#push-to-talk)
+for the superkey definition and other recording controls.
 
-Install one package variant at a time. Both provide `voxmasq` and its user service.
-Setup only configures Voxmasq's backend, microphone, and credentials. Starting or
-enabling the service is a separate user action.
+| Command | Action |
+| --- | --- |
+| `voxmasq start` | Start recording |
+| `voxmasq stop` | Stop recording and finish recognition and typing |
+| `voxmasq toggle` | Start or stop recording |
+| `voxmasq cancel` | Discard pending dictation; already typed text remains |
+| `voxmasq status` | Show the current state |
 
-Tested on x86_64 NixOS with PipeWire and an AMD RX 7900 XT using RADV. Local mode
-requires a working host Vulkan driver. The package includes the inference runtime,
-not a replacement graphics driver. API mode needs no Vulkan device.
+Text goes to whichever application has focus when Keymasq types it. Recordings
+stop automatically after 60 seconds. Use `voxmasq stop --wait` when you need to
+wait for recognition and typing to finish.
 
-## Dictate
+See [Keymasq connection and bindings](docs/keymasq.md) for setup details and
+[CLI and service](docs/cli.md) for recording controls, logs, upgrades, and removal.
+The demo and service cannot run at the same time. Before returning to the demo,
+stop the service with `systemctl --user stop voxmasq.service`.
 
-```sh
-voxmasq start
-voxmasq stop
-```
+## Configuration
 
-Bind those commands, or `voxmasq toggle`, in Keymasq however you prefer.
-`voxmasq cancel` discards pending dictation. `voxmasq status` shows whether the
-service is recording, flushing, or idle. `stop --wait` waits for recognition and
-text output to finish. Recordings stop automatically after 60 seconds.
-
-Use the terminal demo before setting up typing:
-
-```sh
-nix run . -- demo
-nix run .#api -- demo
-```
-
-Enter starts/stops recording. `q` quits while idle. Ctrl+C flushes and exits;
-a second Ctrl+C cancels. The demo uses the same inference and recording pipeline
-as the service. Shut down the service first if it is running:
-
-```sh
-voxmasq shutdown
-```
-
-## Configure
+List backends, configure one, and select it:
 
 ```sh
 voxmasq backend list
 voxmasq backend configure voxtral-api
 voxmasq backend set voxtral-api
-voxmasq backend set voxtral-local
+```
+
+Switch back to local inference with `voxmasq backend set voxtral-local` if you
+installed the full package. To choose another microphone:
+
+```sh
 voxmasq microphone list
 voxmasq microphone set
 ```
 
-Backend selection persists. If the service is running and idle, changes apply
-immediately. Switching to `voxtral-api` releases the local worker and its GPU
-memory. An active recording must finish before configuration changes apply.
+CLI configuration changes persist and apply immediately when the service is idle.
+During a recording, configuration commands report busy; finish the recording and
+run the command again. Switching to the API releases the local worker and its GPU
+memory.
 
-Settings live in `~/.config/voxmasq/config.toml`, respecting `XDG_CONFIG_HOME`:
+Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME` when
+set. Restart the service after editing the file by hand.
 
 ```toml
 backend = "voxtral-local"
@@ -113,67 +136,64 @@ api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
 ordered = true
 ```
 
-API key entry uses a hidden prompt and a separate mode-600 credential file.
-`MISTRAL_API_KEY` overrides the file when present in the process environment.
-Keys never belong in CLI arguments, TOML values, the repository, or the Nix store.
-The key-file path is a supported configuration value.
+See the [example configuration](examples/config.toml) for more settings. Use
+`output = "stdout"` to print transcripts instead of typing through Keymasq.
 
-Both backends emit text as it arrives. Normal logs contain state and timing
-information, not transcripts. Audio is not saved. Stdout mode deliberately prints
-transcripts, so running that mode under systemd puts text into its journal.
-Hosted audio is sent to Mistral only during active dictation; provider retention
-settings are managed in the user's Mistral account.
+### Release GPU memory while idle
 
-## Local idle timeout
-
-To release GPU memory after five idle minutes:
+To unload the local model after five idle minutes:
 
 ```sh
 voxmasq backend configure voxtral-local --set idle_timeout_seconds 300
 ```
 
-Daemon startup leaves the model unloaded. The default is `0`, which keeps the
-model loaded after the first dictation. The timeout starts after the
-backend becomes idle, including completion of pending typing. Recording after
-unloading captures audio immediately and buffers it in RAM while the model
-reloads. You can speak and release the hotkey normally; text arrives after loading.
-Cancel discards buffered audio. No audio is written to disk.
+The default is `0`, which keeps the model loaded after the first dictation. The
+idle timeout starts once recognition and typing finish. The next recording
+captures audio immediately and buffers it in RAM while the model reloads. You
+can speak and release the hotkey normally; text arrives after loading. Cancelling
+discards the buffered audio.
 
-## Vocabulary
+### Correct names and spellings
 
-Correct recurring names and spellings with a mapping or guided training:
+Add a vocabulary mapping or train one interactively:
 
 ```sh
 voxmasq vocabulary add "key mask" "Keymasq"
 voxmasq vocabulary teach "Keymasq"
 ```
 
-Training collects repeated phrases and a sentence, lets you mark the incorrect
-words, and previews corrections before saving. Mappings live in
-`~/.config/voxmasq/vocabulary.toml` and apply to the next dictation.
+Training uses the running daemon. It collects repeated phrases and a sentence,
+lets you mark incorrect words, and previews corrections before saving. Mappings
+live in `~/.config/voxmasq/vocabulary.toml` and apply to the next dictation.
 See [vocabulary and training](docs/vocabulary.md) for matching rules and controls.
 
-## Notifications
+### Desktop notifications
 
-The daemon shows desktop notifications for Listening, Finishing, Finished,
-Cancelled, and errors. Updates replace the previous notification and contain no
-transcript text. Nix includes `notify-send`; your desktop notification service
-handles display. Notifications are enabled by default. To disable them, add this
-to your configuration and restart the service:
+The daemon shows notifications when listening, finishing, finished, cancelled, or
+in error. Updates replace the previous notification and contain no transcript
+text. Nix includes `notify-send`; your desktop notification service handles display.
+
+To disable notifications, add this to your configuration and restart the service:
 
 ```toml
 [notifications]
 enabled = false
 ```
 
-## Documentation
+## Audio, transcripts, and credentials
 
-- [CLI and service](docs/cli.md)
-- [Vocabulary and training](docs/vocabulary.md)
-- [Keymasq connection and user-owned bindings](docs/keymasq.md)
-- [Architecture and adding a backend](docs/architecture.md)
-- [Validation and measured performance](docs/validation.md)
-- [Third-party sources and licenses](THIRD_PARTY.md)
+Local inference runs on your machine. The hosted backend sends audio to Mistral
+during dictation. Voxmasq does not save audio to disk.
+
+Normal logs contain state and timing information, not transcripts. Stdout mode
+prints transcripts, so using it under systemd puts text in the journal.
+
+API key entry uses a hidden prompt and stores the key in a separate credential
+file readable and writable only by your user. Keep keys out of CLI arguments,
+TOML values, and the repository. The `api_key_file` setting stores only the path.
+`MISTRAL_API_KEY` overrides that file when set in the daemon's environment; setting
+it in a terminal does not update an existing systemd service. The credential file
+is usually simpler for service use.
 
 ## Development
 
@@ -184,7 +204,16 @@ nix build . .#api
 ```
 
 Automated checks require no GPU, microphone, Keymasq session, or API credentials.
-See the validation guide for explicit host tests. CI builds both package variants
-and runs the checks. The supported build platform is currently `x86_64-linux`.
+CI runs the checks and builds both package variants. The supported build platform
+is `x86_64-linux`.
 
-MIT license. Local model and dependency licenses are listed separately above.
+Local inference has been tested on NixOS with an AMD RX 7900 XT using RADV.
+NVIDIA Vulkan support has not yet been validated with Voxmasq.
+
+- [Architecture and adding a backend](docs/architecture.md)
+- [Validation and host tests](docs/validation.md)
+
+## License
+
+Voxmasq is [MIT licensed](LICENSE). See [third-party sources and
+licenses](THIRD_PARTY.md) for the local model and dependencies.

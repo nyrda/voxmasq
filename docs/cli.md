@@ -79,8 +79,10 @@ a waiting control client leaves the daemon recording; use `cancel` explicitly.
 
 ## Configuration commands
 
-`setup` asks for backend, backend-specific settings, and microphone. It does not
-enable a service or configure Keymasq. Configuration commands save settings and
+`setup` asks for backend, backend-specific settings, and microphone, then installs
+the [Voxmasq push-to-talk superkey](keymasq.md#push-to-talk) in Keymasq. It preserves
+an existing superkey file. You map the superkey to a key or button and enable the
+Voxmasq service yourself. Configuration commands save settings and
 apply them to an idle daemon. During a recording they report busy.
 
 ```sh

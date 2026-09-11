@@ -20,9 +20,29 @@ shared FIFO; other configured work may delay typing. Voxmasq sends at most one
 tracked request at a time and merges text arriving during playback into the next
 request. The connection remains open through completion or cancellation.
 
-## Your bindings
+## Push-to-talk
 
-Configure any preferred hotkeys in Keymasq to execute these commands:
+`voxmasq setup` installs `~/.config/keymasq/superkeys/voxmasq.toml`, respecting
+`XDG_CONFIG_HOME`. It creates a superkey named **Voxmasq** in overload mode:
+
+- On press, run `voxmasq start`.
+- On release, run `voxmasq stop --wait`.
+
+Overload mode fires the press action immediately, without waiting for a hold
+threshold. The release action finishes recognition and typing.
+
+In your Keymasq profile, select a key or button, choose **Super Keys** in the action
+picker, and select **Voxmasq**. Hold that key to dictate and release it to finish.
+Use a profile active across your applications for global push-to-talk.
+
+Setup uses the absolute path of `voxmasq` on your `PATH`, falling back to
+`~/.nix-profile/bin/voxmasq`. It preserves an existing `voxmasq.toml`, including
+any edits you made in Keymasq. To change its commands later, edit the Voxmasq
+superkey in Keymasq's **Super Keys** dialog.
+
+## Other bindings
+
+You can also configure hotkeys in Keymasq to execute these commands:
 
 | Action | Command |
 | --- | --- |
@@ -33,9 +53,9 @@ Configure any preferred hotkeys in Keymasq to execute these commands:
 
 Use the installed executable, for example `~/.nix-profile/bin/voxmasq`, if the
 shortcut environment needs an absolute path. Avoid `nix run` in bindings because
-it can perform evaluation or builds. Choosing keys, press/release actions,
-profiles, device grabbing, and profile priority is entirely your responsibility.
-Voxmasq has no Keymasq configuration writer.
+it can perform evaluation or builds. You control profiles, device grabbing, and
+profile priority. Setup adds the superkey definition without changing bindings
+or starting Keymasq services.
 
 Text goes to whichever application has focus when Keymasq plays the request.
 Voxmasq does not switch or pin focus. Text is escaped as literal text; inline

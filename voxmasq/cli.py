@@ -36,7 +36,7 @@ def parser():
         if name in {"start", "stop", "cancel"}:
             s.add_argument("--wait", action="store_true")
             s.add_argument("--timeout", type=float, default=30)
-    sub.add_parser("setup", help="Configure Voxmasq; does not configure Keymasq or enable services")
+    sub.add_parser("setup", help="Configure Voxmasq and install its Keymasq push-to-talk superkey")
     b = sub.add_parser("backend").add_subparsers(dest="action", required=True)
     b.add_parser("list")
     b.add_parser("set").add_argument("name", choices=BACKENDS)
@@ -304,6 +304,11 @@ async def dispatch(args):
         config.microphone = prompt("Microphone node name", config.microphone)
         code = await apply_config(config, args.config)
         if code == 0:
+            from .keymasq import install_superkey
+
+            path, created = await asyncio.to_thread(install_superkey)
+            print(f"{'Installed' if created else 'Kept existing superkey at'} {path}")
+            print("In Keymasq, map a key or button to the Voxmasq superkey for push-to-talk.")
             print("Start the service with `systemctl --user enable --now voxmasq.service`.")
         return code
     if args.command == "doctor":
