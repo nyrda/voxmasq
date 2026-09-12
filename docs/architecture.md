@@ -86,7 +86,9 @@ time embedding, live prompt length, initial audio threshold, and final padding.
 Audio chunks remain independently configurable. Lower delay trades recognition
 accuracy for earlier output; it does not specify recording-to-screen latency.
 
-Daemon startup and backend selection validate local dependencies without starting
+A `--check-vulkan` worker mode enumerates devices and exits without loading the
+model; `doctor` uses it for local-backend checks. Daemon startup and backend
+selection validate local dependencies without starting
 a worker or allocating model VRAM. First dictation uses the same capture and reload
 path as an evicted backend. The worker stays loaded between completed recordings
 by default. The local
@@ -192,7 +194,9 @@ with a brief result. The terminal demo uses its existing terminal status output.
 serialized using the returned notification ID, with pending updates coalesced
 when the notification service is slow. Calls have a two-second timeout and
 failures do not interrupt recording. Notifications contain only fixed status
-messages. Visibility and expiration are controlled by the desktop service.
+messages. Ongoing states carry a five-minute expiry so a killed daemon cannot
+leave a permanent notification; other visibility details are controlled by the
+desktop service.
 
 ## Vocabulary and training
 

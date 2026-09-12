@@ -11,7 +11,7 @@ from .audio import microphones
 from .backends import BACKENDS
 from .config import atomic_write, config_path, credential_path, load, save
 from .daemon import Daemon, control
-from .process import instance_lock
+from .process import instance_lock, terminate
 from .recording import record
 
 
@@ -134,6 +134,17 @@ async def choose_microphone():
     for source in sources:
         print(f"{source['description']}\n  {source['name']}")
     return sources
+
+
+async def pick_microphone(config, name=None):
+    if name is None:
+        sources = await choose_microphone()
+        name = prompt("Microphone node name", config.microphone)
+    else:
+        sources = await microphones()
+    if name != "auto" and all(name != source["name"] for source in sources):
+        raise ValueError(f"Unknown PipeWire source {name!r}; run `voxmasq microphone list`")
+    config.microphone = name
 
 
 async def apply_config(config, path):
@@ -305,9 +316,7 @@ async def dispatch(args):
         if args.action == "list":
             await choose_microphone()
             return 0
-        if not args.name:
-            await choose_microphone()
-        config.microphone = args.name or prompt("Microphone node name", config.microphone)
+        await pick_microphone(config, args.name)
         return await apply_config(config, args.config)
     if args.command == "setup":
         for name, spec in BACKENDS.items():
@@ -315,8 +324,7 @@ async def dispatch(args):
         config.backend = prompt("Backend", config.backend)
         config.validate()
         configure_fields(config, config.backend)
-        await choose_microphone()
-        config.microphone = prompt("Microphone node name", config.microphone)
+        await pick_microphone(config)
         code = await apply_config(config, args.config)
         if code == 0:
             from .keymasq import install_superkey
@@ -332,6 +340,22 @@ async def dispatch(args):
         checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}
         backend = BACKENDS[config.backend].create(config)
         backend.validate()
+        if config.backend == "voxtral-local":
+            process = await asyncio.create_subprocess_exec(
+                "voxtral-live-worker",
+                "--check-vulkan",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                _, stderr = await asyncio.wait_for(process.communicate(), 15)
+            except TimeoutError:
+                stderr = b""
+            finally:
+                await terminate(process)
+            checks["vulkan"] = process.returncode == 0
+            if process.returncode and stderr.strip():
+                note(stderr.decode(errors="replace").strip())
         if config.output == "keymasq":
             from .output import Session
 

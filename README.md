@@ -94,7 +94,8 @@ voxmasq doctor
 
 `voxmasq doctor` validates the selected backend's configuration, including its
 credentials, then prints a JSON report checking that `pw-record` and `pw-dump`
-are on `PATH` and that Keymasq answers when output is `keymasq`. A validation
+are on `PATH`, that a Vulkan device is available when `voxtral-local` is
+selected, and that Keymasq answers when output is `keymasq`. A validation
 failure exits nonzero without the report. Doctor does not type, load the model,
 or call the API. Exit status 0 means every check passed.
 

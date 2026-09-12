@@ -21,17 +21,26 @@ using Clock = std::chrono::steady_clock;
 static double seconds(Clock::time_point start) {
     return std::chrono::duration<double>(Clock::now() - start).count();
 }
+static bool vulkan_available() {
+    for (size_t i = 0; i < ggml_backend_reg_count(); ++i) {
+        auto reg = ggml_backend_reg_get(i);
+        if (std::strstr(ggml_backend_reg_name(reg), "Vulkan") && ggml_backend_reg_dev_count(reg)) return true;
+    }
+    return false;
+}
 int main(int argc, char ** argv) {
     try {
+        if (argc == 2 && !std::strcmp(argv[1], "--check-vulkan")) {
+            if (!vulkan_available()) {
+                std::cerr << "No Vulkan device available\n";
+                return 1;
+            }
+            return 0;
+        }
         if (argc != 4) throw std::runtime_error("Usage: voxtral-live-worker MODEL THREADS DELAY_MS");
         event('H', "1");
         auto started = Clock::now();
-        bool vulkan = false;
-        for (size_t i = 0; i < ggml_backend_reg_count(); ++i) {
-            auto reg = ggml_backend_reg_get(i);
-            if (std::strstr(ggml_backend_reg_name(reg), "Vulkan") && ggml_backend_reg_dev_count(reg)) vulkan = true;
-        }
-        if (!vulkan) throw std::runtime_error("No Vulkan device available");
+        if (!vulkan_available()) throw std::runtime_error("No Vulkan device available");
         auto logger = [](voxtral_log_level level, const std::string & text) {
             if (level <= voxtral_log_level::warn) std::cerr << text << '\n';
         };

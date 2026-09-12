@@ -33,7 +33,7 @@ class Notifications:
                     "--transient",
                     "--print-id",
                     f"--replace-id={self.notification_id}",
-                    f"--expire-time={0 if ongoing else 2000}",
+                    f"--expire-time={300000 if ongoing else 2000}",
                     "Voxmasq",
                     message,
                     stdout=asyncio.subprocess.PIPE,

@@ -12,10 +12,12 @@ First public release.
   revisable transcripts played back through ordered Backspace corrections.
 - Text output through an existing Keymasq session with tracked, ordered
   playback, or stdout; automatic spacing between recordings.
-- Interactive setup, per-backend configuration, microphone selection, and a
-  `doctor` check for tools, backend configuration, and Keymasq connectivity.
+- Interactive setup, per-backend configuration, microphone selection validated
+  against PipeWire sources, and a `doctor` check covering tools, credentials,
+  a Vulkan device for local inference, and Keymasq connectivity.
 - Vocabulary corrections with a guided trainer that reserves the daemon.
 - Desktop notifications for listening, finishing, completion, cancellation,
-  and errors; disabled through `[notifications] enabled = false`.
+  and errors with bounded expiry; disabled through
+  `[notifications] enabled = false`.
 - systemd user service and Nix packages in full and API-only variants; the
   local model loads lazily and supports idle eviction.

@@ -97,6 +97,9 @@ voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
 ```
 
+`microphone set` validates the name against `pw-dump` sources; `auto` always
+selects the PipeWire default.
+
 Use generic field assignment for noninteractive configuration:
 
 ```sh
@@ -159,7 +162,8 @@ replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample
 rate: 16 kHz for Voxtral and Inworld, 24 kHz for Muse by default. Select Muse's 16 kHz setting
 to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
 the selected backend's configuration, including credentials, then checks
-configured tools and the Keymasq connection when that output is selected. A
+configured tools, a Vulkan device when `voxtral-local` is selected, and the
+Keymasq connection when that output is selected. A
 validation failure exits nonzero without the JSON report. Doctor
 never types, loads the model, or makes a transcription API call.
 

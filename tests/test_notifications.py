@@ -31,7 +31,7 @@ async def test_replacement_and_coalescing_do_not_block(monkeypatch):
     await notifications.close()
     assert len(calls) == 2
     assert "--replace-id=0" in calls[0]
-    assert "--expire-time=0" in calls[0]
+    assert "--expire-time=300000" in calls[0]
     assert "--replace-id=42" in calls[1]
     assert "--expire-time=2000" in calls[1]
     assert calls[1][-1] == "Finished"
