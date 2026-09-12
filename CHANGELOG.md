@@ -10,6 +10,8 @@
   section; Nix-is-the-installer stance.
 - Security policy, bug report template, voxtral.cpp fork note, and a
   validation summary framing recorded results as historical measurements.
+- Looping demo video (`assets/demo.webm`): real Neovim dictation across all
+  three recorded backends, cropped to the text area with title cards.
 
 ## 0.1.0
 

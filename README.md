@@ -13,6 +13,14 @@ correctly, queues playback on a FIFO so overlapping output waits its turn, and
 works on Wayland and X11. The terminal demo is still the full recognition
 pipeline. It prints text instead of typing it.
 
+## Demo
+
+Real dictation into Neovim, holding the push-to-talk key: `voxtral-local`
+in one take, then `inworld-api` starting in German before switching to
+English, then `muse-api`. One looping file; click to play with controls.
+
+[![Demo video poster](assets/demo.png)](assets/demo.webm)
+
 | Backend | Runs on | Needs |
 | --- | --- | --- |
 | `voxtral-local` | Your machine, using Voxtral Mini Realtime 4B with Q4_K weights | A working Vulkan GPU driver |
