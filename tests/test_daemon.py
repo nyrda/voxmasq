@@ -88,6 +88,14 @@ async def test_switch_releases_old_backend_and_persists(app):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["stop", "cancel"])
+async def test_wait_on_idle_noop_returns_state(app, name):
+    response = await app.command({"command": name})
+    result = await app.wait_for_command({"command": name, "timeout": 1}, response)
+    assert result["status"] == "ok" and result["state"] == "idle"
+
+
+@pytest.mark.asyncio
 async def test_wait_does_not_block_cancellation(app, monkeypatch):
     async def recording(config, backend, stop, state):
         state("recording")
@@ -195,7 +203,10 @@ async def test_start_waits_for_eviction_to_finish(app, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name, prepares", [("voxtral-local", 0), ("voxtral-api", 1)])
+@pytest.mark.parametrize(
+    "name, prepares",
+    [("voxtral-local", 0), ("voxtral-api", 1), ("muse-api", 1), ("inworld-api", 1)],
+)
 async def test_service_startup_defers_local_inference(tmp_path, monkeypatch, name, prepares):
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     backend = FakeBackend()

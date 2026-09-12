@@ -43,10 +43,37 @@ def pcm16_to_float(data):
     return result.tobytes()
 
 
+def float_to_pcm16(data):
+    if not data or len(data) % 4:
+        raise ValueError("Invalid float PCM packet")
+    samples = array.array("f")
+    samples.frombytes(data)
+    if sys.byteorder != "little":
+        samples.byteswap()
+    values = array.array(
+        "h",
+        (
+            min(32767, max(-32768, round(value * 32768))) if math.isfinite(value) else 0
+            for value in samples
+        ),
+    )
+    if sys.byteorder != "little":
+        values.byteswap()
+    return values.tobytes()
+
+
 async def frames(
-    microphone, stop, chunk_ms, seconds, ready, sample=None, fast=False, buffer_seconds=5
+    microphone,
+    stop,
+    chunk_ms,
+    seconds,
+    ready,
+    sample=None,
+    fast=False,
+    buffer_seconds=5,
+    sample_rate=RATE,
 ):
-    chunk_samples = RATE * chunk_ms // 1000
+    chunk_samples = sample_rate * chunk_ms // 1000
     chunk_bytes = chunk_samples * 4
     queue = asyncio.Queue(maxsize=max(1, math.ceil(buffer_seconds * 1000 / chunk_ms)))
     failure = None
@@ -55,16 +82,20 @@ async def frames(
     source = None
     stopped_by_limit = False
     if sample:
-        source = wave.open(str(sample), "rb")
-        if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (1, 2, RATE):
+        source = wave.open(str(sample), "rb")  # noqa: SIM115 - closed across yields in finally
+        if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (
+            1,
+            2,
+            sample_rate,
+        ):
             source.close()
-            raise ValueError("Sample must be mono PCM16 WAV at 16000 Hz")
+            raise ValueError(f"Sample must be mono PCM16 WAV at {sample_rate} Hz")
     else:
         process = await asyncio.create_subprocess_exec(
             "pw-record",
             "--raw",
             "--rate",
-            str(RATE),
+            str(sample_rate),
             "--channels",
             "1",
             "--format",
@@ -86,7 +117,7 @@ async def frames(
         nonlocal failure, stopped_by_limit
         count = 0
         started = time.monotonic()
-        limit = int(seconds * RATE)
+        limit = int(seconds * sample_rate)
         try:
             while count < limit:
                 if source:
@@ -96,7 +127,7 @@ async def frames(
                     if not data:
                         break
                     if not fast:
-                        delay = started + (count + len(data) / 4) / RATE - time.monotonic()
+                        delay = started + (count + len(data) / 4) / sample_rate - time.monotonic()
                         if delay > 0:
                             try:
                                 await asyncio.wait_for(stop.wait(), delay)

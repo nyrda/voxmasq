@@ -20,8 +20,11 @@ def parser():
     p.add_argument("--version", action="version", version=__version__)
     p.add_argument("--config", type=Path, default=config_path())
     sub = p.add_subparsers(dest="command", required=True)
-    for name in ("daemon", "demo"):
-        s = sub.add_parser(name)
+    for name, help_text in {
+        "daemon": "Run the dictation service in the foreground",
+        "demo": "Transcribe in the terminal",
+    }.items():
+        s = sub.add_parser(name, help=help_text)
         s.add_argument("--backend", choices=BACKENDS)
         s.add_argument("--microphone")
         if name == "daemon":
@@ -30,20 +33,31 @@ def parser():
             s.add_argument("--seconds", type=float)
             s.add_argument("--sample", type=Path)
             s.add_argument("--fast", action="store_true")
-    for name in ("start", "stop", "toggle", "cancel", "status", "shutdown"):
-        s = sub.add_parser(name)
+    for name, help_text in {
+        "start": "Start recording",
+        "stop": "Stop recording and finish recognition and typing",
+        "toggle": "Start or stop recording",
+        "cancel": "Discard pending dictation",
+        "status": "Show the current state",
+        "shutdown": "Cancel recording and exit the daemon",
+    }.items():
+        s = sub.add_parser(name, help=help_text)
         s.add_argument("--json", action="store_true")
         if name in {"start", "stop", "cancel"}:
             s.add_argument("--wait", action="store_true")
             s.add_argument("--timeout", type=float, default=30)
     sub.add_parser("setup", help="Configure Voxmasq and install its Keymasq push-to-talk superkey")
-    b = sub.add_parser("backend").add_subparsers(dest="action", required=True)
+    b = sub.add_parser("backend", help="List, select, and configure backends").add_subparsers(
+        dest="action", required=True
+    )
     b.add_parser("list")
     b.add_parser("set").add_argument("name", choices=BACKENDS)
     s = b.add_parser("configure")
     s.add_argument("name", choices=BACKENDS)
     s.add_argument("--set", nargs=2, action="append", default=[], metavar=("FIELD", "VALUE"))
-    m = sub.add_parser("microphone").add_subparsers(dest="action", required=True)
+    m = sub.add_parser("microphone", help="List and select the microphone").add_subparsers(
+        dest="action", required=True
+    )
     m.add_parser("list")
     m.add_parser("set").add_argument("name", nargs="?")
     v = sub.add_parser("vocabulary", help="Manage corrections and train vocabulary").add_subparsers(
@@ -57,7 +71,7 @@ def parser():
     v.add_parser("remove").add_argument("source")
     v.add_parser("test").add_argument("text")
     v.add_parser("teach").add_argument("phrase")
-    sub.add_parser("doctor")
+    sub.add_parser("doctor", help="Check tools, backend configuration, and Keymasq")
     return p
 
 
@@ -199,7 +213,8 @@ async def demo(config, args):
                         break
                 stop = asyncio.Event()
                 current_state = "connecting"
-                from .vocabulary import load as load_vocabulary, path_for
+                from .vocabulary import load as load_vocabulary
+                from .vocabulary import path_for
 
                 mappings = await asyncio.to_thread(load_vocabulary, path_for(args.config))
                 current = asyncio.create_task(

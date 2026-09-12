@@ -5,12 +5,23 @@ output = "keymasq"
 [backends.voxtral-local]
 chunk_ms = 160
 threads = 4
+transcription_delay_ms = 480 # lower emits earlier, with possible accuracy loss
 idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
 
 [backends.voxtral-api]
 api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
 
+[backends.muse-api]
+api_key_file = "~/.config/voxmasq/credentials/muse-api"
+sample_rate = 24000 # 16000 also supported; WAV replay must match
+chunk_ms = 80 # 160 also supported
+
+[backends.inworld-api]
+api_key_file = "~/.config/voxmasq/credentials/inworld-api"
+chunk_ms = 80 # 160 also supported; audio is 16 kHz
+
 [keymasq]
+trailing_space = true # separate completed recordings; false disables
 ordered = true
 down_ms = 2
 pause_ms = 2

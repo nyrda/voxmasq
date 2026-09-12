@@ -2,7 +2,7 @@ import asyncio
 import time
 
 from .audio import frames
-from .backends import BACKENDS
+from .backends import BACKENDS, Transcript
 from .output import Output
 from .vocabulary import Replacer
 
@@ -11,6 +11,7 @@ async def record(
     config, backend, stop, state, *, sample=None, fast=False, seconds=60, mappings=None, sink=None
 ):
     spec = BACKENDS[config.backend]
+    sample_rate = config.options().get("sample_rate", 16000)
     seconds = min(seconds, spec.max_seconds)
     output = sink if sink is not None else Output(config)
     replacer = Replacer(mappings or {})
@@ -21,9 +22,21 @@ async def record(
     stop_reason = "stopped"
     success = False
     metrics = {}
+    snapshot = None
 
     def emit(text):
-        nonlocal first_text, events
+        nonlocal first_text, events, snapshot
+        if isinstance(text, Transcript):
+            snapshot = text.text
+            if snapshot:
+                first_text = first_text if first_text is not None else time.monotonic() - started
+                events += 1
+            # Recompute vocabulary against the current version, never stale deltas.
+            corrected = Replacer(mappings or {}).feed(snapshot, final=text.final)
+            output.replace(corrected, final=text.final)
+            if text.final and sink is None:
+                output.finish_dictation()
+            return
         if text:
             first_text = first_text if first_text is not None else time.monotonic() - started
             events += 1
@@ -49,14 +62,15 @@ async def record(
             sample=sample,
             fast=fast,
             buffer_seconds=buffer_seconds,
+            sample_rate=sample_rate,
         )
 
     try:
         if stop.is_set():
             raise asyncio.CancelledError
-        # Cold local startup buffers at most one recording in RAM while loading.
+        # Buffer at most one recording while loading a model or opening a session.
         # Starting the generator opens capture and starts its independent producer.
-        if spec.capture_during_prepare and not backend.ready:
+        if spec.capture_during_begin or (spec.capture_during_prepare and not backend.ready):
             source = capture(buffer_seconds=seconds)
             first_chunk = asyncio.create_task(anext(source, None))
         await backend.prepare()
@@ -70,15 +84,20 @@ async def record(
             pcm = await first_chunk
             if pcm is not None:
                 await asyncio.wait_for(backend.send(pcm), 30)
-                audio_seconds += len(pcm) / 64000
+                audio_seconds += len(pcm) / (sample_rate * 4)
         async for pcm in source:
             if output.error:
                 raise output.error
             await asyncio.wait_for(backend.send(pcm), 30)
-            audio_seconds += len(pcm) / 64000
+            audio_seconds += len(pcm) / (sample_rate * 4)
         state("flushing")
         metrics = await asyncio.wait_for(backend.finish(), spec.flush_timeout)
-        output.append(replacer.finish())
+        if snapshot is None:
+            output.append(replacer.finish())
+        else:
+            output.replace(Replacer(mappings or {}).feed(snapshot, final=True), final=True)
+        if sink is None:
+            output.finish_dictation()
         state("draining")
         await output.drain()
         success = True

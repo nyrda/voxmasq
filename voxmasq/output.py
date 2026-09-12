@@ -8,6 +8,20 @@ def literal_text(text: str) -> str:
     return text.replace("\r", " ").replace("\n", " ").replace("\t", " ").replace("<", "\\<")
 
 
+def suffix_patch(previous, current):
+    common = 0
+    for old, new in zip(previous, current):
+        if old != new:
+            break
+        common += 1
+    count = len(previous) - common
+    full, remainder = divmod(count, 100)
+    controls = "<backspace:100>" * full
+    if remainder:
+        controls += f"<backspace:{remainder}>"
+    return controls + literal_text(current[common:])
+
+
 class Session:
     """One owner connection, one RPC at a time, independently received events."""
 
@@ -94,6 +108,10 @@ class Output:
         self.task = None
         self.chars = 0
         self.playback_id = None
+        self.target = None
+        self.committed = ""
+        self.final = False
+        self.last_char = ""
 
     async def open(self):
         if self.config.output == "keymasq":
@@ -109,8 +127,39 @@ class Output:
         if len(self.pending) + len(text) > 16384:
             raise RuntimeError("Typing is too far behind; stopped with pending text discarded")
         self.pending += text
+        self.last_char = text[-1]
         self.idle.clear()
         self.wake.set()
+
+    def replace(self, text, *, final=False):
+        if self.error:
+            raise self.error
+        if len(text) > 16384:
+            raise RuntimeError("Transcript exceeded the text buffer limit")
+        # Diff the characters actually typed, before escaping macro syntax.
+        if self.config.output == "keymasq":
+            text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+        self.target = text
+        self.final = final
+        self.idle.clear()
+        self.wake.set()
+
+    def finish_dictation(self):
+        if self.error:
+            raise self.error
+        if self.config.output != "keymasq" or not self.config.keymasq.get("trailing_space", True):
+            return
+        tail = self.target[-1:] if self.target is not None else self.last_char
+        if tail and not tail.isspace():
+            if self.target is not None:
+                self.target += " "
+                self.final = True
+            else:
+                self.pending += " "
+                self.last_char = " "
+            # Reserve one extra character beyond the transcript buffer for separation.
+            self.idle.clear()
+            self.wake.set()
 
     async def _run(self):
         try:
@@ -118,13 +167,23 @@ class Output:
                 await self.wake.wait()
                 self.wake.clear()
                 text, self.pending = self.pending, ""
+                target = self.target
+                if target is not None:
+                    if not self.session and not self.final:
+                        # Pipes and logs cannot erase earlier bytes. Emit the final version once.
+                        self.idle.set()
+                        continue
+                    text = suffix_patch(self.committed, target) if self.session else target
+                    if target == self.committed:
+                        self.idle.set()
+                        continue
                 if self.session:
                     response = await self.session.request(
                         {
                             "command": "type_text",
-                            "text": literal_text(text),
+                            "text": text if target is not None else literal_text(text),
                             "track": True,
-                            "ordered": self.config.ordered,
+                            "ordered": True if target is not None else self.config.ordered,
                             "cancel_on_disconnect": True,
                             "down_ms": self.config.down_ms,
                             "pause_ms": self.config.pause_ms,
@@ -139,8 +198,12 @@ class Output:
                     self.playback_id = None
                 else:
                     print(text, end="", flush=True)
-                self.chars += len(text)
-                if not self.pending:
+                if target is not None:
+                    self.committed = target
+                    self.chars = len(target)
+                else:
+                    self.chars += len(text)
+                if not self.pending and self.target == target:
                     self.idle.set()
         except Exception as exc:
             self.error = exc

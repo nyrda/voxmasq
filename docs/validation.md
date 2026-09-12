@@ -28,6 +28,30 @@ nix run . -- demo --sample ./result-sample --fast
 Paced sample replay includes the time occupied by the speech before the first
 word is recognized. It is not a word-to-screen latency measurement.
 
+To compare local delay settings without changing the daemon's configuration,
+create a temporary config and use paced replay. The demo prepares the model
+before recording, so its first-text metric excludes model loading:
+
+```sh
+latency_dir=$(mktemp -d)
+nix build .#sample --out-link "$latency_dir/sample.wav"
+for delay in 480 320 240; do
+  cat > "$latency_dir/config.toml" <<EOF
+backend = "voxtral-local"
+output = "stdout"
+[backends.voxtral-local]
+chunk_ms = 160
+threads = 4
+transcription_delay_ms = $delay
+EOF
+  XDG_RUNTIME_DIR="$latency_dir" nix run . -- \
+    --config "$latency_dir/config.toml" demo --sample "$latency_dir/sample.wav"
+done
+```
+
+Compare transcripts as well as timing. One familiar sample cannot establish
+accuracy on ordinary dictation, accents, names, or technical vocabulary.
+
 For microphone and daemon controls:
 
 ```sh
@@ -102,3 +126,314 @@ These are individual measurements, not guarantees across GPUs, drivers, networks
 or speech. The first Nix build/download is separate from cached model startup.
 Manual evaluation of accented speech and application-specific typing remains part
 of using the app, even when protocol and regression tests pass.
+
+### Configurable local delay, September 11, 2026
+
+RX 7900 XT with RADV, Q4_K, four CPU threads, and 160 ms audio chunks. Three
+paced replays of the same 11-second sample per setting, with the worker prepared
+before timing and retained between repeats. The recording pipeline collected
+text in memory without sending keystrokes to the desktop or applying vocabulary
+corrections. Times include the sample's opening speech and exclude model loading.
+
+| Model delay | Median first text | First-text range | Transcript |
+| --- | --- | --- | --- |
+| 480 ms | 1.310 s | 1.309–1.317 s | Identical across all runs |
+| 320 ms | 1.150 s | 1.150–1.151 s | Identical across all runs |
+| 240 ms | 1.145 s | 1.144–1.145 s | Identical across all runs |
+
+All nine transcripts contained the same 109 characters and matched the sample's
+22 reference words after ignoring case and punctuation. This narrow fixture
+does not establish that lower delay preserves accuracy on other speech.
+
+Both lower settings emitted the first word in the same audio chunk. Across all
+26 matching text events, the mean advance relative to 480 ms was 148 ms at
+320 ms and 235 ms at 240 ms, using each event's median timestamp across repeats.
+These are changes in output timing, not absolute word-to-screen latency.
+
+Unpaced smoke checks at 80, 1200, and 2400 ms also produced the same transcript.
+Short 40 ms and empty recordings flushed successfully at 80 and 2400 ms, followed
+by successful recording resets. The maximum 2400 ms delay also completed a
+60-second repeated sample without cache overflow. Unpaced timing is not a live
+latency measurement.
+
+### Mistral API comparison, September 11, 2026
+
+Three paid, paced replays of the same 11-second sample through the existing API
+adapter, requesting a 480 ms streaming delay and sending 160 ms audio chunks.
+Each recording opened a new WebSocket session, as the daemon normally does.
+Text was collected in memory without desktop typing or vocabulary corrections.
+The local figures below are the warm-worker measurements above.
+
+| Backend and delay | Median first text from pipeline start | Range |
+| --- | --- | --- |
+| Local, 480 ms | 1.310 s | 1.309–1.317 s |
+| Local, 320 ms | 1.150 s | 1.150–1.151 s |
+| Local, 240 ms | 1.145 s | 1.144–1.145 s |
+| Mistral API, 480 ms target | 1.658 s | 1.657–1.737 s |
+
+API connection/session setup before capture took a median 287 ms, ranging from
+278 to 327 ms. First text measured from capture readiness took a median 1.379 s,
+ranging from 1.370 to 1.411 s. Thus the first-text advantage of a warm local
+worker includes avoiding session setup. Cold local loading is excluded from
+this table. These are host/network observations, not provider latency guarantees.
+
+All API runs produced the same 108 characters and the same 22 reference words
+as local inference. The local transcript differs only by a leading space.
+API finish, including completion and connection cleanup, took 1.321–1.456 s
+after the final audio packet; median total pipeline duration was 12.650 s.
+
+For ongoing output, each reference word was aligned to the event containing its
+last letter, ignoring punctuation and case. Averaging the 22 per-word median
+timestamp differences, API output arrived 348 ms later than local at 480 ms,
+501 ms later than local at 320 ms, and 588 ms later than local at 240 ms.
+After subtracting each API run's capture startup time, those gaps were 53 ms,
+205 ms, and 293 ms respectively. These compare delivery of matching text and
+do not measure absolute delay from the end of a spoken word to the screen.
+
+### Muse Voice Transcribe API, September 11, 2026
+
+Three paid, paced replays of the same 11-second sample using
+`muse-voice-transcribe-1.0` through `wss://api.meta.ai/v1/asr/realtime`.
+A standalone benchmark sent mono PCM16 at 16 kHz in 160 ms chunks, opening a
+new session for each run. It used `PUSH_TO_TALK` with `CUMULATIVE` partials,
+no language or vocabulary bias, and sent `endStream` after the last packet.
+Audio pacing began after session acknowledgement, matching the Mistral adapter's
+setup-before-capture behavior. No desktop keystrokes were sent.
+
+| Measurement | Median | Range |
+| --- | --- | --- |
+| First partial text from test start | 2.417 s | 2.347–3.220 s |
+| Connection and session setup | 1.041 s | 0.936–1.773 s |
+| First partial text from audio streaming start | 1.447 s | 1.306–1.481 s |
+| Final transcript after the last audio packet | 0.193 s | 0.181–0.211 s |
+
+For comparison, Mistral's median first text was 1.658 s including setup and
+1.379 s excluding setup. The prepared local worker at 240 ms produced first
+text at 1.145 s. Muse's slower observed start was largely session setup; these
+three runs do not establish a stable network latency distribution.
+
+All Muse transcripts matched the same 22 reference words, with punctuation
+differences from Voxtral. Muse emitted 18–22 nonempty partial transcript events
+per run before one final transcript. Each partial extended the previous text
+without revisions in this sample. The API nevertheless marked these events
+`final: false`; the first `final: true` event arrived after `endStream`.
+This distinction matters for a future backend because Voxmasq currently appends
+typed text without revising it. No Muse backend or installed configuration was
+added by this benchmark, and the temporary API credential was removed afterward.
+
+### Controlled Muse chunk-size and input-rate comparison
+
+September 11, 2026. This follow-up tests the original 160 ms / 16 kHz choice
+against 80 ms chunks and Muse's 24 kHz input path. It uses a two-by-two comparison
+with five runs per Muse condition and five contemporary Mistral control runs:
+25 requests and 275 seconds of audio in total. All runs are retained.
+
+The same 11-second fixture is paced in real time. The 24 kHz version was
+resampled from the original 16 kHz file with FFmpeg before timing; this changes
+the input path, not the speech content or available source information. Four
+blocks rotate the four Muse conditions through each position, and a fifth uses
+a fixed shuffled order. Each block includes one Mistral run, alternating before
+and after the Muse runs. New sessions are opened for every recording.
+
+Muse uses `PCM_16KHZ` or `PCM_24KHZ`, `PUSH_TO_TALK`, `CUMULATIVE` partials,
+no language/keyword bias, and WebSocket compression disabled. The benchmark
+records socket connection and session acknowledgement separately. Audio starts
+after acknowledgement; packets are withheld until their full sample duration
+has elapsed. Packet scheduling lateness remained below 2.13 ms across all runs,
+with each condition's 95th percentile below 1.43 ms. Mistral uses the existing
+adapter, 16 kHz / 160 ms input, and a 480 ms requested model delay.
+
+| Backend | Input | Chunk | Median first text after audio starts | Range | Median first text including setup |
+| --- | --- | --- | --- | --- | --- |
+| Muse | 16 kHz | 160 ms | 1.270 s | 1.135–1.449 s | 1.889 s |
+| Muse | 16 kHz | 80 ms | 1.347 s | 1.187–1.491 s | 2.353 s |
+| Muse | 24 kHz | 160 ms | 1.112 s | 1.089–1.449 s | 1.809 s |
+| Muse | 24 kHz | 80 ms | 1.104 s | 0.952–1.558 s | 1.926 s |
+| Mistral | 16 kHz | 160 ms | 1.360 s | 1.357–1.368 s | 1.704 s |
+
+The 24 kHz path had lower median first-partial latency in this fixture. Reducing
+chunks from 160 to 80 ms did not consistently improve first-partial timing.
+For the 24 kHz path, the five paired first-text gains from smaller chunks were
+-466, -15, -187, +161, and +409 ms. This variation is much larger than the 8 ms
+difference between group medians, so the results do not establish an 80 ms
+first-word advantage.
+
+Muse's socket connection took approximately 93–152 ms; the session handshake
+after connection took 433–1259 ms. At 80 ms / 24 kHz, median total setup was
+794 ms, versus Mistral's 347 ms. Chunk size is not sent in the Muse handshake,
+so differences in setup time between chunk-size groups cannot be attributed
+to the packet size. Measuring only from audio start removes setup from the
+comparison; it does not test how long an idle session can remain open or whether
+a session can be reused for multiple recordings.
+
+All 25 final transcripts matched the fixture's 22 reference words after ignoring
+case and punctuation. No cumulative Muse partial revised earlier text in these
+20 runs, though those events were still marked nonfinal. At 80 ms / 24 kHz, the
+final transcript arrived a median 160 ms after the last audio packet, with a
+143–199 ms range.
+
+Ongoing output was compared using the time each final reference word's last
+letter appeared and remained present in all subsequent partials. For each block,
+the benchmark averaged the 22 word-delivery differences relative to that block's
+Mistral run, excluding setup. The median of those five averages was 325 ms earlier
+for Muse at 80 ms / 24 kHz. This is a relative delivery measurement with
+retrospective transcript alignment, not an absolute speech-to-screen latency or
+a guarantee that partials will never be revised.
+
+[Per-run results](benchmarks/muse-latency-2026-09-11.csv) retain setup, first text,
+final timing, transcript, and error counts. A single speech fixture cannot
+establish accuracy or latency for other speakers and content. The benchmark did
+not alter the installed service; its temporary Meta credential was removed.
+
+### Preparing Muse without idle audio
+
+A follow-up opened and acknowledged a 24 kHz / 80 ms Muse session, then waited
+30 seconds without sending audio. Meta rejected the session with
+`Ingress audio slower than real-time`. Therefore an acknowledged session cannot
+simply be left quiet for 30 seconds with the tested configuration. This test sent
+no audio; provider billing records were not checked. Continuous idle silence was
+not tested or introduced.
+
+An alternative test started the simulated capture clock before opening the
+connection. Once Meta acknowledged the session, the benchmark immediately sent
+the already-elapsed audio chunks, then paced the remaining sample normally.
+Each of three requests sent only the original 11 seconds of speech. No idle
+silence was added, and Meta accepted the short startup backlog in all three runs.
+
+| Run | Connection and session setup | First partial from capture start |
+| --- | --- | --- |
+| 1 | 1.012 s | 1.452 s |
+| 2 | 0.531 s | 1.342 s |
+| 3 | 0.790 s | 1.134 s |
+
+Median first partial was 1.342 s, compared with 1.926 s in the earlier
+setup-before-capture 24 kHz / 80 ms group. These separate small batches establish
+that overlap works, not a precise causal latency reduction. All reference words
+were correct, with no partial revisions. The benchmark retained the same
+PUSH_TO_TALK and CUMULATIVE settings. It did not speed up Meta's handshake;
+capturing while connecting overlapped that wait with the opening speech.
+
+A future Muse adapter can use this approach with bounded audio buffering rather
+than continuously sending idle silence. The tests did not change the installed
+service, and the temporary credential was removed after completion.
+
+### Integrated hosted backends
+
+Both hosted backends now use the recording pipeline's bounded startup buffer.
+Muse is selectable through setup, backend configuration, the daemon, and demo.
+Its default capture format is 24 kHz in 80 ms chunks. Mistral keeps 16 kHz and
+160 ms chunks. Shared WebSocket code owns connection cleanup and PCM conversion;
+provider adapters retain their different authentication and message protocols.
+
+The automated suite has 143 passing tests. Local WebSocket peers exercise all
+three provider protocols, capture before session readiness even after backend preparation,
+stop before the handshake completes with all captured audio preserved,
+cancellation and rejected handshakes closing capture and sockets, and premature
+disconnects. Muse tests cover cumulative suffixes, duplicate final text, repeated
+recordings, revisions, and malformed transcripts. Provider error and close
+messages cannot expose their contents through the displayed connection error.
+Audio tests verify 24 kHz chunk sizes and sample-rate validation.
+
+Live verification uses the actual adapters and shared recording function with
+paced WAV replay and an in-memory text sink. No desktop text is injected.
+Each provider receives the original 11 seconds of audio per run, with no added
+silence. Capture starts concurrently with connection setup. Measurements begin
+at the recording function call, including setup but excluding backend object
+creation and initial credential validation. WAV capture readiness does not
+measure physical microphone startup or keypress-to-screen latency.
+
+| Backend / run | Capture ready | Session ready | First text |
+| --- | --- | --- | --- |
+| muse-api / 1 | 0.002 s | 0.681 s | 1.191 s |
+| voxtral-api / 1 | 0.001 s | 0.320 s | 1.373 s |
+| muse-api / 2 | 0.001 s | 0.579 s | 1.039 s |
+| voxtral-api / 2 | 0.001 s | 0.282 s | 1.369 s |
+| muse-api / 3 | 0.001 s | 0.599 s | 1.446 s |
+| voxtral-api / 3 | 0.001 s | 0.297 s | 1.361 s |
+
+Median first text was 1.191 s for Muse and 1.369 s for Mistral. All six final
+transcripts matched the fixture's 22 reference words after ignoring case and
+punctuation. Muse produced no revisions. This small batch verifies the integrated
+path; it does not establish accuracy on other speech or a causal speedup against
+the earlier batches. Both Nix packages built successfully. The installed service
+and its selected backend were not changed.
+
+### Inworld realtime STT comparison
+
+Tested `inworld/inworld-stt-1` through its
+[documented WebSocket endpoint](https://docs.inworld.ai/api-reference/sttAPI/speechtotext/transcribe-stream-websocket)
+on the same 11-second, 16 kHz mono PCM16 JFK sample. Replay was paced from a clock
+started before connection setup, with any opening backlog sent once connected.
+Configuration used manual turn control, `inworldSttV1Config.vadThreshold = 0`,
+followed by `endTurn` and `closeStream` after the last sample. No language hint,
+voice profiling, timestamps, or idle silence were added. The benchmark used an
+independent client and did not add an Inworld adapter or change the installed
+service. The API key was supplied through the test process environment.
+
+Three runs used 160 ms packets, followed by three with 80 ms packets. First text
+measures the first nonempty interim transcript from simulated recording start,
+including connection setup. It is not microphone startup or physical typing
+latency. Sequential batches and one short fixture cannot establish a general
+accuracy or latency ranking.
+
+Interim transcripts repeatedly replaced punctuation already present in earlier
+results, including `And so.` becoming `And so, my fellow Americans.`. These
+changes matter for append-only typing even when the recognized words are stable.
+A future adapter would need to defer unstable text or support corrections;
+forwarding each cumulative transcript as a new suffix would be incorrect.
+
+| Packet size | First text, three runs | Median connection | Median final after audio |
+| --- | --- | --- | --- |
+| 160 ms | 1.249 s, 1.255 s, 1.255 s | 0.206 s | 0.159 s |
+| 80 ms | 1.250 s, 1.249 s, 1.247 s | 0.203 s | 0.160 s |
+
+Median first text was 1.255 s with 160 ms packets and 1.249 s with 80 ms
+packets. Smaller packets made no material difference in this batch. Each run
+returned 11 transcript events, about one per second, with seven punctuation
+revisions and no word revisions. All six final transcripts matched the 22
+reference words, ignoring case and punctuation. Final text arrived about 160 ms
+after audio ended; closing the socket added about 2.1 seconds after final text,
+which is excluded from that final-text measurement.
+
+For context, the earlier integrated batches measured median first text at
+1.191 s for Muse and 1.369 s for Mistral. These were separate runs, not an
+interleaved statistical comparison. [Raw Inworld events and timings](benchmarks/inworld-stt-2026-09-11.json)
+retain all six runs for inspection.
+
+### Revision playback and first-class Inworld support
+
+Muse and Inworld now emit revisable transcript snapshots. Keymasq output computes
+an unchanged prefix, then sends Backspace controls and an escaped replacement
+suffix in a single ordered, tracked typing request. Pending versions coalesce
+against the last completed playback. Vocabulary is recomputed from each current
+snapshot. Stdout prints the final snapshot once, and the training sink updates
+its in-memory text.
+
+Inworld uses automatic turn detection so the client does not impose fixed-time
+cuts through speech. Stop still sends endTurn and closeStream. Completed segments
+become the prefix of subsequent partials. The recording limit remains 60 seconds.
+
+Live checks used the real Muse and Inworld APIs, paced WAV capture, the actual
+recording/output code, and a local Keymasq protocol peer that applied the emitted
+Backspace/type macros to an in-memory textbox and acknowledged completion.
+No events were injected into a desktop application.
+
+| Backend | Audio | First partial | Correction macros | Reference words |
+| --- | --- | --- | --- | --- |
+| inworld-api | 11 s | 1.253 s | 7 | All correct |
+| inworld-api | 44 s | 1.256 s | 23 | All correct |
+| muse-api | 11 s | 1.067 s | 0 | All correct |
+
+The 44-second fixture repeats the original sample four times. Inworld preserved
+all 88 reference words across naturally finalized segments, though punctuation
+was excessive in places. This verifies stream assembly and correction playback,
+not general recognition quality. The shorter Muse run did not revise text;
+synthetic protocol tests exercise its word revisions and empty final snapshots.
+
+Automated coverage includes corrections arriving during playback, coalescing,
+shorter and empty snapshots, deletions over 100 characters, escaped macro-like
+text, vocabulary changes, final stdout output, natural Inworld segment boundaries,
+failure without a final result, and cancellation without replay.
+
+[Actual macros, resulting textbox versions, and timings](benchmarks/revision-playback-2026-09-11.json)
+are retained. The installed service and selected backend were not changed.

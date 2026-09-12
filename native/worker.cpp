@@ -23,7 +23,7 @@ static double seconds(Clock::time_point start) {
 }
 int main(int argc, char ** argv) {
     try {
-        if (argc != 3) throw std::runtime_error("Usage: voxtral-live-worker MODEL THREADS");
+        if (argc != 4) throw std::runtime_error("Usage: voxtral-live-worker MODEL THREADS DELAY_MS");
         event('H', "1");
         auto started = Clock::now();
         bool vulkan = false;
@@ -42,6 +42,7 @@ int main(int argc, char ** argv) {
         params.live = true;
         params.gpu = voxtral_gpu_backend::vulkan;
         params.n_threads = std::stoi(argv[2]);
+        params.transcription_delay_ms = std::stoi(argv[3]);
         params.logger = logger;
         params.log_level = voxtral_log_level::warn;
         std::unique_ptr<voxtral_context, decltype(&voxtral_free)> ctx(voxtral_init_from_model(model.get(), params), voxtral_free);

@@ -21,6 +21,12 @@ class CaptureText:
         self.text += text
         self.chars += len(text)
 
+    def replace(self, text, *, final=False):
+        if len(text) > 16384:
+            raise RuntimeError("Training transcript exceeded 16384 characters")
+        self.text = text
+        self.chars = len(text)
+
     async def drain(self):
         pass
 

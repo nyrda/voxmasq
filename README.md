@@ -4,7 +4,7 @@ Hold a key, speak, and text appears in the focused app.
 
 Voxmasq is streaming speech-to-text for Linux. Words show up while you talk,
 not after you stop. Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or
-send audio to Mistral's API.
+send audio to Mistral's Voxtral API or Meta's Muse Voice Transcribe API, or Inworld's STT API.
 
 Typing into applications goes through [Keymasq](https://github.com/nyrda/keymasq).
 The global hold-to-talk hotkey does too. Every Linux dictation tool needs
@@ -17,12 +17,14 @@ pipeline. It prints text instead of typing it.
 | --- | --- | --- |
 | `voxtral-local` | Your machine, using Voxtral Mini Realtime 4B with Q4_K weights | A working Vulkan GPU driver |
 | `voxtral-api` | Mistral's hosted Voxtral realtime endpoint | A Mistral API key and internet access |
+| `muse-api` | Meta's Muse Voice Transcribe endpoint | A Meta API key and internet access |
+| `inworld-api` | Inworld STT-1 realtime endpoint | An Inworld API key with STT access and internet access |
 
 Local inference loads the model on first dictation and keeps it in memory between
 recordings by default. The API-only package has no local model or inference
 runtime.
 
-The model is natively multilingual. It transcribes English, Chinese, Hindi,
+The local Voxtral model is natively multilingual. It transcribes English, Chinese, Hindi,
 Spanish, Arabic, French, Portuguese, Russian, German, Japanese, Korean, Italian,
 and Dutch.
 
@@ -34,7 +36,7 @@ and Dutch.
 | Nix with flakes | First local install builds the Vulkan runtime and downloads a 2.34 GiB Q4_K model |
 | Vulkan GPU, about 2.8 GiB VRAM | Tested on NixOS with an AMD RX 7900 XT using RADV. NVIDIA is untested. No CPU fallback |
 | Keymasq 0.20.0 or newer | Required to type into apps and for global hotkeys |
-| A Mistral API key | Only if you skip local inference |
+| A Mistral, Meta, or Inworld API key | For the corresponding hosted backend |
 
 If you do not have Nix yet, install it from the
 [Nix download page](https://nixos.org/download/). Enable flakes by adding this
@@ -71,7 +73,7 @@ voxmasq setup
 voxmasq demo
 ```
 
-Setup prompts for an API key if you choose the hosted backend. In the demo,
+Setup prompts for an API key if you choose a hosted backend. In the demo,
 Enter starts and stops recording, and `q` quits while idle. Ctrl+C finishes the
 current recording and exits; a second Ctrl+C cancels. The demo uses the same
 recording pipeline as the service. It does not need Keymasq.
@@ -90,9 +92,11 @@ systemctl --user enable --now voxmasq.service
 voxmasq doctor
 ```
 
-`voxmasq doctor` prints JSON. It checks that `pw-record` and `pw-dump` are on
-`PATH`, and that Keymasq answers when output is `keymasq`. It does not type,
-load the model, or call the API. Exit status 0 means every check passed.
+`voxmasq doctor` validates the selected backend's configuration, including its
+credentials, then prints a JSON report checking that `pw-record` and `pw-dump`
+are on `PATH` and that Keymasq answers when output is `keymasq`. A validation
+failure exits nonzero without the report. Doctor does not type, load the model,
+or call the API. Exit status 0 means every check passed.
 
 If systemd cannot find the unit, [link it from your Nix profile](docs/cli.md#service).
 `voxmasq setup` saves configuration; it does not enable the service.
@@ -133,6 +137,20 @@ voxmasq backend list
 voxmasq backend configure voxtral-api
 voxmasq backend set voxtral-api
 ```
+
+For Muse, use `voxmasq backend configure muse-api`, then
+`voxmasq backend set muse-api`. Muse defaults to 24 kHz audio in 80 ms chunks.
+All hosted backends record while connecting, then send the buffered opening audio.
+They keep no idle connection and send no idle silence.
+
+For Inworld, use `voxmasq backend configure inworld-api`, then
+`voxmasq backend set inworld-api`. It uses 16 kHz audio with 80 ms chunks.
+
+Muse and Inworld type partial transcripts immediately through Keymasq. Revisions
+send Backspaces followed by replacement text in one ordered macro. Keep focus and
+the cursor at the dictation's end, and finish dictation before editing yourself.
+Voxmasq does not detect independent cursor movement or typing. In stdout mode,
+these backends print the final transcript once, since pipes cannot erase text.
 
 Switch back to local inference with `voxmasq backend set voxtral-local` if you
 installed the full package. To choose another microphone:
@@ -195,8 +213,8 @@ enabled = false
 
 ## Audio, transcripts, and credentials
 
-Local inference runs on your machine. The hosted backend sends audio to Mistral
-during dictation. Voxmasq does not save audio to disk.
+Local inference runs on your machine. Hosted backends send audio to the selected
+provider, Mistral, Meta, or Inworld, during dictation. Voxmasq does not save audio to disk.
 
 Normal logs contain state and timing information, not transcripts. Stdout mode
 prints transcripts, so using it under systemd puts text in the journal.
@@ -204,8 +222,8 @@ prints transcripts, so using it under systemd puts text in the journal.
 API key entry uses a hidden prompt and stores the key in a separate credential
 file readable and writable only by your user. Keep keys out of CLI arguments,
 TOML values, and the repository. The `api_key_file` setting stores only the path.
-`MISTRAL_API_KEY` overrides that file when set in the daemon's environment; setting
-it in a terminal does not update an existing systemd service. The credential file
+`MISTRAL_API_KEY`, `META_API_KEY`, or `INWORLD_API_KEY` overrides its backend's file when set in
+the daemon's environment. Setting it in a terminal does not update an existing systemd service. The credential file
 is usually simpler for service use.
 
 ## Development

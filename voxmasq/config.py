@@ -44,8 +44,8 @@ def atomic_write(path, text, mode=0o600):
         Path(temporary).unlink(missing_ok=True)
 
 
-def api_key(options):
-    key = os.environ.get("MISTRAL_API_KEY", "").strip()
+def api_key(options, backend="voxtral-api"):
+    key = os.environ.get(BACKENDS[backend].api_key_env, "").strip()
     if not key:
         path = Path(options["api_key_file"]).expanduser()
         try:
@@ -56,7 +56,7 @@ def api_key(options):
                 key = source.read().strip()
         except FileNotFoundError:
             raise ValueError(
-                "Run `voxmasq backend configure voxtral-api` to set your API key"
+                f"Run `voxmasq backend configure {backend}` to set your API key"
             ) from None
     if not key or any(c.isspace() for c in key):
         raise ValueError("API key is empty or contains whitespace")
@@ -126,7 +126,13 @@ class Config:
                     raise ValueError(f"Invalid value: backends.{name}.{key}")
                 if type(value) is int and value < f.minimum:
                     raise ValueError(f"{key} must be at least {f.minimum}")
-        fields = {"ordered": bool, "down_ms": int, "pause_ms": int, "session_socket": str}
+        fields = {
+            "ordered": bool,
+            "down_ms": int,
+            "pause_ms": int,
+            "session_socket": str,
+            "trailing_space": bool,
+        }
         for key, value in self.keymasq.items():
             if key not in fields or type(value) is not fields[key]:
                 raise ValueError(f"Invalid Keymasq output setting: {key}")

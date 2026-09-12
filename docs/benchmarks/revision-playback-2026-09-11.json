@@ -1,0 +1,363 @@
+[
+  {
+    "backend": "inworld-api",
+    "sample": "/nix/store/jvabk87jv6i9v8ynx3q47m7hphdhkwf3-voxmasq-jfk-sample.wav",
+    "metrics": {
+      "audio_seconds": 11.0,
+      "elapsed_seconds": 13.261,
+      "first_text_seconds": 1.253,
+      "characters": 109,
+      "text_events": 11,
+      "stop_reason": "stopped"
+    },
+    "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "patches": 7,
+    "requests": [
+      {
+        "seconds": 1.253,
+        "macro": "And so.",
+        "visible": "And so."
+      },
+      {
+        "seconds": 2.315,
+        "macro": "<backspace:1>, my fellow Americans.",
+        "visible": "And so, my fellow Americans."
+      },
+      {
+        "seconds": 4.222,
+        "macro": "<backspace:1>, ask.",
+        "visible": "And so, my fellow Americans, ask."
+      },
+      {
+        "seconds": 4.962,
+        "macro": "<backspace:1> not.",
+        "visible": "And so, my fellow Americans, ask not."
+      },
+      {
+        "seconds": 6.307,
+        "macro": " What your country?",
+        "visible": "And so, my fellow Americans, ask not. What your country?"
+      },
+      {
+        "seconds": 7.341,
+        "macro": "<backspace:1> can do for.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for."
+      },
+      {
+        "seconds": 8.324,
+        "macro": "<backspace:1> you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you."
+      },
+      {
+        "seconds": 9.349,
+        "macro": "<backspace:1>, ask what you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you."
+      },
+      {
+        "seconds": 10.389,
+        "macro": "<backspace:1> can do for your country.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country."
+      }
+    ]
+  },
+  {
+    "backend": "inworld-api",
+    "sample": "/tmp/inworld-test/44s.wav",
+    "metrics": {
+      "audio_seconds": 44.0,
+      "elapsed_seconds": 46.273,
+      "first_text_seconds": 1.256,
+      "characters": 440,
+      "text_events": 46,
+      "stop_reason": "stopped"
+    },
+    "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "patches": 23,
+    "requests": [
+      {
+        "seconds": 1.256,
+        "macro": "And so.",
+        "visible": "And so."
+      },
+      {
+        "seconds": 2.296,
+        "macro": "<backspace:1>, my fellow Americans.",
+        "visible": "And so, my fellow Americans."
+      },
+      {
+        "seconds": 4.224,
+        "macro": "<backspace:1>, ask.",
+        "visible": "And so, my fellow Americans, ask."
+      },
+      {
+        "seconds": 4.956,
+        "macro": "<backspace:1> not.",
+        "visible": "And so, my fellow Americans, ask not."
+      },
+      {
+        "seconds": 6.287,
+        "macro": " What your country?",
+        "visible": "And so, my fellow Americans, ask not. What your country?"
+      },
+      {
+        "seconds": 7.343,
+        "macro": "<backspace:1> can do for.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for."
+      },
+      {
+        "seconds": 8.298,
+        "macro": "<backspace:1> you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you."
+      },
+      {
+        "seconds": 9.341,
+        "macro": "<backspace:1>, ask what you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you."
+      },
+      {
+        "seconds": 10.39,
+        "macro": "<backspace:1> can do for your country.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country."
+      },
+      {
+        "seconds": 12.316,
+        "macro": " And so.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so."
+      },
+      {
+        "seconds": 13.364,
+        "macro": "<backspace:1>, my fellow Americans.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans."
+      },
+      {
+        "seconds": 15.332,
+        "macro": " Ask not.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not."
+      },
+      {
+        "seconds": 17.254,
+        "macro": " What you're cut.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What you're cut."
+      },
+      {
+        "seconds": 18.301,
+        "macro": "<backspace:8>r country can do for.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for."
+      },
+      {
+        "seconds": 19.262,
+        "macro": "<backspace:1> you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you."
+      },
+      {
+        "seconds": 20.302,
+        "macro": "<backspace:1>, ask what you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you."
+      },
+      {
+        "seconds": 21.354,
+        "macro": "<backspace:1> can do for your.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your."
+      },
+      {
+        "seconds": 22.234,
+        "macro": "<backspace:1> country.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country."
+      },
+      {
+        "seconds": 23.284,
+        "macro": " And so.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so."
+      },
+      {
+        "seconds": 24.322,
+        "macro": "<backspace:1>, my fellow Americans.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans."
+      },
+      {
+        "seconds": 26.136,
+        "macro": " Ask.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask."
+      },
+      {
+        "seconds": 26.7,
+        "macro": " Not.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not."
+      },
+      {
+        "seconds": 28.37,
+        "macro": " What your country?",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country?"
+      },
+      {
+        "seconds": 29.422,
+        "macro": "<backspace:1> can do for you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you."
+      },
+      {
+        "seconds": 31.35,
+        "macro": "<backspace:1>, ask what you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you."
+      },
+      {
+        "seconds": 32.471,
+        "macro": "<backspace:1> can do for your country.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country."
+      },
+      {
+        "seconds": 34.41,
+        "macro": " And so my.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so my."
+      },
+      {
+        "seconds": 35.442,
+        "macro": "<backspace:4>, my fellow Americans.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans."
+      },
+      {
+        "seconds": 37.247,
+        "macro": " Ask.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask."
+      },
+      {
+        "seconds": 37.98,
+        "macro": "<backspace:1> not.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not."
+      },
+      {
+        "seconds": 39.329,
+        "macro": " What your country?",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country?"
+      },
+      {
+        "seconds": 40.384,
+        "macro": "<backspace:1> can do for.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for."
+      },
+      {
+        "seconds": 41.258,
+        "macro": "<backspace:1> you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you."
+      },
+      {
+        "seconds": 42.308,
+        "macro": "<backspace:1>, ask what you.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you."
+      },
+      {
+        "seconds": 43.352,
+        "macro": "<backspace:1> can do for your country.",
+        "visible": "And so, my fellow Americans, ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask. Not. What your country can do for you, ask what you can do for your country. And so, my fellow Americans. Ask not. What your country can do for you, ask what you can do for your country."
+      }
+    ]
+  },
+  {
+    "backend": "muse-api",
+    "sample": "/tmp/voxmasq-latency/jfk-24k.wav",
+    "metrics": {
+      "audio_seconds": 11.0,
+      "elapsed_seconds": 11.172,
+      "first_text_seconds": 1.067,
+      "characters": 107,
+      "text_events": 19,
+      "stop_reason": "stopped"
+    },
+    "visible": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "patches": 0,
+    "requests": [
+      {
+        "seconds": 1.068,
+        "macro": "And",
+        "visible": "And"
+      },
+      {
+        "seconds": 1.367,
+        "macro": " so",
+        "visible": "And so"
+      },
+      {
+        "seconds": 1.846,
+        "macro": " my",
+        "visible": "And so my"
+      },
+      {
+        "seconds": 2.406,
+        "macro": " fellow",
+        "visible": "And so my fellow"
+      },
+      {
+        "seconds": 2.733,
+        "macro": " Americans,",
+        "visible": "And so my fellow Americans,"
+      },
+      {
+        "seconds": 4.569,
+        "macro": " ask",
+        "visible": "And so my fellow Americans, ask"
+      },
+      {
+        "seconds": 4.888,
+        "macro": " not",
+        "visible": "And so my fellow Americans, ask not"
+      },
+      {
+        "seconds": 6.168,
+        "macro": " what",
+        "visible": "And so my fellow Americans, ask not what"
+      },
+      {
+        "seconds": 6.733,
+        "macro": " your country",
+        "visible": "And so my fellow Americans, ask not what your country"
+      },
+      {
+        "seconds": 7.208,
+        "macro": " can",
+        "visible": "And so my fellow Americans, ask not what your country can"
+      },
+      {
+        "seconds": 7.688,
+        "macro": " do",
+        "visible": "And so my fellow Americans, ask not what your country can do"
+      },
+      {
+        "seconds": 7.86,
+        "macro": " for you,",
+        "visible": "And so my fellow Americans, ask not what your country can do for you,"
+      },
+      {
+        "seconds": 9.373,
+        "macro": " ask what",
+        "visible": "And so my fellow Americans, ask not what your country can do for you, ask what"
+      },
+      {
+        "seconds": 9.927,
+        "macro": " you",
+        "visible": "And so my fellow Americans, ask not what your country can do for you, ask what you"
+      },
+      {
+        "seconds": 10.008,
+        "macro": " can",
+        "visible": "And so my fellow Americans, ask not what your country can do for you, ask what you can"
+      },
+      {
+        "seconds": 10.253,
+        "macro": " do for",
+        "visible": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for"
+      },
+      {
+        "seconds": 10.408,
+        "macro": " your",
+        "visible": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your"
+      },
+      {
+        "seconds": 10.893,
+        "macro": " country.",
+        "visible": "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country."
+      }
+    ]
+  }
+]

@@ -14,8 +14,8 @@ down_ms = 2
 pause_ms = 2
 ```
 
-Ordering is user configuration. Voxmasq forwards that choice to Keymasq without
-inspecting other clients or profiles. Ordered requests participate in Keymasq's
+Ordering follows user configuration for append-only backends. Muse and Inworld
+always use ordered requests because corrections depend on previous playback. Ordered requests participate in Keymasq's
 shared FIFO; other configured work may delay typing. Voxmasq sends at most one
 tracked request at a time and merges text arriving during playback into the next
 request. The connection remains open through completion or cancellation.
@@ -66,4 +66,39 @@ Keymasq finished emitting its events; it does not prove the application consumed
 them. On disconnect or cancellation, Voxmasq drops pending output and closes its
 owner connection, cancelling owned requests. It never retries uncertain output.
 
-Use `output = "stdout"` or the terminal demo to run without Keymasq.
+## Revisable dictation
+
+Muse and Inworld can revise earlier words or punctuation. Voxmasq compares the
+latest transcript to the last completed playback, preserves the common prefix,
+and sends `<backspace:N>` followed by literal replacement text. For example,
+`And so.` becoming `And so, my fellow Americans.` produces
+`<backspace:1>, my fellow Americans.`. Larger deletions use multiple controls,
+each with at most 100 presses. Only generated Backspace controls are interpreted;
+transcript content remains escaped.
+
+Keep the target textbox focused with the cursor at the dictated text's end until
+recording and playback finish. Voxmasq does not detect focus changes, cursor
+movement, selections, independent typing, or application autocorrection.
+Backspace counts use Unicode code points. Editors that delete whole grapheme
+clusters, such as combined accents or emoji sequences, can delete a different
+amount. This path assumes ordinary textbox Backspace behavior.
+
+Use `output = "stdout"` or the terminal demo to run without Keymasq. For Muse
+and Inworld, stdout prints only the final transcript; it cannot patch previously
+written bytes. Local and Mistral stdout output still streams append-only text.
+
+## Spacing between recordings
+
+By default, after recognition finishes successfully, nonempty dictation receives a trailing
+space unless it already ends in whitespace. This applies to all Keymasq backends,
+after vocabulary replacement and final transcript corrections. Consecutive
+recordings therefore produce `First sentence. Next sentence.`. Empty recordings
+and recognition failures add no separator. Training transcripts and stdout keep
+their existing formatting. Cancellation does not undo any separator already typed.
+
+Set `trailing_space = false` under `[keymasq]` in
+`~/.config/voxmasq/config.toml` to disable this. Restart the service after editing.
+Muse queues the separator with its final transcript. Inworld queues it when its
+stream completion event confirms the final transcript. Both happen before
+WebSocket cleanup, while respecting any typing already queued. Local and Mistral
+queue it when their backend finish call returns.

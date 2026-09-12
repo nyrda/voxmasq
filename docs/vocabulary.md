@@ -1,7 +1,7 @@
 # Vocabulary
 
 Vocabulary rules correct recognized text before Voxmasq types it. They work with
-both backends and the terminal demo. They do not retrain the speech model.
+every backend and the terminal demo. They do not retrain the speech model.
 
 Mappings live in `~/.config/voxmasq/vocabulary.toml`, respecting `XDG_CONFIG_HOME`.
 With `--config PATH`, the vocabulary file lives beside that configuration file.
@@ -63,8 +63,8 @@ report busy during training; status and service shutdown remain available.
 Ctrl+C or end-of-input exits without saving new rules. Closing the terminal
 cancels an active training recording and releases the reservation. Training never
 sends text to Keymasq or stores audio or example transcripts. Only confirmed
-source/target mappings are saved. API training sends audio to Mistral and uses
-that account just like API dictation.
+source/target mappings are saved. Training on a hosted backend sends audio to
+the configured provider and uses that account just like dictation.
 
 Existing mappings are bypassed during training capture. A variant already mapped
 to a different target is excluded; change it explicitly with `add --force`.

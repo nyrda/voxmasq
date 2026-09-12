@@ -1,0 +1,1148 @@
+[
+  {
+    "host": "api.inworld.ai",
+    "run": 1,
+    "connection_seconds": 0.2062,
+    "first_text_seconds": 1.249,
+    "first_final_seconds": 11.1501,
+    "elapsed_seconds": 13.2568,
+    "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "partial_revisions": 7,
+    "transcript_events": 11,
+    "events": [
+      {
+        "seconds": 0.3226,
+        "event": {
+          "result": {
+            "speechStarted": {
+              "startTimeMs": 0,
+              "confidence": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 1.249,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 2.3772,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 3.1802,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 4.2994,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 5.2625,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 6.2327,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 7.3615,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 8.315,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 9.2893,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 10.2476,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1501,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": true,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1501,
+        "event": {
+          "result": {
+            "usage": {
+              "transcribedAudioMs": 10950,
+              "modelId": "inworld/inworld-stt-1"
+            }
+          }
+        }
+      }
+    ],
+    "chunk_ms": 160
+  },
+  {
+    "host": "api.inworld.ai",
+    "run": 2,
+    "connection_seconds": 0.2021,
+    "first_text_seconds": 1.2547,
+    "first_final_seconds": 11.1721,
+    "elapsed_seconds": 13.2803,
+    "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "partial_revisions": 7,
+    "transcript_events": 11,
+    "events": [
+      {
+        "seconds": 0.3192,
+        "event": {
+          "result": {
+            "speechStarted": {
+              "startTimeMs": 0,
+              "confidence": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 1.2547,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 2.3837,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 3.1815,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 4.3073,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 5.2708,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 6.2343,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 7.3671,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 8.3189,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 9.2881,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 10.2538,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1721,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": true,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1722,
+        "event": {
+          "result": {
+            "usage": {
+              "transcribedAudioMs": 10950,
+              "modelId": "inworld/inworld-stt-1"
+            }
+          }
+        }
+      }
+    ],
+    "chunk_ms": 160
+  },
+  {
+    "host": "api.inworld.ai",
+    "run": 3,
+    "connection_seconds": 0.2061,
+    "first_text_seconds": 1.2553,
+    "first_final_seconds": 11.1592,
+    "elapsed_seconds": 13.2696,
+    "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "partial_revisions": 7,
+    "transcript_events": 11,
+    "events": [
+      {
+        "seconds": 0.323,
+        "event": {
+          "result": {
+            "speechStarted": {
+              "startTimeMs": 0,
+              "confidence": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 1.2553,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 2.3773,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 3.1849,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 4.3049,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 5.2686,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 6.2369,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 7.3704,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 8.3173,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 9.2869,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 10.2562,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1592,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": true,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1593,
+        "event": {
+          "result": {
+            "usage": {
+              "transcribedAudioMs": 10950,
+              "modelId": "inworld/inworld-stt-1"
+            }
+          }
+        }
+      }
+    ],
+    "chunk_ms": 160
+  },
+  {
+    "host": "api.inworld.ai",
+    "run": 1,
+    "connection_seconds": 0.208,
+    "first_text_seconds": 1.2504,
+    "first_final_seconds": 11.1603,
+    "elapsed_seconds": 13.2677,
+    "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "partial_revisions": 7,
+    "transcript_events": 11,
+    "events": [
+      {
+        "seconds": 0.3244,
+        "event": {
+          "result": {
+            "speechStarted": {
+              "startTimeMs": 0,
+              "confidence": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 1.2504,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 2.3117,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 3.1764,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 4.2206,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 5.2667,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 6.1557,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 7.2915,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 8.3235,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 9.2045,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 10.255,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1603,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": true,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.1603,
+        "event": {
+          "result": {
+            "usage": {
+              "transcribedAudioMs": 10950,
+              "modelId": "inworld/inworld-stt-1"
+            }
+          }
+        }
+      }
+    ],
+    "chunk_ms": 80
+  },
+  {
+    "host": "api.inworld.ai",
+    "run": 2,
+    "connection_seconds": 0.203,
+    "first_text_seconds": 1.2488,
+    "first_final_seconds": 11.16,
+    "elapsed_seconds": 13.2674,
+    "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "partial_revisions": 7,
+    "transcript_events": 11,
+    "events": [
+      {
+        "seconds": 0.3182,
+        "event": {
+          "result": {
+            "speechStarted": {
+              "startTimeMs": 0,
+              "confidence": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 1.2488,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 2.2973,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 3.1736,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 4.2246,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 5.2631,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 6.1461,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 7.2839,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 8.3184,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 9.2117,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 10.2534,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.16,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": true,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.16,
+        "event": {
+          "result": {
+            "usage": {
+              "transcribedAudioMs": 10950,
+              "modelId": "inworld/inworld-stt-1"
+            }
+          }
+        }
+      }
+    ],
+    "chunk_ms": 80
+  },
+  {
+    "host": "api.inworld.ai",
+    "run": 3,
+    "connection_seconds": 0.2016,
+    "first_text_seconds": 1.2473,
+    "first_final_seconds": 11.152,
+    "elapsed_seconds": 13.2598,
+    "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+    "correct_words": true,
+    "partial_revisions": 7,
+    "transcript_events": 11,
+    "events": [
+      {
+        "seconds": 0.3157,
+        "event": {
+          "result": {
+            "speechStarted": {
+              "startTimeMs": 0,
+              "confidence": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 1.2473,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 2.3011,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 3.1778,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 4.2208,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 5.2572,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 6.1559,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 7.2808,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 8.3179,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 9.2051,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 10.2585,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": false,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.152,
+        "event": {
+          "result": {
+            "transcription": {
+              "transcript": "And so, my fellow Americans, ask not what your country can do for you, ask what you can do for your country.",
+              "isFinal": true,
+              "wordTimestamps": [],
+              "voiceProfile": null,
+              "silenceDurationMs": 0
+            }
+          }
+        }
+      },
+      {
+        "seconds": 11.152,
+        "event": {
+          "result": {
+            "usage": {
+              "transcribedAudioMs": 10950,
+              "modelId": "inworld/inworld-stt-1"
+            }
+          }
+        }
+      }
+    ],
+    "chunk_ms": 80
+  }
+]

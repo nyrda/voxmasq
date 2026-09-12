@@ -36,6 +36,7 @@ class Backend:
             "voxtral-live-worker",
             os.environ["VOXMASQ_MODEL"],
             str(self.options["threads"]),
+            str(self.options["transcription_delay_ms"]),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
         )

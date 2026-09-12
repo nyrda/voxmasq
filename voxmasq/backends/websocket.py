@@ -1,0 +1,101 @@
+"""Lifecycle shared by hosted transcription protocols."""
+
+import asyncio
+import contextlib
+import json
+
+from websockets.exceptions import WebSocketException
+
+from ..audio import float_to_pcm16
+from ..config import api_key
+
+
+class WebSocketBackend:
+    def __init__(self, options):
+        self.options = options
+        self.ws = None
+        self.reader_task = None
+        self.ready = False
+
+    def key(self):
+        return api_key(self.options, self.name)
+
+    def validate(self):
+        self.key()
+
+    async def prepare(self):
+        # Ready means configuration is valid, not that an idle session is open.
+        self.validate()
+        self.ready = True
+
+    async def begin(self, emit):
+        self.done = asyncio.get_running_loop().create_future()
+        self.finishing = False
+        try:
+            self.ws = await self._connect()
+            await self._handshake()
+            self.reader_task = asyncio.create_task(self._read(emit))
+        except asyncio.CancelledError:
+            await self.cancel()
+            raise
+        except Exception:
+            await self.cancel()
+            raise RuntimeError(
+                f"{self.label} connection failed; check credentials, billing, and connectivity"
+            ) from None
+
+    async def _read(self, emit):
+        try:
+            async for message in self.ws:
+                event = json.loads(message)
+                if not isinstance(event, dict):
+                    raise RuntimeError(f"Invalid {self.label} event")
+                if event.get("type") == "error":
+                    # Provider errors may contain credentials or request details.
+                    raise RuntimeError(
+                        f"{self.label} transcription failed; check credentials, quota, and connection"
+                    )
+                if self._handle(event, emit):
+                    self.done.set_result(None)
+                    return
+            raise RuntimeError(f"{self.label} disconnected before transcription finished")
+        except Exception as error:
+            if isinstance(error, WebSocketException):
+                error = RuntimeError(f"{self.label} disconnected before transcription finished")
+            if not self.done.done():
+                self.done.set_exception(error)
+
+    async def send(self, pcm):
+        if self.done.done():
+            self.done.result()
+            raise RuntimeError(f"{self.label} recording already ended")
+        try:
+            await self._send_audio(float_to_pcm16(pcm))
+        except WebSocketException:
+            raise RuntimeError(f"{self.label} disconnected while sending audio") from None
+
+    async def finish(self):
+        self.finishing = True
+        try:
+            await self._end_audio()
+        except WebSocketException:
+            raise RuntimeError(f"{self.label} disconnected before transcription finished") from None
+        await self.done
+        await self.cancel()
+        return {}
+
+    async def cancel(self):
+        if self.reader_task:
+            self.reader_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.reader_task
+            self.reader_task = None
+        if self.ws:
+            await self.ws.close()
+            self.ws = None
+        if hasattr(self, "done") and self.done.done() and not self.done.cancelled():
+            self.done.exception()
+
+    async def close(self):
+        await self.cancel()
+        self.ready = False

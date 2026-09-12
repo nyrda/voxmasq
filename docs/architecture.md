@@ -11,6 +11,10 @@ flowchart LR
     Capture[PipeWire capture] --> Controller
     Controller --> Local[Native Voxtral worker]
     Controller --> API[Mistral realtime API]
+    Controller --> Muse[Meta Muse realtime API]
+    Controller --> Inworld[Inworld STT realtime API]
+    Inworld --> Output
+    Muse --> Output
     Local --> Output[Text output]
     API --> Output
     Output --> Keymasq[Existing Keymasq session]
@@ -23,7 +27,7 @@ flowchart LR
 - `config.py` validates and atomically saves Voxmasq settings and private credentials.
 - `daemon.py` owns the control socket, selected backend, and recording state.
 - `recording.py` coordinates capture, backend, text output, flush, and cancellation.
-- `audio.py` captures 16 kHz mono float PCM or replays a WAV with sample-count pacing.
+- `audio.py` captures 16 or 24 kHz mono float PCM or replays a WAV with sample-count pacing.
 - `backends/` contains descriptors and independently imported inference adapters.
 - `vocabulary.py` handles TOML corrections and streaming phrase matching.
 - `vocabulary_cli.py` provides mapping commands and the terminal trainer.
@@ -51,7 +55,7 @@ An adapter implements:
 | `validate()` | Check local configuration/dependencies without recording or paid inference |
 | `prepare()` | Become ready; idempotent when already prepared |
 | `ready` | Whether preparation succeeded and the backend remains usable |
-| `begin(emit)` | Begin one session, emitting append-only text through the callback |
+| `begin(emit)` | Begin one session, emitting text deltas or complete `Transcript` versions through the callback |
 | `send(pcm)` | Accept little-endian float PCM with backpressure |
 | `finish()` | Flush once, complete the session, return backend metrics |
 | `cancel()` | End the session and discard remaining work |
@@ -60,8 +64,7 @@ An adapter implements:
 To add a backend, add its adapter and descriptor in `backends/__init__.py`, plus
 protocol and lifecycle tests. CLI syntax remains `backend set NAME` and
 `backend configure NAME`, with settings under `[backends.NAME]`. There is no
-external plugin loader. The initial release ships only `voxtral-local` and
-`voxtral-api`.
+external plugin loader. Built-in backends are `voxtral-local`, `voxtral-api`, `muse-api`, and `inworld-api`.
 
 ## Local inference
 
@@ -76,6 +79,12 @@ with backend-safe operations. `streaming.patch` adds incremental encoder and
 decoder state, convolution overlap, completed-STFT-frame handling, and graph-error
 checks. The encoder retains its 750-frame attention window. The live decoder has
 1024 cache positions, sufficient for 60 seconds plus model padding.
+
+Local `transcription_delay_ms` defaults to 480 and accepts multiples of 80 from
+80 through 1200, plus 2400. The worker uses the selected delay for the decoder's
+time embedding, live prompt length, initial audio threshold, and final padding.
+Audio chunks remain independently configurable. Lower delay trades recognition
+accuracy for earlier output; it does not specify recording-to-screen latency.
 
 Daemon startup and backend selection validate local dependencies without starting
 a worker or allocating model VRAM. First dictation uses the same capture and reload
@@ -96,32 +105,61 @@ with unrelated clients.
 
 ## Hosted inference
 
-The API adapter uses Mistral's Voxtral realtime endpoint with a 480 ms target
-delay. It converts float PCM into PCM16 wire audio and forwards text deltas
-immediately. Finish sends flush/end in order and waits for completion without
-appending the provider's final transcript a second time.
+Hosted adapters share WebSocket lifecycle, credential validation, PCM16 conversion,
+and capture buffering. Their authentication, audio messages, and transcript
+protocols remain separate.
 
-The API backend validates credentials without making an inference call. Each
-recording opens its own authenticated connection; idle mode has none. No local
-model or inference worker is started by this adapter. There is no automatic
-fallback between local inference and the paid API.
+Mistral uses a bearer HTTP header, JSON/base64 audio at 16 kHz, and incremental
+text deltas. It requests a 480 ms target delay. Finish sends flush/end in order
+and ignores the duplicate final transcript.
+
+Muse uses `wss://api.meta.ai/v1/asr/realtime`, authenticates in its first JSON
+message, and sends binary PCM16 audio. It selects `muse-voice-transcribe-1.0`
+in push-to-talk mode with cumulative partial transcripts. Capture defaults to
+24 kHz with 80 ms chunks; 16 kHz and 160 ms chunks are also configurable.
+Complete transcript versions carry revisions to the output layer.
+Finish sends `endStream` and waits for the final transcript.
+
+Inworld uses `inworld/inworld-stt-1` with Basic authentication and JSON/base64
+PCM16 at 16 kHz. Chunk size defaults to 80 ms and also accepts 160 ms. It uses
+automatic turn detection. Finalized segments become the prefix for later partials,
+within the same 60-second recording. Stop sends `endTurn` and `closeStream`,
+then waits for the final transcript and stream usage/completion event.
+The client does not force fixed-duration transcript splits.
+
+Muse and Inworld send `Transcript(text, final)` snapshots. Recording recomputes
+vocabulary replacements from each snapshot. Output compares the current target
+with its last completed version, then sends one ordered `type_text` macro with
+Backspaces and the escaped replacement suffix. Repeat controls are split at
+100 presses. Updates arriving during playback coalesce; failed or uncertain
+playback is never retried. The target is bounded to 16,384 characters. Character
+metrics describe the resulting transcript, not all characters retyped.
+Stdout emits only the final snapshot, without terminal editing escape sequences.
+The training sink replaces its in-memory transcript on each revision.
+
+All hosted adapters validate credentials without opening a connection. Each recording
+starts capture alongside connection setup, then sends the buffered opening audio
+as soon as the session is ready. Idle mode has no connection and sends no silence.
+These adapters start no local inference worker and never fall back to another
+backend.
 
 ## States and limits
 
 States are `starting`, `idle`, `connecting`, `recording`, `flushing`, `draining`,
-`switching`, and `error`. Only recording opens capture. Stop while connecting
-cancels startup before capture can open. Stop during capture closes it, flushes
+`switching`, and `error`. Capture readiness changes the state to recording, even if backend setup is
+still running. Stop while connecting cancels startup before capture is ready. Stop during capture closes it, flushes
 recognition, and drains output. Repeated starts/stops are idempotent where
 applicable; starts while finishing fail as busy. Toggle while finishing is a no-op.
 
-Live capture normally buffers about five seconds of audio. For an unprepared
-backend whose descriptor sets `capture_during_prepare`, capture starts alongside
-preparation and buffers up to the recording limit, currently 60 seconds or about
-3.7 MiB of PCM. The local adapter enables this; API connection behavior is unchanged.
-Stopping during local reload closes capture and later transcribes all buffered
-audio. Cancellation discards it and reaps the worker. Audio remains in RAM only.
-Overflow fails explicitly. Sample replay uses backpressure at the same queue. Local packets are
-acknowledged after processing; API socket writes use transport backpressure.
+Live capture normally buffers about five seconds of audio. An unprepared local
+backend with `capture_during_prepare`, or an API with `capture_during_begin`,
+starts capture alongside setup and buffers up to the 60-second recording limit.
+This takes about 3.7 MiB at 16 kHz or 5.5 MiB at 24 kHz. Stop closes capture and
+later transcribes the buffered audio once setup completes. Cancellation discards
+it and closes capture and the connection or worker. Audio remains in RAM only.
+Overflow fails explicitly. Sample replay uses backpressure at the same queue.
+Local packets are acknowledged after processing; API socket writes use transport
+backpressure.
 Output buffering is capped at 16,384 pending characters. Ordered Keymasq playback
 has no artificial duration deadline, but the pending-text bound still applies.
 
@@ -131,8 +169,9 @@ A failure closes capture and cancels owned pending output without replaying text
 The daemon remains available for status and recovery. An unusable local backend
 requires selecting a backend again; ordinary cancellation allows the next start.
 
-Both initial descriptors limit recording to 60 seconds. The limit performs a
-normal stop/flush, not hidden segmentation. Longer local recordings require a
+All descriptors limit recording to 60 seconds. The limit performs a
+normal stop/flush. Inworld can finalize speech segments during capture through
+its automatic turn detection. Longer local recordings require a
 validated decoder cache change and are not enabled by configuration alone.
 
 ## Configuration ownership

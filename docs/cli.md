@@ -67,7 +67,8 @@ text first, call `voxmasq stop --wait` before stopping the service.
 | `shutdown` | Cancel recording and exit the daemon |
 
 Controls require a running daemon. They acknowledge acceptance by default.
-`start --wait` waits for recording readiness. `stop --wait` and `cancel --wait`
+`start --wait` waits for capture readiness. API connection setup can still be
+running; opening audio is buffered and sent when the session is ready. `stop --wait` and `cancel --wait`
 wait for completion. `--timeout SECONDS` defaults to 30 and only limits waiting;
 it does not cancel a recording or replay text. Another client can still cancel
 while one client waits. Use a second start only after the previous recording has
@@ -89,6 +90,8 @@ apply them to an idle daemon. During a recording they report busy.
 voxmasq backend list
 voxmasq backend configure voxtral-local
 voxmasq backend configure voxtral-api
+voxmasq backend configure muse-api
+voxmasq backend configure inworld-api
 voxmasq backend set voxtral-api
 voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
@@ -98,13 +101,35 @@ Use generic field assignment for noninteractive configuration:
 
 ```sh
 voxmasq backend configure voxtral-local --set chunk_ms 320
+voxmasq backend configure voxtral-local --set transcription_delay_ms 240
 voxmasq backend configure voxtral-api --set api_key_file /private/path/key
 ```
 
+Local `transcription_delay_ms` defaults to 480. It accepts multiples of 80 from
+80 through 1200, plus 2400. Lower values let the model emit text earlier but can
+reduce accuracy. Try 320 or 240 before reducing it further. This is model
+lookahead, not a guarantee of time from recording start to first text.
+`chunk_ms` controls audio delivery separately and still defaults to 160.
+
 Credentials are entered interactively with hidden input, or read from a private
-file. `MISTRAL_API_KEY` is read by the daemon process; a variable set only in a
+file. `MISTRAL_API_KEY`, `META_API_KEY`, and `INWORLD_API_KEY` are read by the daemon process for
+Mistral, Muse, and Inworld respectively; a variable set only in a
 separate terminal does not automatically reach an existing systemd service.
-The credential file is usually simpler for service use.
+The credential file is usually simpler for service use. Each API has its own
+credential file under `~/.config/voxmasq/credentials/BACKEND`.
+
+Muse defaults to `sample_rate = 24000` and `chunk_ms = 80`. Configure them with
+`backend configure muse-api --set sample_rate 16000` or `--set chunk_ms 160`.
+All hosted backends capture during connection setup, then send buffered audio.
+Stop during setup finishes captured speech once connected; cancel discards it.
+No connection or silence is kept running between recordings.
+
+Inworld uses 16 kHz audio and defaults to 80 ms chunks; `--set chunk_ms 160`
+is also supported. Enter the Basic / Base64 credential with STT access during
+`backend configure inworld-api`. It uses automatic turn detection
+within recordings of up to 60 seconds; Stop explicitly flushes the last turn. Muse and Inworld apply live
+corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation).
+Their stdout output prints only the final transcript.
 
 Hand-editing TOML requires a service restart. Normal CLI configuration changes
 persist and apply immediately while idle. Backend switches validate the target,
@@ -129,8 +154,13 @@ voxmasq doctor
 
 The interactive demo uses Enter to start and stop. Timings and prompts go to
 stderr; transcript text goes to stdout. `--seconds` records once immediately.
-WAV replay is paced by sample count unless `--fast` is selected. `doctor` checks
-configured tools and the Keymasq connection when that output is selected; it
+WAV replay is paced by sample count unless `--fast` is selected. Use paced
+replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample
+rate: 16 kHz for Voxtral and Inworld, 24 kHz for Muse by default. Select Muse's 16 kHz setting
+to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
+the selected backend's configuration, including credentials, then checks
+configured tools and the Keymasq connection when that output is selected. A
+validation failure exits nonzero without the JSON report. Doctor
 never types, loads the model, or makes a transcription API call.
 
 ## Vocabulary commands

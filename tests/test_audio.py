@@ -56,3 +56,40 @@ async def test_stop_interrupts_paced_sample_wait(tmp_path):
     stop.set()
     assert await asyncio.wait_for(task, 0.1) is None
     await source.aclose()
+
+
+@pytest.mark.asyncio
+async def test_24khz_sample_chunking_tail_and_rate_validation(tmp_path):
+    path = tmp_path / "sample.wav"
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, 24000, 0, "NONE", ""))
+        output.writeframes(bytes(48000))
+    chunks = [
+        chunk
+        async for chunk in frames(
+            "auto",
+            asyncio.Event(),
+            80,
+            0.19,
+            lambda reason=None: None,
+            sample=path,
+            fast=True,
+            sample_rate=24000,
+        )
+    ]
+    assert list(map(len, chunks)) == [7680, 7680, 2880]
+    with pytest.raises(ValueError, match="16000 Hz"):
+        await anext(frames("auto", asyncio.Event(), 80, 1, lambda: None, sample=path))
+
+
+def test_pcm_conversion_preserves_samples_and_clamps_invalid_values():
+    import struct
+
+    from voxmasq.audio import float_to_pcm16, pcm16_to_float
+
+    pcm = struct.pack("<5h", -32768, -16384, 0, 16384, 32767)
+    assert float_to_pcm16(pcm16_to_float(pcm)) == pcm
+    values = struct.pack("<5f", -2, 2, float("nan"), float("inf"), float("-inf"))
+    assert float_to_pcm16(values) == struct.pack("<5h", -32768, 32767, 0, 0, 0)
+    with pytest.raises(ValueError, match="Invalid float PCM"):
+        float_to_pcm16(b"123")

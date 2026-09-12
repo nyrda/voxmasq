@@ -130,3 +130,137 @@ async def test_streaming_corrections_flush_before_output_drain(tmp_path):
     )
     assert sink.text == "Keymasq"
     assert result["characters"] == len("Keymasq")
+
+
+@pytest.mark.asyncio
+async def test_revisions_recompute_vocabulary_and_training_snapshot(tmp_path):
+    from voxmasq.backends import Transcript
+    from voxmasq.training import CaptureText
+
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+    sink = CaptureText()
+
+    async def finish():
+        backend.emit(Transcript("use key mask."))
+        assert sink.text == "use Keymasq."
+        backend.emit(Transcript("use key master."))
+        assert sink.text == "use key master."
+        backend.emit(Transcript("key mask", final=True))
+        assert sink.text == "Keymasq"
+        return {}
+
+    backend.finish = finish
+    result = await record(
+        Config(),
+        backend,
+        asyncio.Event(),
+        lambda _: None,
+        sample=path,
+        fast=True,
+        sink=sink,
+        mappings={"key mask": "Keymasq"},
+    )
+    assert sink.text == "Keymasq"
+    assert result["characters"] == 7
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revisable", [False, True])
+@pytest.mark.parametrize("spacing", [False, True])
+@pytest.mark.parametrize(
+    "text, expected", [("Hello.", "Hello. "), ("Hello. ", "Hello. "), ("", "")]
+)
+async def test_completed_dictations_are_separated(
+    tmp_path, monkeypatch, revisable, text, expected, spacing
+):
+    from voxmasq import output
+    from voxmasq.backends import Transcript
+
+    typed = []
+
+    class Session:
+        async def connect(self, path):
+            return self
+
+        async def request(self, payload):
+            typed.append(payload["text"])
+            return {"playback_id": "test"}
+
+        async def completion(self, ident):
+            pass
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(output, "Session", Session)
+    path = tmp_path / "sample.wav"
+    wav(path)
+    for _ in range(2):
+        backend = ColdBackend()
+        backend.loaded.set()
+
+        async def finish(b=backend):
+            b.emit(Transcript(text, final=True) if revisable else text)
+            return {}
+
+        backend.finish = finish
+        await record(
+            Config(keymasq={"session_socket": "/unused", "trailing_space": spacing}),
+            backend,
+            asyncio.Event(),
+            lambda _: None,
+            sample=path,
+            fast=True,
+        )
+    assert "".join(typed) == (expected if spacing else text) * 2
+
+
+@pytest.mark.asyncio
+async def test_final_space_is_sent_before_backend_cleanup_returns(tmp_path, monkeypatch):
+    from voxmasq import output
+    from voxmasq.backends import Transcript
+
+    sent = asyncio.Event()
+    typed = []
+
+    class Session:
+        async def connect(self, path):
+            return self
+
+        async def request(self, payload):
+            typed.append(payload["text"])
+            sent.set()
+            return {"playback_id": "test"}
+
+        async def completion(self, ident):
+            pass
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(output, "Session", Session)
+    sample = tmp_path / "sample.wav"
+    wav(sample)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        backend.emit(Transcript("Done.", final=True))
+        # Simulate cleanup blocked until output has already received the separator.
+        await asyncio.wait_for(sent.wait(), 1)
+        assert typed == ["Done. "]
+        return {}
+
+    backend.finish = finish
+    await record(
+        Config(keymasq={"session_socket": "/unused"}),
+        backend,
+        asyncio.Event(),
+        lambda _: None,
+        sample=sample,
+        fast=True,
+    )
+    assert typed == ["Done. "]

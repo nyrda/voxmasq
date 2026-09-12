@@ -14,6 +14,10 @@ socket. The terminal demo shares the daemon's recording pipeline.
   Nix supplies the native runtime and model.
 - `voxtral-api`: hosted Voxtral through Mistral, using an API key. The API-only
   Nix package has no local inference dependencies.
+- `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
+- `inworld-api`: Inworld STT-1 realtime with separate Basic credentials.
+  Hosted backends capture audio while opening their per-recording session.
+  Muse and Inworld emit revisable transcript snapshots for ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
 TOML with backend settings under `[backends.NAME]`. See `docs/architecture.md`

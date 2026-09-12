@@ -57,7 +57,7 @@
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
               '';
               meta = {
-                description = "Streaming dictation with Voxtral, locally or through Mistral";
+                description = "Streaming dictation with local Voxtral or hosted realtime APIs";
                 mainProgram = "voxmasq";
                 license = pkgs.lib.licenses.mit;
                 platforms = systems;
@@ -116,6 +116,7 @@
               ''
                 cp -r ${clean ./voxmasq} voxmasq
                 cp -r ${clean ./tests} tests
+                cp ${./pyproject.toml} pyproject.toml
                 chmod -R u+w voxmasq tests
                 ruff check voxmasq tests
                 PYTHONPATH=$PWD pytest -q tests

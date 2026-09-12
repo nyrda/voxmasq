@@ -4,8 +4,8 @@ import re
 import sys
 import unicodedata
 
-from .config import runtime_dir
 from . import vocabulary as vocab
+from .config import runtime_dir
 
 
 async def ask(prompt):
@@ -69,7 +69,7 @@ class TrainingSession:
                 "Daemon does not support vocabulary training; restart after upgrading"
             )
         print(f"Training with {event['backend']}\nMicrophone: {event['microphone']}")
-        print("Training audio is not saved. API mode sends it to Mistral as usual.")
+        print("Training audio is not saved. Hosted backends send it to their provider.")
 
     async def send(self, event):
         self.writer.write((json.dumps(event) + "\n").encode())

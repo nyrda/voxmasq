@@ -9,8 +9,13 @@ def test_generic_backend_config_roundtrip(tmp_path):
     config = Config(
         backend="voxtral-api",
         backends={
-            "voxtral-local": {"chunk_ms": 320, "idle_timeout_seconds": 0},
+            "voxtral-local": {
+                "chunk_ms": 320,
+                "idle_timeout_seconds": 0,
+                "transcription_delay_ms": 240,
+            },
             "voxtral-api": {"api_key_file": "/private/key"},
+            "muse-api": {"api_key_file": "/private/meta-key", "sample_rate": 24000},
         },
         keymasq={"ordered": False},
         notifications={"enabled": False},
@@ -41,6 +46,19 @@ def test_invalid_settings_are_rejected(config):
         config.validate()
 
 
+@pytest.mark.parametrize("delay", [80, 160, 240, 320, 480, 1200, 2400])
+def test_local_transcription_delay(delay):
+    config = Config(backends={"voxtral-local": {"transcription_delay_ms": delay}})
+    assert config.validate().options()["transcription_delay_ms"] == delay
+    assert Config().options()["transcription_delay_ms"] == 480
+
+
+@pytest.mark.parametrize("delay", [0, -80, 81, 1280, 2320, 2480, True, "240"])
+def test_invalid_transcription_delay(delay):
+    with pytest.raises(ValueError):
+        Config(backends={"voxtral-local": {"transcription_delay_ms": delay}}).validate()
+
+
 def test_private_credentials_and_environment_override(tmp_path, monkeypatch):
     monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
     path = tmp_path / "key"
@@ -52,6 +70,37 @@ def test_private_credentials_and_environment_override(tmp_path, monkeypatch):
         api_key(opts)
     monkeypatch.setenv("MISTRAL_API_KEY", "test-env-value")
     assert api_key(opts) == "test-env-value"
+
+
+def test_muse_credentials_are_separate_from_mistral(tmp_path, monkeypatch):
+    monkeypatch.setenv("MISTRAL_API_KEY", "mistral-only")
+    monkeypatch.delenv("META_API_KEY", raising=False)
+    options = {"api_key_file": str(tmp_path / "meta-key")}
+    with pytest.raises(ValueError, match="configure muse-api"):
+        api_key(options, "muse-api")
+    atomic_write(options["api_key_file"], "meta-file-key\n")
+    assert api_key(options, "muse-api") == "meta-file-key"
+    monkeypatch.setenv("META_API_KEY", "meta-env-key")
+    assert api_key(options, "muse-api") == "meta-env-key"
+    assert api_key(options) == "mistral-only"
+
+
+def test_muse_configuration_fields():
+    from voxmasq.cli import configure_fields
+
+    config = Config(backend="muse-api")
+    assert config.options()["sample_rate"] == 24000
+    assert config.options()["chunk_ms"] == 80
+    assert config.options()["api_key_file"].endswith("/credentials/muse-api")
+    configure_fields(config, "muse-api", [("sample_rate", "16000"), ("chunk_ms", "160")])
+    assert config.options()["sample_rate"] == 16000
+    assert config.options()["chunk_ms"] == 160
+
+
+@pytest.mark.parametrize("field, value", [("sample_rate", 44100), ("chunk_ms", 40)])
+def test_invalid_muse_audio_settings(field, value):
+    with pytest.raises(ValueError):
+        Config(backends={"muse-api": {field: value}}).validate()
 
 
 @pytest.mark.asyncio

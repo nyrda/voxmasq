@@ -12,7 +12,8 @@ from .config import load, runtime_dir, save
 from .notifications import Notifications
 from .process import instance_lock
 from .recording import record
-from .vocabulary import load as load_vocabulary, path_for
+from .vocabulary import load as load_vocabulary
+from .vocabulary import path_for
 
 
 class Daemon:
@@ -204,6 +205,9 @@ class Daemon:
     async def wait_for_command(self, request, accepted):
         rid = accepted.get("recording_id")
         name = request["command"]
+        if rid is None:
+            # No-op commands such as stop while idle have nothing to wait for.
+            return accepted
         deadline = asyncio.get_running_loop().time() + request.get("timeout", 30)
         while True:
             result = self.snapshot()
