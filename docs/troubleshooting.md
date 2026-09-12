@@ -72,8 +72,11 @@ socket path (`$XDG_RUNTIME_DIR/keymasq/session.sock` by default). Use
   `voxmasq stop --wait` or discard with `voxmasq cancel`, then retry.
 - `start` during flushing/draining reports busy; `toggle` while finishing is a
   no-op. Wait for completion and try again.
-- Demo and service share a single-instance lock and cannot run together. Stop
-  the service before the demo: `systemctl --user stop voxmasq.service`.
+- Demo and service share a single-instance lock and cannot run together.
+  The second one fails with
+  `Voxmasq is already running; use its recording controls or shut it down`.
+  Stop the service before the demo:
+  `systemctl --user stop voxmasq.service`.
 
 ## Empty transcript or API errors
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `doctor` always prints its JSON report, even on failure, with a
+  `configuration` check and an `error` field naming the problem.
+- Service setup links the unit from the Nix profile by default.
+- New troubleshooting and hosted-backend guides (access, per-hour pricing,
+  supported languages, privacy); `nix run` trial documented; README limits
+  section; Nix-is-the-installer stance.
+- Security policy, bug report template, voxtral.cpp fork note, and a
+  validation summary framing recorded results as historical measurements.
+
 ## 0.1.0
 
 First public release.
