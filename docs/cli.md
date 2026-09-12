@@ -12,19 +12,16 @@ in the foreground, owns the selected backend, and listens on
 The demo and daemon share a single-instance lock.
 
 ```sh
+systemctl --user link ~/.nix-profile/share/systemd/user/voxmasq.service
 systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
 systemctl --user status voxmasq.service
 journalctl --user -u voxmasq.service
 ```
 
-If the user manager does not search the Nix profile's unit directory, link the
-provided unit explicitly before enabling it:
-
-```sh
-systemctl --user link ~/.nix-profile/share/systemd/user/voxmasq.service
-systemctl --user daemon-reload
-```
+The `link` step is needed because the user manager does not always search the
+Nix profile's unit directory. Relink and daemon-reload after reinstalling or
+upgrading the profile before restarting the service.
 
 Custom Nix profiles need an `ExecStart` override pointing at their `voxmasq` binary.
 The standard unit uses the profile path so profile upgrades select the new binary
@@ -163,8 +160,9 @@ rate: 16 kHz for Voxtral and Inworld, 24 kHz for Muse by default. Select Muse's 
 to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
 the selected backend's configuration, including credentials, then checks
 configured tools, a Vulkan device when `voxtral-local` is selected, and the
-Keymasq connection when that output is selected. A
-validation failure exits nonzero without the JSON report. Doctor
+Keymasq connection when that output is selected. Doctor always prints its JSON
+report, even on failure; a nonzero status means something failed and the
+report's `error` field says what. Doctor
 never types, loads the model, or makes a transcription API call.
 
 ## Vocabulary commands

@@ -38,6 +38,11 @@ and Dutch.
 | Keymasq 0.20.0 or newer | Required to type into apps and for global hotkeys |
 | A Mistral, Meta, or Inworld API key | For the corresponding hosted backend |
 
+Nix is the installer. There are no deb, AUR, or Flatpak packages: Nix pins
+the Python environment, builds the Vulkan runtime with the maintained
+voxtral.cpp patches, fetches the model with a fixed checksum, and provides
+the PipeWire tools, `notify-send`, and the systemd unit.
+
 If you do not have Nix yet, install it from the
 [Nix download page](https://nixos.org/download/). Enable flakes by adding this
 line to `~/.config/nix/nix.conf` if it is not already there:
@@ -87,19 +92,22 @@ Install and start [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq)
 so its daemon and user session are running. Then start the Voxmasq service:
 
 ```sh
+systemctl --user link ~/.nix-profile/share/systemd/user/voxmasq.service
 systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
 voxmasq doctor
 ```
 
 `voxmasq doctor` validates the selected backend's configuration, including its
-credentials, then prints a JSON report checking that `pw-record` and `pw-dump`
-are on `PATH`, that a Vulkan device is available when `voxtral-local` is
-selected, and that Keymasq answers when output is `keymasq`. A validation
-failure exits nonzero without the report. Doctor does not type, load the model,
-or call the API. Exit status 0 means every check passed.
+credentials, then always prints a JSON report checking that `pw-record` and
+`pw-dump` are on `PATH`, that a Vulkan device is available when `voxtral-local`
+is selected, and that Keymasq answers when output is `keymasq`. Doctor does not
+type, load the model, or call the API. Exit status 0 means every check passed;
+a nonzero status means something failed, and the report's `error` field says what.
 
-If systemd cannot find the unit, [link it from your Nix profile](docs/cli.md#service).
+The `link` step is needed because the user manager does not always search the
+Nix profile's unit directory. See [service](docs/cli.md#service) for custom
+profile overrides.
 `voxmasq setup` saves configuration; it does not enable the service.
 
 Setup installs a Voxmasq superkey in Keymasq. In your Keymasq profile, select
@@ -128,6 +136,20 @@ See [Keymasq connection and bindings](docs/keymasq.md) for setup details and
 [CLI and service](docs/cli.md) for recording controls, logs, upgrades, and
 removal. The demo and service cannot run at the same time. Before returning to
 the demo, stop the service with `systemctl --user stop voxmasq.service`.
+
+## Limits
+
+- Recordings stop automatically after 60 seconds. There is no continuous
+  meeting mode.
+- Line breaks and tabs become spaces before typing.
+- Completed Keymasq dictation gets one trailing space unless it already ends
+  in whitespace; disable with `trailing_space = false` under `[keymasq]`.
+- Muse and Inworld revise earlier words through Backspace corrections. Keep
+  focus and the cursor at the dictation's end until playback finishes, and do
+  not edit mid-dictation. Stdout prints only their final transcript.
+- `cancel` discards pending text; already typed text remains.
+- Hosted backends send audio to Mistral, Meta, or Inworld during dictation
+  and bill that provider account. Local inference keeps audio on your machine.
 
 ## Configuration
 
@@ -246,6 +268,7 @@ NVIDIA Vulkan support has not yet been validated with Voxmasq.
 
 - [CLI and service](docs/cli.md)
 - [Keymasq connection and bindings](docs/keymasq.md)
+- [Troubleshooting](docs/troubleshooting.md)
 - [Vocabulary and training](docs/vocabulary.md)
 - [Architecture and adding a backend](docs/architecture.md)
 - [Validation and host tests](docs/validation.md)

@@ -167,6 +167,49 @@ async def test_doctor_checks_vulkan_for_local_backend(code, monkeypatch, tmp_pat
 
 
 @pytest.mark.asyncio
+async def test_doctor_reports_configuration_failure(monkeypatch, tmp_path, capsys):
+    import json
+    from argparse import Namespace
+
+    from voxmasq.cli import dispatch
+
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr("shutil.which", lambda name: "/tool/" + name)
+    path = tmp_path / "config.toml"
+    save(Config(backend="voxtral-api", output="stdout"), path)
+    assert await dispatch(Namespace(command="doctor", config=path)) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["backend"] == "voxtral-api"
+    assert report["checks"]["configuration"] is False
+    assert report["error"]
+
+
+@pytest.mark.asyncio
+async def test_doctor_reports_keymasq_unavailable(monkeypatch, tmp_path, capsys):
+    import json
+    from argparse import Namespace
+
+    from voxmasq.cli import dispatch
+
+    monkeypatch.setenv("MISTRAL_API_KEY", "test-only")
+    monkeypatch.setattr("shutil.which", lambda name: "/tool/" + name)
+    path = tmp_path / "config.toml"
+    save(
+        Config(
+            backend="voxtral-api",
+            keymasq={"session_socket": str(tmp_path / "missing.sock")},
+        ),
+        path,
+    )
+    assert await dispatch(Namespace(command="doctor", config=path)) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["checks"]["keymasq"] is False
+    assert report["checks"]["configuration"] is True
+    assert report["error"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "name, valid", [("mic.one", True), ("auto", True), ("missing", False)]
 )

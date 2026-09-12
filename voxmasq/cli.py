@@ -338,37 +338,66 @@ async def dispatch(args):
         import shutil
 
         checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}
-        backend = BACKENDS[config.backend].create(config)
-        backend.validate()
-        if config.backend == "voxtral-local":
-            process = await asyncio.create_subprocess_exec(
-                "voxtral-live-worker",
-                "--check-vulkan",
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
+        error = None
+        try:
+            backend = BACKENDS[config.backend].create(config)
+            backend.validate()
+        except Exception as exc:
+            error = str(exc)
+            checks["configuration"] = False
+            note(f"Configuration error: {error}")
+            print(
+                json.dumps(
+                    {"backend": config.backend, "checks": checks, "error": error},
+                    indent=2,
+                )
             )
+            return 1
+        checks["configuration"] = True
+        if config.backend == "voxtral-local":
             try:
-                _, stderr = await asyncio.wait_for(process.communicate(), 15)
-            except TimeoutError:
-                stderr = b""
-            finally:
-                await terminate(process)
-            checks["vulkan"] = process.returncode == 0
-            if process.returncode and stderr.strip():
-                note(stderr.decode(errors="replace").strip())
+                process = await asyncio.create_subprocess_exec(
+                    "voxtral-live-worker",
+                    "--check-vulkan",
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                try:
+                    _, stderr = await asyncio.wait_for(process.communicate(), 15)
+                except TimeoutError:
+                    stderr = b"Vulkan check timed out"
+                finally:
+                    await terminate(process)
+                checks["vulkan"] = process.returncode == 0
+                if process.returncode and stderr.strip():
+                    detail = stderr.decode(errors="replace").strip()
+                    error = error or detail
+                    note(detail)
+            except Exception as exc:
+                checks["vulkan"] = False
+                error = error or str(exc)
+                note(str(exc))
         if config.output == "keymasq":
             from .output import Session
 
-            session = await Session().connect(config.keymasq_socket())
             try:
-                response = await session.request({"command": "get_status"})
-                checks["keymasq"] = response.get(
-                    "keymasqd_connected",
-                    response.get("daemon_connected", response.get("connected", False)),
-                )
-            finally:
-                await session.close()
-        print(json.dumps({"backend": config.backend, "checks": checks}, indent=2))
+                session = await Session().connect(config.keymasq_socket())
+                try:
+                    response = await session.request({"command": "get_status"})
+                    checks["keymasq"] = response.get(
+                        "keymasqd_connected",
+                        response.get("daemon_connected", response.get("connected", False)),
+                    )
+                finally:
+                    await session.close()
+            except Exception as exc:
+                checks["keymasq"] = False
+                error = error or str(exc)
+                note(str(exc))
+        report = {"backend": config.backend, "checks": checks}
+        if error:
+            report["error"] = error
+        print(json.dumps(report, indent=2))
         return 0 if all(checks.values()) else 1
     raise ValueError("Unknown command")
 
