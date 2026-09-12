@@ -16,8 +16,8 @@ pipeline. It prints text instead of typing it.
 ## Demo
 
 Real dictation into Neovim, holding the push-to-talk key: `voxtral-local`
-in one take, then `inworld-api` starting in German before switching to
-English, then `muse-api`. One looping file; click to play with controls.
+in one take, then `inworld-api` with a German accent corrected on the fly,
+then `muse-api`. One looping file; click to play with controls.
 
 [![Demo video poster](assets/demo.png)](assets/demo.webm)
 
