@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0
+
+First public release.
+
+- Streaming dictation daemon and CLI over a private Unix socket, with
+  `start`, `stop`, `toggle`, `cancel`, `status`, and `shutdown` controls.
+- Four selectable backends: local Voxtral Mini Realtime 4B (Q4_K, Vulkan),
+  Mistral Voxtral realtime, Meta Muse Voice Transcribe, and Inworld STT-1.
+- Hosted backends capture during connection setup; Muse and Inworld emit
+  revisable transcripts played back through ordered Backspace corrections.
+- Text output through an existing Keymasq session with tracked, ordered
+  playback, or stdout; automatic spacing between recordings.
+- Interactive setup, per-backend configuration, microphone selection, and a
+  `doctor` check for tools, backend configuration, and Keymasq connectivity.
+- Vocabulary corrections with a guided trainer that reserves the daemon.
+- Desktop notifications for listening, finishing, completion, cancellation,
+  and errors; disabled through `[notifications] enabled = false`.
+- systemd user service and Nix packages in full and API-only variants; the
+  local model loads lazily and supports idle eviction.
