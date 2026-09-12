@@ -1,5 +1,23 @@
 # Validation
 
+Short version: `nix flake check` is the gate. It runs Ruff and the full
+pytest suite with fake inference and socket peers, so no GPU, microphone,
+Keymasq session, or API credentials are needed. `nix build . .#api` verifies
+the API-only package. For host checks, replay the pinned sample with
+`voxmasq demo --sample` and run `voxmasq doctor` for tools, credentials,
+Vulkan, and Keymasq.
+
+Timing notes that apply to every number below: paced replay includes the
+sample's opening speech before the first word is recognized, so first-text
+times are not word-to-screen latency. `--fast` measures throughput, not live
+dictation. Results use one 11-second speech fixture unless stated otherwise,
+and are individual host measurements, not guarantees across GPUs, drivers,
+networks, or speech.
+
+The [recorded results](#recorded-results) are historical measurements on the
+stated host and dates. The per-run [benchmark files](benchmarks) retain raw
+events and timings for inspection.
+
 ## Automated checks
 
 ```sh
@@ -77,6 +95,10 @@ nix run .#api -- demo --sample ./result-sample --fast
 ```
 
 ## Recorded results
+
+What follows are historical measurements, kept so later changes can be
+compared against the same fixture and host. They are not performance
+guarantees.
 
 Host: x86_64 NixOS, AMD RX 7900 XT, RADV. September 7, 2026.
 

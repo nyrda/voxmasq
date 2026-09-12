@@ -13,9 +13,12 @@ The model's weights are converted and quantized by the GGUF publisher. Voxmasq
 fetches that file unchanged with a fixed checksum. It does not commit model
 weights to this repository.
 
-Voxmasq modifies voxtral.cpp through two maintained patches: GPU-safe cache
-access and incremental streaming inference. `native/worker.cpp` adds the private
-pipe protocol. Upstream source trees are fetched by Nix rather than vendored.
+The pinned voxtral.cpp source is the andrijdavid fork at the commit above.
+That fork is the C++ implementation the native worker builds against;
+Voxmasq does not track other ports. Voxmasq modifies it through two
+maintained patches: GPU-safe cache access and incremental streaming
+inference. `native/worker.cpp` adds the private pipe protocol. Upstream
+source trees are fetched by Nix rather than vendored.
 
 The optional benchmark sample is an 11-second excerpt of John F. Kennedy's 1961
 inaugural address. Its existing test-file source and checksum are pinned in

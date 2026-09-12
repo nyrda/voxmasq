@@ -1,0 +1,33 @@
+# Security Policy
+
+Voxmasq handles microphone audio, speech transcripts, API credentials, and a
+private control socket. Security reports should be handled privately.
+
+## Reporting a Vulnerability
+
+Do not open a public issue for security-sensitive bugs.
+
+Report vulnerabilities privately by email to `nyrda@keymasq.tools`.
+
+If GitHub private security advisories are enabled for this repository, you can
+also use that channel.
+
+Include:
+
+- affected version or commit
+- impacted component (daemon, backend, credentials, socket, packaging)
+- reproduction steps
+- expected impact
+- whether the issue requires local access or an unlocked session
+
+Do not include API keys, audio, or transcripts in the report.
+
+## Scope
+
+Security-sensitive areas include:
+
+- API credential storage, file permissions, and environment handling
+- the private control socket and single-instance lock
+- the Keymasq session connection and tracked playback ownership
+- transcript privacy in logs, notifications, and status output
+- the native worker pipe protocol and process ownership
