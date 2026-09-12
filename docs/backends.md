@@ -63,7 +63,7 @@ arrives as append-only deltas, like local inference.
 - Signup and keys: create a key in the
   [Mistral console](https://console.mistral.ai/), then run
   `voxmasq backend configure voxtral-api`.
-- Price: **$0.006 per minute** of audio input, per the
+- Price: **$0.36 per hour** of audio input ($0.006 per minute), per the
   [model card](https://docs.mistral.ai/models/model-cards/voxtral-mini-transcribe-realtime-26-02)
   and [API pricing](https://mistral.ai/pricing/api/).
 - Protocol: [realtime transcription docs](https://docs.mistral.ai/studio/audio/speech_to_text/realtime_transcription).
