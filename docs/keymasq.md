@@ -81,7 +81,9 @@ recording and playback finish. Voxmasq does not detect focus changes, cursor
 movement, selections, independent typing, or application autocorrection.
 Backspace counts use Unicode code points. Editors that delete whole grapheme
 clusters, such as combined accents or emoji sequences, can delete a different
-amount. This path assumes ordinary textbox Backspace behavior.
+amount. This path assumes ordinary Backspace behavior. GUI textboxes qualify,
+and terminal inputs work as well: Backspace corrections have been verified
+while dictating into a terminal coding-harness prompt.
 
 Use `output = "stdout"` or the terminal demo to run without Keymasq. For Muse
 and Inworld, stdout prints only the final transcript; it cannot patch previously
