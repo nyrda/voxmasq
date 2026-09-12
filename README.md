@@ -69,6 +69,18 @@ For API use only, without local inference dependencies:
 nix profile add github:nyrda/voxmasq#api
 ```
 
+To try without installing:
+
+```sh
+nix run github:nyrda/voxmasq -- doctor
+nix run github:nyrda/voxmasq -- demo
+nix run github:nyrda/voxmasq#api -- demo --backend voxtral-api
+```
+
+The first local run still builds the Vulkan runtime and downloads the pinned
+2.34 GiB model, so it takes as long as installing. `nix profile add` keeps
+the command and user service on your `PATH`; `nix run` installs nothing.
+
 Both packages provide the same `voxmasq` command and user service. After
 installing either variant, choose your backend and microphone, then test
 dictation in the terminal:
@@ -148,8 +160,9 @@ the demo, stop the service with `systemctl --user stop voxmasq.service`.
   focus and the cursor at the dictation's end until playback finishes, and do
   not edit mid-dictation. Stdout prints only their final transcript.
 - `cancel` discards pending text; already typed text remains.
-- Hosted backends send audio to Mistral, Meta, or Inworld during dictation
+- Hosted backends upload audio to Mistral, Meta, or Inworld during dictation
   and bill that provider account. Local inference keeps audio on your machine.
+  See [backends](docs/backends.md) for access, pricing, and privacy notes.
 
 ## Configuration
 
@@ -236,8 +249,9 @@ enabled = false
 
 ## Audio, transcripts, and credentials
 
-Local inference runs on your machine. Hosted backends send audio to the selected
+Local inference runs on your machine. Hosted backends upload audio to the selected
 provider, Mistral, Meta, or Inworld, during dictation. Voxmasq does not save audio to disk.
+See [backends](docs/backends.md) for per-backend access, pricing, and privacy notes.
 
 Normal logs contain state and timing information, not transcripts. Stdout mode
 prints transcripts, so using it under systemd puts text in the journal.
@@ -268,6 +282,7 @@ NVIDIA Vulkan support has not yet been validated with Voxmasq.
 
 - [CLI and service](docs/cli.md)
 - [Keymasq connection and bindings](docs/keymasq.md)
+- [Backends, access, and privacy](docs/backends.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Vocabulary and training](docs/vocabulary.md)
 - [Architecture and adding a backend](docs/architecture.md)
