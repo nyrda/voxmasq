@@ -13,6 +13,9 @@ provider's data handling and retention. Check the provider's current terms
 before dictating sensitive material. Live API checks, including
 `demo --sample` against a hosted backend, open real sessions and may bill.
 
+Prices below were correct at the linked pages when this was written; providers
+change them, so confirm before use.
+
 ## Overview
 
 | Backend | Runs on | Audio | Credentials |
@@ -32,9 +35,8 @@ file (`~/.config/voxmasq/credentials/BACKEND`, mode 600). `MISTRAL_API_KEY`,
 in the daemon's environment. Keep keys out of CLI arguments, TOML values, and
 the repository.
 
-Voxmasq sends no language or vocabulary hint to any hosted backend; language
-handling is up to the provider. The only language list Voxmasq itself states
-is the local model's below.
+Voxmasq sends no language hint to any hosted backend, so recognition relies
+on each provider's automatic language detection.
 
 ## voxtral-local
 
@@ -55,30 +57,56 @@ Dutch.
 
 Mistral's hosted Voxtral realtime endpoint using model
 `voxtral-mini-transcribe-realtime-2602` with a requested 480 ms streaming
-delay. Audio is 16 kHz mono; chunks default to 160 ms. Text arrives as
-append-only deltas, like local inference.
+delay. Audio is 16 kHz mono `pcm_s16le`; chunks default to 160 ms. Text
+arrives as append-only deltas, like local inference.
 
-- Access and keys: [Mistral console](https://console.mistral.ai/)
-- Documentation: [Mistral docs](https://docs.mistral.ai/)
-- Pricing and data terms change; check [Mistral pricing](https://mistral.ai/pricing)
-  before use.
-- Language coverage is defined by Mistral; Voxmasq sends no language hint.
+- Signup and keys: create a key in the
+  [Mistral console](https://console.mistral.ai/), then run
+  `voxmasq backend configure voxtral-api`.
+- Price: **$0.006 per minute** of audio input, per the
+  [model card](https://docs.mistral.ai/models/model-cards/voxtral-mini-transcribe-realtime-26-02)
+  and [API pricing](https://mistral.ai/pricing/api/).
+- Protocol: [realtime transcription docs](https://docs.mistral.ai/studio/audio/speech_to_text/realtime_transcription).
+- Languages: natively multilingual with automatic language detection —
+  Mistral names "English, Spanish, French, Portuguese, Hindi, German, Dutch,
+  Italian, to name a few" in the
+  [Voxtral announcement](https://mistral.ai/news/voxtral/). Voxmasq sends no
+  language hint.
+- Terms: check Mistral's current terms of service and privacy policy before
+  dictating sensitive material.
 
 ## muse-api
 
-Meta's Muse Voice Transcribe endpoint at `wss://api.meta.ai/v1/asr/realtime`
-using model `muse-voice-transcribe-1.0` in push-to-talk mode with cumulative
-partial transcripts. Capture defaults to 24 kHz in 80 ms chunks; 16 kHz and
-160 ms chunks are also supported.
+Meta's Muse Voice Transcribe model `muse-voice-transcribe-1.0` over
+`wss://api.meta.ai/v1/asr/realtime`, in push-to-talk mode with cumulative
+partial transcripts. Capture defaults to 24 kHz in 80 ms chunks (the model's
+native rate); 16 kHz and 160 ms chunks are also supported. Authentication
+goes in the handshake frame, matching the
+[guide](https://dev.meta.ai/docs/speech-to-text).
 
 Muse emits revisable transcript snapshots. Voxmasq types partials immediately
 and corrects them through ordered Backspace macros, so keep focus and the
 cursor at the dictation's end until playback finishes. Stdout prints only the
 final transcript.
 
-- Access, pricing, language support, and data handling: see Meta's developer
-  documentation for Muse Voice Transcribe. Terms change; confirm before use.
-- Language coverage is defined by Meta; Voxmasq sends no language hint.
+- Signup and keys: get started at [dev.meta.ai](https://dev.meta.ai/), then
+  run `voxmasq backend configure muse-api`. Model details:
+  [Muse Voice Transcribe](https://developer.meta.com/ai/models/muse-voice-transcribe/).
+- Price: **$0.18 per hour** of audio processed, billed per minute with
+  streaming and file transcription priced the same; audio time is rounded
+  down to whole seconds. Per
+  [pricing and rate limits](https://dev.meta.ai/docs/pricing-rate-limits).
+  Usage is metered by audio minutes and limited by concurrent streams and
+  streams per hour rather than tokens.
+- Languages: **25 supported languages with code-switching** — Arabic,
+  Bengali, Dutch, English, French, German, Hebrew, Hindi, Indonesian,
+  Italian, Japanese, Kannada, Korean, Malay, Mandarin Chinese, Marathi,
+  Polish, Portuguese, Spanish, Tagalog, Tamil, Telugu, Thai, Turkish, and
+  Vietnamese. A `languageBias` hint exists in the API, but Voxmasq does not
+  send it; the model detects the language on its own. Per the
+  [speech-to-text guide](https://dev.meta.ai/docs/speech-to-text).
+- Terms: check Meta's current terms and privacy policy before dictating
+  sensitive material.
 
 ## inworld-api
 
@@ -86,15 +114,30 @@ Inworld STT-1 realtime at
 `wss://api.inworld.ai/stt/v1/transcribe:streamBidirectional` using model
 `inworld/inworld-stt-1`. Audio is 16 kHz mono with 80 ms chunks by default
 (160 ms also supported). The client uses automatic turn detection within the
-60-second recording limit; Stop sends `endTurn` and `closeStream`.
+60-second recording limit; Stop sends `endTurn` and `closeStream`. See the
+[streaming endpoint reference](https://docs.inworld.ai/api-reference/sttAPI/speechtotext/transcribe-stream-websocket).
 
 Inworld emits revisable snapshots with punctuation and segment revisions.
 The same focus/cursor rule as Muse applies. Stdout prints only the final
 transcript.
 
-- Documentation:
-  [Inworld streaming endpoint](https://docs.inworld.ai/api-reference/sttAPI/speechtotext/transcribe-stream-websocket)
-  and [Inworld docs](https://docs.inworld.ai/).
-- Access, pricing, language support, and data handling: see Inworld's
-  documentation. Terms change; confirm before use.
-- Language coverage is defined by Inworld; Voxmasq sends no language hint.
+- Signup and keys: create an API key in the Inworld portal (see
+  [API key docs](https://docs.inworld.ai/administration/api-keys)), then run
+  `voxmasq backend configure inworld-api` and enter the Basic / Base64
+  credentials with STT access.
+- Price: **STT $0.15 per hour** on the On-Demand plan, **$0.10 per hour** on
+  Creator, Builder, Developer, and Growth plans. Per
+  [Inworld pricing](https://inworld.ai/pricing).
+- Languages: **30 supported languages** for `inworld/inworld-stt-1` with
+  automatic detection: Arabic (ar), Cantonese (yue), Chinese (zh), Czech
+  (cs), Danish (da), Dutch (nl), English (en), Filipino (fil), Finnish (fi),
+  French (fr), German (de), Greek (el), Hindi (hi), Hungarian (hu),
+  Indonesian (id), Italian (it), Japanese (ja), Korean (ko), Macedonian (mk),
+  Malay (ms), Persian (fa), Polish (pl), Portuguese (pt), Romanian (ro),
+  Russian (ru), Spanish (es), Swedish (sv), Thai (th), Turkish (tr), and
+  Vietnamese (vi). The API accepts an optional language hint, but Voxmasq
+  does not send one; Inworld notes hints help most on short utterances where
+  auto-detection has little context. Per
+  [language support](https://docs.inworld.ai/stt/languages).
+- Terms: check Inworld's current terms of service and privacy policy before
+  dictating sensitive material.
