@@ -4,7 +4,8 @@ Hold a key, speak, and text appears in the focused app.
 
 Voxmasq is streaming speech-to-text for Linux. Words show up while you talk,
 not after you stop. Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or
-send audio to Mistral's Voxtral API or Meta's Muse Voice Transcribe API, or Inworld's STT API.
+send audio to Mistral's Voxtral API, Meta's Muse Voice Transcribe API, or
+Inworld's STT API.
 
 Typing into applications goes through [Keymasq](https://github.com/nyrda/keymasq).
 The global hold-to-talk hotkey does too. Every Linux dictation tool needs
@@ -15,10 +16,9 @@ pipeline. It prints text instead of typing it.
 
 ## Demo
 
-Real dictation into Neovim, holding the push-to-talk key. One looping file;
-click to play with controls.
+Real dictation into Neovim, holding the push-to-talk key.
 
-[![Demo video poster](assets/demo.png)](assets/demo.webm)
+![Voxmasq typing dictated text into Neovim as it is spoken](assets/demo.gif)
 
 | Backend | Runs on | Needs |
 | --- | --- | --- |
