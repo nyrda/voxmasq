@@ -20,8 +20,10 @@ jobs:
         with:
           name: nyrda
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          # The model and sample are checksum-pinned downloads, not builds.
-          pushFilter: "(voxtral-mini-realtime|voxmasq-jfk-sample)"
+          # The model and sample are checksum-pinned downloads, not builds. The
+          # app wrapper builds in a second, and pushing it would drag the model
+          # along as part of its closure.
+          pushFilter: "(voxtral-mini-realtime|voxmasq-jfk-sample|-voxmasq-[0-9])"
       - run: nix flake check --print-build-logs
       # ggml's shader generator forks many glslc processes and ignores fork
       # failures, which surface later as link errors. Small runners need swap
