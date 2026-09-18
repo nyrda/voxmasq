@@ -6,6 +6,7 @@
     let
       systems = [ "x86_64-linux" ];
       eachSystem = nixpkgs.lib.genAttrs systems;
+      version = (builtins.fromTOML (builtins.readFile ./pyproject.toml)).project.version;
       clean =
         path:
         nixpkgs.lib.cleanSourceWith {
@@ -18,6 +19,8 @@
         };
     in
     {
+      homeManagerModules.default = import ./nix/home-manager.nix self;
+      nixosModules.default = import ./nix/nixos.nix self;
       packages = eachSystem (
         system:
         let
@@ -32,7 +35,7 @@
             withLocal:
             pkgs.stdenvNoCC.mkDerivation {
               pname = "voxmasq";
-              version = "0.1.0";
+              inherit version;
               dontUnpack = true;
               nativeBuildInputs = [ pkgs.makeWrapper ];
               installPhase = ''
@@ -52,7 +55,15 @@
                   --prefix PYTHONPATH : $out/lib/voxmasq \
                   --set VOXMASQ_DEFAULT_BACKEND ${if withLocal then "voxtral-local" else "voxtral-api"} \
                   ${pkgs.lib.optionalString withLocal "--set VOXMASQ_MODEL ${model}"} \
-                  --prefix PATH : ${pkgs.lib.makeBinPath ([ pkgs.pipewire pkgs.libnotify ] ++ pkgs.lib.optional withLocal runtime)}
+                  --prefix PATH : ${
+                    pkgs.lib.makeBinPath (
+                      [
+                        pkgs.pipewire
+                        pkgs.libnotify
+                      ]
+                      ++ pkgs.lib.optional withLocal runtime
+                    )
+                  }
                 substitute ${./packaging/voxmasq.service} $out/share/systemd/user/voxmasq.service \
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
               '';
@@ -117,11 +128,35 @@
                 cp -r ${clean ./voxmasq} voxmasq
                 cp -r ${clean ./tests} tests
                 cp ${./pyproject.toml} pyproject.toml
+                cp ${./CHANGELOG.md} CHANGELOG.md
                 chmod -R u+w voxmasq tests
                 ruff check voxmasq tests
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out
               '';
+          # Evaluates the NixOS module without building or fetching the package.
+          nixos-module =
+            let
+              machine = nixpkgs.lib.nixosSystem {
+                inherit system;
+                modules = [
+                  self.nixosModules.default
+                  {
+                    services.voxmasq.enable = true;
+                    boot.loader.grub.enable = false;
+                    fileSystems."/".device = "none";
+                    system.stateVersion = "26.05";
+                  }
+                ];
+              };
+              command = builtins.unsafeDiscardStringContext machine.config.systemd.user.services.voxmasq.serviceConfig.ExecStart;
+            in
+            pkgs.runCommand "voxmasq-nixos-module" { } ''
+              case ${nixpkgs.lib.escapeShellArg command} in
+                */bin/voxmasq\ daemon) touch $out ;;
+                *) exit 1 ;;
+              esac
+            '';
         }
       );
     };

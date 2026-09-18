@@ -27,6 +27,30 @@ Custom Nix profiles need an `ExecStart` override pointing at their `voxmasq` bin
 The standard unit uses the profile path so profile upgrades select the new binary
 on restart. After upgrading, run `systemctl --user restart voxmasq.service`.
 
+## NixOS and Home Manager
+
+The flake provides `homeManagerModules.default` and `nixosModules.default`.
+Both install the package and define `voxmasq.service` with the package's store
+path, so there is no link step and rebuilds pick up upgrades. Add the flake as
+an input and enable the service:
+
+```nix
+{
+  inputs.voxmasq.url = "github:nyrda/voxmasq";
+  # In your Home Manager or NixOS configuration:
+  imports = [ inputs.voxmasq.homeManagerModules.default ]; # or nixosModules.default
+  services.voxmasq.enable = true;
+}
+```
+
+For hosted backends only, set
+`services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.api;`.
+The NixOS module defines the user service for every user; the Home Manager
+module covers one. Configuration and credentials stay in `~/.config/voxmasq`
+and are managed with `voxmasq setup` and the configuration commands, not by
+the modules. Do not set `inputs.voxmasq.inputs.nixpkgs.follows` if you want
+binary cache hits; a different nixpkgs rebuilds the Vulkan runtime.
+
 ## Update and remove
 
 Use `nix profile list` to find the installed Voxmasq entry. Its name depends on

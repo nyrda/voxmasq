@@ -6,11 +6,14 @@ from pathlib import Path
 import tomli_w
 
 
+def executable():
+    return Path(shutil.which("voxmasq") or Path.home() / ".nix-profile/bin/voxmasq").absolute()
+
+
 def install_superkey():
     directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     path = directory / "keymasq/superkeys/voxmasq.toml"
-    executable = shutil.which("voxmasq") or Path.home() / ".nix-profile/bin/voxmasq"
-    command = shlex.quote(str(Path(executable).absolute()))
+    command = shlex.quote(str(executable()))
     definition = tomli_w.dumps(
         {
             "name": "Voxmasq",

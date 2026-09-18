@@ -36,7 +36,8 @@ picker, and select **Voxmasq**. Hold that key to dictate and release it to finis
 Use a profile active across your applications for global push-to-talk.
 
 Setup uses the absolute path of `voxmasq` on your `PATH`, falling back to
-`~/.nix-profile/bin/voxmasq`. It preserves an existing `voxmasq.toml`, including
+`~/.nix-profile/bin/voxmasq`. Under `nix run` nothing is installed, so setup
+warns that the superkey's command does not exist yet. It preserves an existing `voxmasq.toml`, including
 any edits you made in Keymasq. To change its commands later, edit the Voxmasq
 superkey in Keymasq's **Super Keys** dialog.
 

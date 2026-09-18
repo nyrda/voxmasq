@@ -210,9 +210,7 @@ async def test_doctor_reports_keymasq_unavailable(monkeypatch, tmp_path, capsys)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "name, valid", [("mic.one", True), ("auto", True), ("missing", False)]
-)
+@pytest.mark.parametrize("name, valid", [("mic.one", True), ("auto", True), ("missing", False)])
 async def test_microphone_set_validates_against_pw_dump(name, valid, monkeypatch, tmp_path):
     from argparse import Namespace
     from unittest.mock import AsyncMock

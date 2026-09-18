@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Local and hosted streaming dictation for Linux"
 requires-python = ">=3.13"
 license = "MIT"
+dependencies = ["websockets", "tomli-w"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

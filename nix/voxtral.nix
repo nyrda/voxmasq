@@ -4,7 +4,7 @@ let
 in
 pkgs.stdenv.mkDerivation {
   pname = "voxtral-cpp-vulkan-live";
-  version = "0.1.0-b2b2397";
+  version = "0-unstable-b2b2397";
   inherit (upstream) src;
   patches = [
     ../native/patches/vulkan-cache.patch

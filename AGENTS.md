@@ -31,7 +31,9 @@ for lifecycle and protocol details.
 - `voxmasq/backends/`: backend registry and inference adapters.
 - `voxmasq/output.py`: stdout and Keymasq playback requests.
 - `native/`: native worker and patches to pinned voxtral.cpp sources.
-- `nix/`, `flake.nix`: runtime, model, packages, development shell, and checks.
+- `nix/`, `flake.nix`: runtime, model, packages, NixOS and Home Manager modules,
+  development shell, and checks. `pyproject.toml` holds the version; the flake reads it
+  and a test keeps `voxmasq/__init__.py` and `CHANGELOG.md` in step.
 - `packaging/`: systemd user unit.
 - `tests/`: pytest suite.
 - `docs/`, `examples/`: architecture, usage, validation, and sample configuration.

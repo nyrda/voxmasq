@@ -5,6 +5,8 @@
 #include <limits>
 #include <memory>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 // Private local pipe protocol: uint32 byte count followed by event tag + payload.
 // Commands are uint32 float count + PCM; 0 resets, UINT32_MAX flushes.

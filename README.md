@@ -76,6 +76,11 @@ For API use only, without local inference dependencies:
 nix profile add github:nyrda/voxmasq#api
 ```
 
+On NixOS or Home Manager, import the flake's module and set
+`services.voxmasq.enable = true` instead; it installs the package and the user
+service declaratively. See
+[NixOS and Home Manager](docs/cli.md#nixos-and-home-manager).
+
 To try without installing:
 
 ```sh
@@ -128,6 +133,8 @@ The `link` step is needed because the user manager does not always search the
 Nix profile's unit directory. See [service](docs/cli.md#service) for custom
 profile overrides.
 `voxmasq setup` saves configuration; it does not enable the service.
+With the NixOS or Home Manager module, skip the `systemctl` lines; the module
+links and enables the service.
 
 Setup installs a Voxmasq superkey in Keymasq. In your Keymasq profile, select
 the key or button you want, choose Super Keys in the action picker, and select

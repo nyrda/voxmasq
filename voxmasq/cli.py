@@ -327,10 +327,15 @@ async def dispatch(args):
         await pick_microphone(config)
         code = await apply_config(config, args.config)
         if code == 0:
-            from .keymasq import install_superkey
+            from .keymasq import executable, install_superkey
 
             path, created = await asyncio.to_thread(install_superkey)
             print(f"{'Installed' if created else 'Kept existing superkey at'} {path}")
+            if created and not executable().exists():
+                note(
+                    f"The superkey runs {executable()}, which is not installed yet; "
+                    "`nix run` installs nothing. Install Voxmasq before using the hotkey."
+                )
             print("In Keymasq, map a key or button to the Voxmasq superkey for push-to-talk.")
             print("Start the service with `systemctl --user enable --now voxmasq.service`.")
         return code

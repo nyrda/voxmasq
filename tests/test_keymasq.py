@@ -19,7 +19,7 @@ def test_install_superkey(monkeypatch, tmp_path):
     assert definition["name"] == "Voxmasq"
     assert definition["mode"] == "overload"
     for slot, arguments in (("overload_down", ["start"]), ("overload_up", ["stop", "--wait"])):
-        action, = definition["actions"][slot]
+        (action,) = definition["actions"][slot]
         assert action["action"] == "exec"
         assert shlex.split(action["cmd"]) == [str(executable), *arguments]
 
@@ -48,7 +48,9 @@ def test_default_paths(monkeypatch, tmp_path):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("config_result", [0, 1])
-async def test_setup_installs_only_after_configuration_succeeds(monkeypatch, tmp_path, config_result):
+async def test_setup_installs_only_after_configuration_succeeds(
+    monkeypatch, tmp_path, config_result
+):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(cli, "prompt", lambda label, default: default)
     monkeypatch.setattr(cli, "configure_fields", lambda *args: None)
@@ -56,3 +58,23 @@ async def test_setup_installs_only_after_configuration_succeeds(monkeypatch, tmp
     monkeypatch.setattr(cli, "apply_config", AsyncMock(return_value=config_result))
     assert await cli.dispatch(cli.parser().parse_args(["setup"])) == config_result
     assert (tmp_path / "keymasq/superkeys/voxmasq.toml").exists() == (config_result == 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("installed", [True, False])
+async def test_setup_warns_when_superkey_target_is_missing(
+    monkeypatch, tmp_path, capsys, installed
+):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr("voxmasq.keymasq.shutil.which", lambda name: None)
+    monkeypatch.setattr(cli, "prompt", lambda label, default: default)
+    monkeypatch.setattr(cli, "configure_fields", lambda *args: None)
+    monkeypatch.setattr(cli, "choose_microphone", AsyncMock())
+    monkeypatch.setattr(cli, "apply_config", AsyncMock(return_value=0))
+    if installed:
+        target = tmp_path / ".nix-profile/bin/voxmasq"
+        target.parent.mkdir(parents=True)
+        target.touch()
+    assert await cli.dispatch(cli.parser().parse_args(["setup"])) == 0
+    assert ("not installed yet" in capsys.readouterr().err) == (not installed)

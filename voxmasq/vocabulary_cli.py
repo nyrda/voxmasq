@@ -41,6 +41,7 @@ def span(text, selection):
     if not 1 <= first <= last <= len(words):
         raise ValueError("That range is outside the transcript")
     start, end = words[first - 1].start(), words[last - 1].end()
+
     def boundary(char):
         return char.isspace() or unicodedata.category(char).startswith("P")
 
