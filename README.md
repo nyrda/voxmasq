@@ -297,8 +297,9 @@ nix build . .#api
 ```
 
 Automated checks require no GPU, microphone, Keymasq session, or API credentials.
-CI runs the checks and builds both package variants. The supported build platform
-is `x86_64-linux`.
+CI runs the checks, builds the Vulkan runtime and the API-only package, and
+evaluates the full package without downloading the model. The supported build
+platform is `x86_64-linux`.
 
 Local inference has been tested on NixOS with an AMD RX 7900 XT using RADV.
 NVIDIA Vulkan support has not yet been validated with Voxmasq.

@@ -26,12 +26,9 @@ jobs:
           pushFilter: "(voxtral-mini-realtime|voxmasq-jfk-sample|-voxmasq-[0-9])"
       - run: nix flake check --print-build-logs
       # ggml's shader generator forks many glslc processes and ignores fork
-      # failures, which surface later as link errors. Small runners need swap
-      # and the runtime built on its own, before the model download starts.
-      - name: Prepare memory and disk for the shader build and model
+      # failures, which surface later as link errors. Small runners need swap.
+      - name: Prepare memory for the shader build
         run: |
-          # Preinstalled SDKs leave too little room for swap plus the 2.34 GiB model.
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
           sudo fallocate -l 8G /mnt/voxmasq-swap
           sudo chmod 600 /mnt/voxmasq-swap
           sudo mkswap /mnt/voxmasq-swap
@@ -39,6 +36,8 @@ jobs:
           sudo sysctl vm.overcommit_memory=1
           nproc
           free -h
-          df -h / /mnt
-      - run: nix build .#voxtral-runtime --print-build-logs
-      - run: nix build . .#api --print-build-logs
+          df -h /
+      - run: nix build .#voxtral-runtime .#api --print-build-logs
+      # The full package only adds the 2.34 GiB model to the API package's
+      # wrapper. Evaluate it without downloading the model.
+      - run: nix build . --dry-run
