@@ -48,8 +48,18 @@ For hosted backends only, set
 The NixOS module defines the user service for every user; the Home Manager
 module covers one. Configuration and credentials stay in `~/.config/voxmasq`
 and are managed with `voxmasq setup` and the configuration commands, not by
-the modules. Do not set `inputs.voxmasq.inputs.nixpkgs.follows` if you want
-binary cache hits; a different nixpkgs rebuilds the Vulkan runtime.
+the modules.
+
+To use the prebuilt Vulkan runtime, add the cache to your NixOS configuration
+and leave `inputs.voxmasq.inputs.nixpkgs.follows` unset; a different nixpkgs
+changes the runtime's hash and rebuilds it:
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://nyrda.cachix.org" ];
+  extra-trusted-public-keys = [ "nyrda.cachix.org-1:IKefPxDzPCAByUwqWZvj/cjAcH++i/fkImbQexBNQts=" ];
+};
+```
 
 ## Update and remove
 

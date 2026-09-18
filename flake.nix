@@ -1,6 +1,12 @@
 {
   description = "Voxmasq: local and hosted streaming dictation";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  # Prebuilt Vulkan runtime from CI. Nix asks before trusting it and builds
+  # from source when declined.
+  nixConfig = {
+    extra-substituters = [ "https://nyrda.cachix.org" ];
+    extra-trusted-public-keys = [ "nyrda.cachix.org-1:IKefPxDzPCAByUwqWZvj/cjAcH++i/fkImbQexBNQts=" ];
+  };
   outputs =
     { self, nixpkgs }:
     let

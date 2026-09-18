@@ -70,6 +70,17 @@ Nix sets up the Python environment, builds the Vulkan runtime, and downloads the
 pinned 2.34 GiB Q4_K model. The first build can take several minutes. Later
 launches reuse the built runtime and downloaded model.
 
+To download the prebuilt runtime instead of compiling it, answer yes when Nix
+asks to trust the flake's `nyrda.cachix.org` cache, or enable it beforehand:
+
+```sh
+nix run nixpkgs#cachix -- use nyrda
+```
+
+The cache holds CI builds of this repository. The model always comes from
+Hugging Face and is verified against its pinned checksum. Without the cache,
+everything builds from source with the same result.
+
 For API use only, without local inference dependencies:
 
 ```sh

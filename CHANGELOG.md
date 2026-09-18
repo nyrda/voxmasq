@@ -24,6 +24,8 @@ First public release.
 - systemd user service, linked from the Nix profile, and Nix packages in full
   and API-only variants; the local model loads lazily and supports idle
   eviction.
+- Prebuilt Vulkan runtime from the `nyrda.cachix.org` binary cache; the model
+  still comes from Hugging Face with a pinned checksum.
 - NixOS and Home Manager modules (`services.voxmasq.enable`) that install the
   package and user service declaratively.
 - Guides for the CLI and service, Keymasq bindings, hosted backends (access,
