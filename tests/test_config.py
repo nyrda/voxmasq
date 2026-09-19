@@ -247,3 +247,126 @@ async def test_microphone_prompt_is_also_validated(monkeypatch, tmp_path):
     monkeypatch.setattr("voxmasq.cli.apply_config", AsyncMock(return_value=0))
     args = Namespace(command="microphone", action="set", name=None, config=tmp_path / "c.toml")
     assert await dispatch(args) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("running", [False, True])
+async def test_configure_inactive_backend_without_selected_credentials(
+    tmp_path, monkeypatch, running
+):
+    from voxmasq import cli
+    from voxmasq.daemon import Daemon
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("VOXMASQ_DEFAULT_BACKEND", "voxtral-api")
+    monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
+    monkeypatch.delenv("META_API_KEY", raising=False)
+    path = tmp_path / "config.toml"
+    key = tmp_path / "meta-key"
+    atomic_write(key, "test-meta-key\n")
+    app = Daemon(Config(backend="voxtral-api"), path)
+    app.state = "error"
+    app.error = "Missing Mistral credentials"
+    original = app.backend
+
+    async def control(request, **kwargs):
+        return await app.command(request) if running else None
+
+    monkeypatch.setattr(cli, "control", control)
+    args = cli.parser().parse_args(
+        [
+            "--config",
+            str(path),
+            "backend",
+            "configure",
+            "muse-api",
+            "--set",
+            "api_key_file",
+            str(key),
+            "--set",
+            "sample_rate",
+            "16000",
+        ]
+    )
+    assert await cli.dispatch(args) == 0
+    saved = load(path)
+    assert saved.backend == "voxtral-api"
+    assert saved.options("muse-api")["sample_rate"] == 16000
+    assert api_key(saved.options("muse-api"), "muse-api") == "test-meta-key"
+    assert app.backend is original
+    assert app.state == "error"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["busy", "saved", "lost_reply", "invalid", "save_failed"])
+async def test_credentials_change_only_with_saved_configuration(tmp_path, monkeypatch, outcome):
+    from voxmasq import cli
+    from voxmasq.config import credential_path
+    from voxmasq.daemon import Daemon
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.delenv("META_API_KEY", raising=False)
+    path = tmp_path / "config.toml"
+    old_key = credential_path("muse-api")
+    atomic_write(old_key, "old-test-key\n")
+    config = Config(backend="muse-api", notifications={"enabled": False})
+    save(config, path)
+    app = Daemon(config, path)
+    app.state = "idle"
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("getpass.getpass", lambda label: "new-test-key")
+    monkeypatch.setattr(
+        cli, "prompt", lambda label, default: "999" if outcome == "invalid" else str(default)
+    )
+
+    async def control(request, **kwargs):
+        assert old_key.read_text() == "old-test-key\n"
+        if outcome == "busy":
+            return {
+                "status": "error",
+                "message": "Stop the recording before changing configuration",
+            }
+        try:
+            response = await app.command(request)
+        except OSError as error:
+            return {"status": "error", "message": str(error)}
+        if outcome == "lost_reply":
+            raise ConnectionError("Reply lost")
+        return response
+
+    monkeypatch.setattr(cli, "control", control)
+    if outcome == "save_failed":
+
+        def fail_save(*args):
+            raise OSError("Cannot save configuration")
+
+        monkeypatch.setattr("voxmasq.daemon.save", fail_save)
+    args = cli.parser().parse_args(["--config", str(path), "backend", "configure", "muse-api"])
+    if outcome in {"invalid", "lost_reply"}:
+        with pytest.raises((ValueError, ConnectionError, OSError)):
+            await cli.dispatch(args)
+    else:
+        assert await cli.dispatch(args) == (1 if outcome in {"busy", "save_failed"} else 0)
+    saved = load(path)
+    assert old_key.read_text() == "old-test-key\n"
+    committed = outcome in {"saved", "lost_reply"}
+    assert api_key(saved.options(), "muse-api") == ("new-test-key" if committed else "old-test-key")
+    files = list(old_key.parent.iterdir())
+    assert len(files) == (2 if committed else 1)
+    assert all(file.stat().st_mode & 0o777 == 0o600 for file in files)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("contents", ['backend = "typo"\n', "backend = [", "unknown = true\n"])
+async def test_doctor_reports_invalid_config_as_json(tmp_path, capsys, contents):
+    import json
+
+    from voxmasq.cli import dispatch, parser
+
+    path = tmp_path / "config.toml"
+    path.write_text(contents)
+    assert await dispatch(parser().parse_args(["--config", str(path), "doctor"])) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["backend"] is None
+    assert report["checks"]["configuration"] is False
+    assert report["error"]

@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import copy
 import json
 import os
 import signal
@@ -197,6 +198,14 @@ class Daemon:
 
                     config = Config(**request["config"])
                 config.validate()
+                target = request.get("backend_name")
+                if target is not None and target != self.config.backend:
+                    BACKENDS[target].create(config).validate()
+                    updated = copy.deepcopy(self.config)
+                    updated.backends[target] = config.options(target)
+                    save(updated, self.path)
+                    self.config = updated
+                    return self.snapshot()
                 await self.configure(config)
             else:
                 raise ValueError(f"Unknown command: {name}")

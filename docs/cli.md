@@ -116,6 +116,9 @@ the [Voxmasq push-to-talk superkey](keymasq.md#push-to-talk) in Keymasq. It pres
 an existing superkey file. You map the superkey to a key or button and enable the
 Voxmasq service yourself. Configuration commands save settings and
 apply them to an idle daemon. During a recording they report busy.
+Configuring an inactive backend validates and saves that backend independently;
+the selected backend can remain unconfigured or in an error state. Select the
+configured backend with `backend set` when ready to use it.
 
 ```sh
 voxmasq backend list
@@ -150,7 +153,11 @@ file. `MISTRAL_API_KEY`, `META_API_KEY`, and `INWORLD_API_KEY` are read by the d
 Mistral, Muse, and Inworld respectively; a variable set only in a
 separate terminal does not automatically reach an existing systemd service.
 The credential file is usually simpler for service use. Each API has its own
-credential file under `~/.config/voxmasq/credentials/BACKEND`.
+credential files under `~/.config/voxmasq/credentials/`. Interactive key changes
+use a new private file named `BACKEND-UNIQUE_ID`; the configuration points to it
+only after the change succeeds. Rejected changes leave the current key intact.
+Previous credential files remain available for other configurations. A lost
+daemon reply also retains the new file because the daemon may have accepted it.
 
 Muse defaults to `sample_rate = 24000` and `chunk_ms = 80`. Configure them with
 `backend configure muse-api --set sample_rate 16000` or `--set chunk_ms 160`.
@@ -196,7 +203,8 @@ the selected backend's configuration, including credentials, then checks
 configured tools, a Vulkan device when `voxtral-local` is selected, and the
 Keymasq connection when that output is selected. Doctor always prints its JSON
 report, even on failure; a nonzero status means something failed and the
-report's `error` field says what. Doctor
+report's `error` field says what. If the configuration cannot be loaded, the
+report has `backend: null`, `checks.configuration: false`, and exit status 1. Doctor
 never types, loads the model, or makes a transcription API call.
 
 ## Vocabulary commands

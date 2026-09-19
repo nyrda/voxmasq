@@ -4,6 +4,7 @@ import getpass
 import json
 import signal
 import sys
+import uuid
 from pathlib import Path
 
 from . import __version__
@@ -101,6 +102,7 @@ def prompt(label, default):
 def configure_fields(config, name, assignments=()):
     spec = BACKENDS[name]
     options = config.options(name)
+    credentials = {}
     if assignments:
         for key, value in assignments:
             if key not in spec.fields:
@@ -118,14 +120,13 @@ def configure_fields(config, name, assignments=()):
                 if secret:
                     if any(c.isspace() for c in secret):
                         raise ValueError("API key cannot contain whitespace")
-                    path = credential_path(name)
-                    atomic_write(path, secret + "\n")
-                    options[key] = str(path)
+                    credentials[name] = secret
             else:
                 value = prompt(f.label, options[key])
                 options[key] = int(value) if type(f.default) is int else value
     config.backends[name] = options
     config.validate()
+    return credentials
 
 
 async def choose_microphone():
@@ -147,15 +148,50 @@ async def pick_microphone(config, name=None):
     config.microphone = name
 
 
-async def apply_config(config, path):
+async def apply_config(config, path, *, backend_name=None, credentials=None):
+    # New files keep rejected changes from replacing a key used by the daemon.
+    staged = []
+    try:
+        for name, secret in (credentials or {}).items():
+            key_path = credential_path(name).with_name(f"{name}-{uuid.uuid4().hex}")
+            atomic_write(key_path, secret + "\n")
+            staged.append(key_path)
+            config.backends.setdefault(name, {})["api_key_file"] = str(key_path)
+        return await _apply_config(config, path, backend_name=backend_name, staged=staged)
+    finally:
+        if staged:
+            # Keep files referenced by the saved configuration, and retain them
+            # if the configuration cannot be read safely.
+            try:
+                persisted = load(path)
+            except (OSError, ValueError, TypeError):
+                pass
+            else:
+                referenced = {persisted.options(name).get("api_key_file") for name in BACKENDS}
+                for key_path in staged:
+                    if str(key_path) not in referenced:
+                        key_path.unlink(missing_ok=True)
+
+
+async def _apply_config(config, path, *, backend_name=None, staged):
     config.validate()
-    response = await control(
-        {"command": "configure", "config": config.as_dict(), "config_path": str(path.resolve())},
-        optional=True,
-    )
+    request = {
+        "command": "configure",
+        "config": config.as_dict(),
+        "config_path": str(path.resolve()),
+    }
+    if backend_name is not None:
+        request["backend_name"] = backend_name
+    try:
+        response = await control(request, optional=True)
+    except BaseException:
+        # The daemon may still commit after the client disconnects or times out.
+        # Retain the new file when acceptance is unknown.
+        staged.clear()
+        raise
     if response is not None:
         return result(response)
-    BACKENDS[config.backend].create(config).validate()
+    BACKENDS[backend_name or config.backend].create(config).validate()
     save(config, path)
     print(f"Saved {path}")
     return 0
@@ -291,7 +327,17 @@ async def dispatch(args):
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
         return await vocabulary_dispatch(args)
-    config = load(args.config)
+    try:
+        config = load(args.config)
+    except (OSError, ValueError, TypeError) as error:
+        if args.command != "doctor":
+            raise
+        print(
+            json.dumps(
+                {"backend": None, "checks": {"configuration": False}, "error": str(error)}, indent=2
+            )
+        )
+        return 1
     if args.command in {"daemon", "demo"}:
         for key in ("backend", "microphone", "output"):
             if getattr(args, key, None) is not None:
@@ -309,8 +355,10 @@ async def dispatch(args):
         if args.action == "set":
             config.backend = args.name
         else:
-            configure_fields(config, args.name, args.set)
-            BACKENDS[args.name].create(config).validate()
+            credentials = configure_fields(config, args.name, args.set)
+            return await apply_config(
+                config, args.config, backend_name=args.name, credentials=credentials
+            )
         return await apply_config(config, args.config)
     if args.command == "microphone":
         if args.action == "list":
@@ -323,9 +371,9 @@ async def dispatch(args):
             print(f"{name}: {spec.description}")
         config.backend = prompt("Backend", config.backend)
         config.validate()
-        configure_fields(config, config.backend)
+        credentials = configure_fields(config, config.backend)
         await pick_microphone(config)
-        code = await apply_config(config, args.config)
+        code = await apply_config(config, args.config, credentials=credentials)
         if code == 0:
             from .keymasq import executable, install_superkey
 

@@ -8,6 +8,8 @@ threads = 4
 transcription_delay_ms = 480 # lower emits earlier, with possible accuracy loss
 idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
 
+# These paths are examples for manually created private files, mode 600.
+# Interactive setup saves its own unique credential paths; keep those values.
 [backends.voxtral-api]
 api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
 

@@ -30,7 +30,9 @@ Switching from local to a hosted backend releases the local worker and its
 GPU memory.
 
 API keys are entered with a hidden prompt and stored in a private credential
-file (`~/.config/voxmasq/credentials/BACKEND`, mode 600). `MISTRAL_API_KEY`,
+file under `~/.config/voxmasq/credentials/`, mode 600. Interactive changes create
+a new `BACKEND-UNIQUE_ID` file and save its path only when configuration succeeds.
+Existing credential paths still work. `MISTRAL_API_KEY`,
 `META_API_KEY`, and `INWORLD_API_KEY` override their backend's file when set
 in the daemon's environment. Keep keys out of CLI arguments, TOML values, and
 the repository.
