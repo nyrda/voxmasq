@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- With correction on, the new default, dictation is no longer typed while you
+  speak. The backend's text is a draft shown in an overlay; after stop, the
+  final text is delivered once, and Muse and Inworld revisions update only the
+  draft. With `[correction] enabled = false` or `demo --no-correction`, text is
+  typed or printed live as before, including Backspace revisions. The
+  vocabulary trainer never runs correction.
+- Correction pass after stop through a warm pi (default, GPT-6 Sol with the
+  priority tier) or Claude Code session started with the recording. It sends
+  the draft text, not audio, applies exact-match patch edits, corrects Voxtral
+  drafts in sentence batches while you speak, and falls back to the draft on
+  failure or timeout. Configured under `[correction]`; new `correcting` state
+  and correction metrics.
+- With correction on, Keymasq output copies the final text to the clipboard
+  and primary selection with the bundled `wl-clipboard`, then pastes with
+  Shift+Insert by default. New `[keymasq]` settings `insert` (`paste` or
+  `type`) and `paste_shortcut`. If Keymasq is unavailable, the error says the
+  text is on the clipboard. Stdout prints the final text once.
+- Click-through layer-shell overlay, `voxmasq-overlay`, with a waveform, live
+  draft words, and the result, in `pill`, `wave`, `orb`, or `caption` styles.
+  Configured under `[overlay]`. While it runs, it replaces all but error
+  notifications.
+- `voxmasq correct TEXT` and `voxmasq overlay` commands, `demo --no-correction`,
+  a `Draft:` line in the demo, and `doctor` checks for the correction engine,
+  `wl-copy`, and the overlay.
+
 ## 0.1.0 - 2026-09-18
 
 First public release.

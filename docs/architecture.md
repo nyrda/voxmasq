@@ -13,27 +13,44 @@ flowchart LR
     Controller --> API[Mistral realtime API]
     Controller --> Muse[Meta Muse realtime API]
     Controller --> Inworld[Inworld STT realtime API]
-    Inworld --> Output
-    Muse --> Output
-    Local --> Output[Text output]
-    API --> Output
+    Inworld --> Draft
+    Muse --> Draft
+    Local --> Draft[Draft transcript]
+    API --> Draft
+    Draft --> Overlay[Overlay process]
+    Draft -->|correction on| Correction[pi or Claude Code session]
+    Correction --> Output[Final text output]
+    Draft -->|correction off| Live[Live output]
+    Output --> Clipboard[wl-copy clipboard]
     Output --> Keymasq[Existing Keymasq session]
+    Live --> Keymasq
     Output --> Terminal[stdout]
+    Live --> Terminal
 ```
+
+The backend produces a draft while you speak, shown in the overlay. With
+correction on, the default, the draft is never sent to the focused application.
+After stop, the correction pass patches it, and the final text is delivered
+once. With correction off, text is delivered live as it is recognized.
+Vocabulary training collects raw text in memory and never corrects it.
 
 ## Responsibilities
 
 - `cli.py` parses commands and provides the interactive configuration and demo.
 - `config.py` validates and atomically saves Voxmasq settings and private credentials.
 - `daemon.py` owns the control socket, selected backend, and recording state.
-- `recording.py` coordinates capture, backend, text output, flush, and cancellation.
+- `recording.py` coordinates capture, backend, draft, correction, output, flush, and cancellation.
 - `audio.py` captures 16 or 24 kHz mono float PCM or replays a WAV with sample-count pacing.
 - `backends/` contains descriptors and independently imported inference adapters.
 - `vocabulary.py` handles TOML corrections and streaming phrase matching.
 - `vocabulary_cli.py` provides mapping commands and the terminal trainer.
 - `training.py` owns private training recordings on the daemon connection.
 - `notifications.py` sends optional desktop state notifications asynchronously.
-- `output.py` sends literal text to stdout or one tracked Keymasq connection.
+- `correction.py` runs the warm pi or Claude Code session and applies its patches.
+- `pi_fast.ts` is a pi extension that requests OpenAI's priority service tier.
+- `indicator.py` owns the overlay process and sends it state, levels, and draft text.
+- `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
+- `output.py` delivers the final text once (`Output`: stdout, or clipboard plus Keymasq paste or typing) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
 - `native/` contains the worker and maintained patches to pinned voxtral.cpp.
 - `nix/` pins the native runtime, model, and optional test sample.
 
@@ -84,7 +101,7 @@ Local `transcription_delay_ms` defaults to 480 and accepts multiples of 80 from
 80 through 1200, plus 2400. The worker uses the selected delay for the decoder's
 time embedding, live prompt length, initial audio threshold, and final padding.
 Audio chunks remain independently configurable. Lower delay trades recognition
-accuracy for earlier output; it does not specify recording-to-screen latency.
+accuracy for earlier draft text; it does not specify recording-to-screen latency.
 
 A `--check-vulkan` worker mode enumerates devices and exits without loading the
 model; `doctor` uses it for local-backend checks. Daemon startup and backend
@@ -119,7 +136,7 @@ Muse uses `wss://api.meta.ai/v1/asr/realtime`, authenticates in its first JSON
 message, and sends binary PCM16 audio. It selects `muse-voice-transcribe-1.0`
 in push-to-talk mode with cumulative partial transcripts. Capture defaults to
 24 kHz with 80 ms chunks; 16 kHz and 160 ms chunks are also configurable.
-Complete transcript versions carry revisions to the output layer.
+Complete transcript versions carry revisions to the draft.
 Finish sends `endStream` and waits for the final transcript.
 
 Inworld uses `inworld/inworld-stt-1` with Basic authentication and JSON/base64
@@ -130,14 +147,18 @@ then waits for the final transcript and stream usage/completion event.
 The client does not force fixed-duration transcript splits.
 
 Muse and Inworld send `Transcript(text, final)` snapshots. Recording recomputes
-vocabulary replacements from each snapshot. Output compares the current target
-with its last completed version, then sends one ordered `type_text` macro with
-Backspaces and the escaped replacement suffix. Repeat controls are split at
-100 presses. Updates arriving during playback coalesce; failed or uncertain
-playback is never retried. The target is bounded to 16,384 characters. Character
-metrics describe the resulting transcript, not all characters retyped.
-Stdout emits only the final snapshot, without terminal editing escape sequences.
-The training sink replaces its in-memory transcript on each revision.
+vocabulary replacements from each snapshot and replaces the draft with the
+result. With correction on, revisions only update the draft and the overlay;
+nothing is typed or erased in the focused application.
+
+With live typing, output compares the current target with its last completed
+version, then sends one ordered `type_text` macro with Backspaces and the
+escaped replacement suffix. Repeat controls are split at 100 presses. Updates
+arriving during playback coalesce; failed or uncertain playback is never
+retried. The target is bounded to 16,384 characters. Character metrics describe
+the resulting transcript, not all characters retyped. Stdout emits only the
+final snapshot, without terminal editing escape sequences. The training sink
+replaces its in-memory transcript on each revision.
 
 All hosted adapters validate credentials without opening a connection. Each recording
 starts capture alongside connection setup, then sends the buffered opening audio
@@ -147,11 +168,14 @@ backend.
 
 ## States and limits
 
-States are `starting`, `idle`, `connecting`, `recording`, `flushing`, `draining`,
-`switching`, and `error`. Capture readiness changes the state to recording, even if backend setup is
+States are `starting`, `idle`, `connecting`, `recording`, `flushing`, `correcting`,
+`draining`, `switching`, and `error`. Capture readiness changes the state to recording, even if backend setup is
 still running. Stop while connecting cancels startup before capture is ready. Stop during capture closes it, flushes
-recognition, and drains output. Repeated starts/stops are idempotent where
-applicable; starts while finishing fail as busy. Toggle while finishing is a no-op.
+recognition, and drains output. With correction on, `correcting` runs between
+`flushing` and `draining`, and the final text is delivered while `draining`.
+With live typing, `draining` waits for typed output to finish. Repeated starts/stops are idempotent where
+applicable; starts while finishing fail as busy. Toggle while finishing, which
+covers `flushing`, `correcting`, and `draining`, is a no-op.
 
 Live capture normally buffers about five seconds of audio. An unprepared local
 backend with `capture_during_prepare`, or an API with `capture_during_begin`,
@@ -162,12 +186,14 @@ it and closes capture and the connection or worker. Audio remains in RAM only.
 Overflow fails explicitly. Sample replay uses backpressure at the same queue.
 Local packets are acknowledged after processing; API socket writes use transport
 backpressure.
-Output buffering is capped at 16,384 pending characters. Ordered Keymasq playback
-has no artificial duration deadline, but the pending-text bound still applies.
+With correction on, output sends one request per recording. Live output
+buffering is capped at 16,384 pending characters. Ordered Keymasq playback has
+no artificial duration deadline, but the pending-text bound still applies.
 
 Local finalization has a 30-second deadline; API finalization has 60 seconds.
 Control-client waiting is independent and does not cancel a recording on timeout.
 A failure closes capture and cancels owned pending output without replaying text.
+A correction failure is not a recording failure; the draft is delivered instead.
 The daemon remains available for status and recovery. An unusable local backend
 requires selecting a backend again; ordinary cancellation allows the next start.
 
@@ -183,12 +209,78 @@ Backend changes persist and apply to the running idle daemon. Configuration is
 strictly validated.
 Keymasq configuration and lifecycle are entirely user-owned.
 
+## Correction pass
+
+`[correction]` selects an engine, `pi` by default or `claude`. Neither is
+packaged; the configured `command`, by default the engine name, must be on the
+daemon's `PATH` and already logged in. Recording starts one session per
+recording, in parallel with capture:
+
+- pi: `pi --mode rpc --no-session --no-tools ...` with the configured model and
+  thinking level. With `fast = true` it loads `pi_fast.ts`, which adds
+  `service_tier: "priority"` to each provider request.
+- Claude Code: `claude -p --input-format stream-json --output-format stream-json`
+  with no tools, no session persistence, and the configured model and effort.
+
+Both receive a fixed system prompt listing known terms: vocabulary replacement
+targets plus `terms`. A short warm-up turn follows, so process startup, login,
+and connection setup overlap speaking. The process runs in a new session with
+`XDG_RUNTIME_DIR` as its working directory and stderr discarded.
+
+Only text is sent. Each request holds one draft chunk in `<draft></draft>`; the
+model replies with `old -> new` lines inside `<patch></patch>`. An edit applies
+only when its old text occurs exactly once in the chunk. Other edits are skipped
+and counted. A reply without a patch, or one that leaves the chunk under half
+or over 1.6 times its length, is rejected.
+
+For append-only backends, `voxtral-local` and `voxtral-api`, the draft is
+stable. Once `batch_seconds` of audio has passed since the last chunk, the text
+up to the last sentence end is queued while recording continues. At stop only
+the remainder is sent, so long dictations wait about as long as short ones.
+`batch_seconds = 0` sends everything at stop. Muse and Inworld can revise any
+part of the draft, so they are corrected in one pass after stop.
+
+Stop enters `correcting` and waits up to `timeout_seconds` for all chunks.
+On timeout or error, corrected chunks are kept and the rest stay as drafted.
+Result metrics include `correction_seconds`, `correction_chunks`,
+`correction_edits`, `correction_skipped_edits`, and `correction_error`. The
+session is closed after every recording, including cancellation. Training and
+empty recordings skip correction.
+
+With `enabled = false`, no session starts, the `correcting` state is skipped,
+and output switches to live typing.
+
+## Overlay
+
+`indicator.py` starts `voxmasq-overlay` on the first recording and keeps it
+running hidden between recordings. The package points `VOXMASQ_OVERLAY` at its
+wrapper, which preloads gtk4-layer-shell. The daemon writes JSON lines to its
+stdin: state changes, microphone levels at 25 Hz, and the last 4,000 characters
+of the draft. Writes never block; updates are dropped if the overlay stalls.
+
+The overlay is a GTK 4 layer surface with namespace `voxmasq`, on the overlay
+layer, with keyboard mode none and an empty input region. It never takes focus
+and passes clicks through. It needs a compositor with wlr-layer-shell, such as
+Hyprland, Sway, niri, or KDE; GNOME does not support it. It shows a waveform
+and a short ticker of the latest draft words, then Correcting, then a green
+Pasted, Typed (also after live typing), or Done, or an amber notice such as Pasted uncorrected or Copied
+to clipboard, and fades out.
+
+`[overlay]` sets `enabled`, `style` (`pill`, `wave`, `orb`, or `caption`),
+`position` (`bottom` or `top`), and `margin` in pixels. Without
+`WAYLAND_DISPLAY` or the executable, or if it fails to start, the overlay stays
+off until the daemon restarts or the overlay settings change, and notifications
+take over. Overlay failures
+never affect dictation. Training does not show the overlay.
+
 ## Notifications
 
 The daemon uses the Nix-packaged `notify-send` to display recording state.
-Listening begins at capture readiness; Finishing covers recognition flush and
-output drain. Completion, cancellation, and errors replace that notification
-with a brief result. The terminal demo uses its existing terminal status output.
+Listening begins at capture readiness; Finishing covers recognition flush,
+correction, and output. Completion, cancellation, and errors replace that
+notification with a brief result. While the overlay is running, it replaces
+the listening, finishing, finished, and cancelled notifications; errors still
+appear. The terminal demo prints states to the terminal and sends no notifications.
 
 `[notifications] enabled = false` disables desktop notifications. Delivery is
 serialized using the returned notification ID, with pending updates coalesced
@@ -201,7 +293,7 @@ desktop service.
 ## Vocabulary and training
 
 Normal recordings load a vocabulary snapshot from beside the selected config,
-then apply a streaming matcher before the output adapter. The matcher buffers
+then apply a streaming matcher to the draft before correction. The matcher buffers
 possible phrase prefixes and flushes at normal completion. Cancellation drops
 pending corrections. File reads run outside the event loop; CLI mutations use a
 file lock and atomic replacement.

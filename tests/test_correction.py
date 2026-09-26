@@ -1,0 +1,207 @@
+import asyncio
+import json
+import sys
+import textwrap
+import wave
+
+import pytest
+
+from voxmasq.config import Config
+from voxmasq.correction import apply_patch
+from voxmasq.recording import record
+
+# Stand-ins for the pi and Claude Code CLIs. Each speaks its tool's line protocol,
+# logs every received message, and answers drafts with the patch in $PATCH.
+FAKE = {
+    "pi": """
+        for line in sys.stdin:
+            message = json.loads(line)["message"]
+            log(message)
+            reply = patch(message)
+            print(json.dumps({"type": "response", "command": "prompt", "success": True}))
+            print(json.dumps({"type": "message_end", "message": {"role": "assistant",
+                  "content": [{"type": "text", "text": reply}]}}))
+            print(json.dumps({"type": "agent_settled"}), flush=True)
+    """,
+    "claude": """
+        for line in sys.stdin:
+            message = json.loads(line)["message"]["content"][0]["text"]
+            log(message)
+            print(json.dumps({"type": "result", "is_error": False, "result": patch(message)}),
+                  flush=True)
+    """,
+}
+COMMON = """
+    import json, os, sys, time
+    def log(message):
+        with open(os.environ["LOG"], "a") as f:
+            f.write(json.dumps({"argv": sys.argv[1:], "message": message}) + "\\n")
+    def patch(message):
+        if not message.startswith("<draft>"):
+            return "ready"
+        time.sleep(float(os.environ.get("DELAY", "0")))
+        return os.environ["PATCH"]
+"""
+
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch):
+    log = tmp_path / "engine.log"
+    monkeypatch.setenv("LOG", str(log))
+
+    def make(name, patch):
+        path = tmp_path / name
+        body = textwrap.dedent(COMMON) + textwrap.dedent(FAKE[name])
+        path.write_text(f"#!{sys.executable}\n{body}")
+        path.chmod(0o755)
+        monkeypatch.setenv("PATCH", patch)
+        return str(path)
+
+    def calls():
+        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+
+    make.calls = calls
+    return make
+
+
+class Backend:
+    """Emits scripted deltas as audio arrives, like an append-only streaming backend."""
+
+    ready = True
+
+    def __init__(self, deltas, final=""):
+        self.deltas = list(deltas)
+        self.final = final
+
+    async def prepare(self):
+        pass
+
+    async def begin(self, emit):
+        self.emit = emit
+
+    async def send(self, pcm):
+        if self.deltas:
+            self.emit(self.deltas.pop(0))
+
+    async def finish(self):
+        self.emit(self.final)
+        return {}
+
+    async def cancel(self):
+        pass
+
+
+def sample(path, seconds):
+    with wave.open(str(path), "wb") as output:
+        output.setparams((1, 2, 16000, 0, "NONE", ""))
+        output.writeframes(b"\x00\x10" * 16000 * seconds)
+    return path
+
+
+async def dictate(tmp_path, capsys, backend, correction, seconds=1):
+    config = Config(output="stdout", correction=correction, overlay={"enabled": False})
+    states = []
+    result = await asyncio.wait_for(
+        record(
+            config,
+            backend,
+            asyncio.Event(),
+            states.append,
+            sample=sample(tmp_path / "sample.wav", seconds),
+            fast=True,
+            mappings={"key mask": "Keymasq"},
+        ),
+        10,
+    )
+    return capsys.readouterr().out, result, states
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["pi", "claude"])
+async def test_warm_session_corrects_final_draft(tmp_path, capsys, engine, name):
+    command = engine(name, "<patch>\nthe demon -> the daemon\n</patch>")
+    backend = Backend(["Restart the demon ", "via key mask."])
+    out, result, states = await dictate(
+        tmp_path, capsys, backend, {"engine": name, "command": command}
+    )
+    assert out == "Restart the daemon via Keymasq.\n"
+    assert states[-2:] == ["correcting", "draining"]
+    assert result["correction_edits"] == 1
+    calls = engine.calls()
+    # The warm-up turn goes out before the draft, in the same process.
+    assert calls[0]["message"].startswith("Setup check")
+    assert calls[1]["message"] == "<draft>Restart the demon via Keymasq.</draft>"
+    assert calls[0]["argv"] == calls[1]["argv"]
+    assert "Keymasq" in calls[0]["argv"][calls[0]["argv"].index("--system-prompt") + 1]
+
+
+@pytest.mark.asyncio
+async def test_pi_fast_tier_loads_priority_extension(tmp_path, capsys, engine):
+    command = engine("pi", "<patch></patch>")
+    await dictate(tmp_path, capsys, Backend(["Fine."]), {"command": command})
+    argv = engine.calls()[0]["argv"]
+    assert argv[argv.index("--model") + 1] == "openai-codex/gpt-6-sol"
+    assert argv[argv.index("--thinking") + 1] == "off"
+    assert argv[argv.index("--extension") + 1].endswith("pi_fast.ts")
+
+
+@pytest.mark.asyncio
+async def test_long_dictation_is_corrected_in_sentence_batches(tmp_path, capsys, engine):
+    command = engine("pi", "<patch>\nwon -> one\n</patch>")
+    deltas = ["Batch won. ", "Still ", "talking. ", "Last won"]
+    out, result, _ = await dictate(
+        tmp_path,
+        capsys,
+        Backend(deltas, final="."),
+        {"command": command, "batch_seconds": 1},
+        seconds=3,
+    )
+    drafts = [c["message"] for c in engine.calls()[1:]]
+    # Batches end at a sentence boundary; the rest waits for stop.
+    assert drafts[0] == "<draft>Batch won. Still talking.</draft>"
+    assert drafts[-1] == "<draft>Last won.</draft>"
+    assert out == "Batch one. Still talking. Last one.\n"
+    assert result["correction_chunks"] == len(drafts)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "correction, patch, error",
+    [
+        ({"command": "/nonexistent/pi"}, "", "No such file"),
+        ({"timeout_seconds": 1}, "<patch></patch>", "timed out"),
+        ({}, "Sure! Here is the corrected text.", "no patch"),
+    ],
+)
+async def test_failed_correction_delivers_the_draft(
+    tmp_path, capsys, engine, monkeypatch, correction, patch, error
+):
+    command = engine("pi", patch)
+    monkeypatch.setenv("DELAY", "2" if "timeout_seconds" in correction else "0")
+    out, result, _ = await dictate(
+        tmp_path, capsys, Backend(["Keep this draft."]), {"command": command, **correction}
+    )
+    assert out == "Keep this draft.\n"
+    assert error in result["correction_error"]
+
+
+@pytest.mark.parametrize(
+    "reply, text, counts",
+    [
+        ("<patch>\nb c -> B C\nx -> y\n</patch>", "a B C d", (1, 1)),
+        # Ambiguous edits are skipped rather than applied to the wrong place.
+        ("<patch>\na -> A\n</patch>", "a b a", (0, 1)),
+        ("<patch>\n</patch>", "a b a", (0, 0)),
+    ],
+)
+def test_patch_applies_only_unique_exact_edits(reply, text, counts):
+    draft = "a b c d" if "B C" in text else "a b a"
+    assert apply_patch(draft, reply) == (text, *counts)
+
+
+def test_patch_that_rewrites_the_dictation_is_rejected():
+    with pytest.raises(ValueError, match="too much"):
+        apply_patch(
+            "fix the bug",
+            "<patch>\nfix the bug -> Sure, here is a detailed plan to fix the bug for you\n</patch>",
+        )

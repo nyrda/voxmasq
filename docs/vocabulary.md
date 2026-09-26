@@ -1,7 +1,9 @@
 # Vocabulary
 
-Vocabulary rules correct recognized text before Voxmasq types it. They work with
-every backend and the terminal demo. They do not retrain the speech model.
+Vocabulary rules correct recognized text before the correction pass, or before
+Voxmasq types it when correction is off. They work with every backend and the terminal demo. They do not
+retrain the speech model. Replacement targets are also given to the
+[correction pass](../README.md#correct-the-transcript) as known terms.
 
 Mappings live in `~/.config/voxmasq/vocabulary.toml`, respecting `XDG_CONFIG_HOME`.
 With `--config PATH`, the vocabulary file lives beside that configuration file.
@@ -76,9 +78,12 @@ exact spelling. Matches respect word boundaries, prefer the longest matching
 phrase, and do not cascade into other rules. There is no fuzzy matching.
 
 Potential phrase prefixes are held until they match or diverge. A complete word
-may wait for the next character to establish its boundary. Stop flushes pending
-text; cancel discards it. Already typed text is never edited. Broad or long rules
-can therefore add visible latency or replace words you intended literally.
+may wait for the next character to establish its boundary, so the overlay and
+live typing can show it slightly later. Stop flushes pending text; cancel
+discards it. For Muse and Inworld, rules are recomputed on each revised
+snapshot. With live typing of append-only backends, already typed text is never
+edited. Broad or long rules can therefore add visible latency or replace words
+you intended literally.
 
 Vocabulary supports up to 512 rules. Sources and targets must be nonempty strings
 of at most 200 characters without control characters. Equivalent sources that

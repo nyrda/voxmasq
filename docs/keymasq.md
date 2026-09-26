@@ -1,6 +1,6 @@
 # Keymasq connection
 
-Voxmasq requires **Keymasq 0.20.0 or newer** for typing into applications.
+Voxmasq requires **Keymasq 0.20.0 or newer** for pasting or typing into applications.
 It connects to an already-running Keymasq session and uses tracked playback,
 completion events, ordering, cancellation, and Unicode typing from that release.
 
@@ -9,16 +9,24 @@ Default session socket: `$XDG_RUNTIME_DIR/keymasq/session.sock`. To select anoth
 ```toml
 [keymasq]
 session_socket = "/path/to/session.sock"
-ordered = true
+insert = "paste" # or "type"; with correction on
+paste_shortcut = "shift+insert" # with correction on
+ordered = true # live typing of append-only backends
 down_ms = 2
 pause_ms = 2
 ```
 
-Ordering follows user configuration for append-only backends. Muse and Inworld
-always use ordered requests because corrections depend on previous playback. Ordered requests participate in Keymasq's
-shared FIFO; other configured work may delay typing. Voxmasq sends at most one
-tracked request at a time and merges text arriving during playback into the next
-request. The connection remains open through completion or cancellation.
+Voxmasq delivers text in one of two modes:
+
+- With correction on, the default, nothing is sent while you speak. After
+  recognition and correction finish, Voxmasq sends one tracked, ordered request
+  that pastes or types the final text. See [paste and typing](#paste-and-typing).
+- With correction off (`enabled = false` under `[correction]`), text is typed
+  while you speak. See [live typing](#live-typing).
+
+Ordered requests participate in Keymasq's shared FIFO; other configured work
+may delay output. The connection remains open through completion or
+cancellation.
 
 ## Push-to-talk
 
@@ -29,7 +37,8 @@ request. The connection remains open through completion or cancellation.
 - On release, run `voxmasq stop --wait`.
 
 Overload mode fires the press action immediately, without waiting for a hold
-threshold. The release action finishes recognition and typing.
+threshold. The release action finishes recognition, then correction and
+pasting, or the remaining live typing.
 
 In your Keymasq profile, select a key or button, choose **Super Keys** in the action
 picker, and select **Voxmasq**. Hold that key to dictate and release it to finish.
@@ -50,7 +59,7 @@ You can also configure hotkeys in Keymasq to execute these commands:
 | Start | `voxmasq start` |
 | Stop and finish | `voxmasq stop` |
 | Toggle | `voxmasq toggle` |
-| Cancel pending output | `voxmasq cancel` |
+| Cancel the dictation | `voxmasq cancel` |
 
 Use the installed executable, for example `~/.nix-profile/bin/voxmasq`, if the
 shortcut environment needs an absolute path. Avoid `nix run` in bindings because
@@ -59,15 +68,60 @@ profile priority. Setup adds the superkey definition without changing bindings
 or starting Keymasq services.
 
 Text goes to whichever application has focus when Keymasq plays the request.
-Voxmasq does not switch or pin focus. Text is escaped as literal text; inline
-macro controls are not interpreted. Line breaks and tabs become spaces.
+Voxmasq does not switch or pin focus. With correction on, nothing is sent
+while you speak, so you can switch windows during a recording; the text lands
+where focus is after stop. Line breaks and tabs become spaces.
 
 A playback acknowledgement confirms acceptance. A completion event confirms
 Keymasq finished emitting its events; it does not prove the application consumed
 them. On disconnect or cancellation, Voxmasq drops pending output and closes its
 owner connection, cancelling owned requests. It never retries uncertain output.
 
-## Revisable dictation
+## Paste and typing
+
+This mode applies when correction is on. After stop, Voxmasq copies the final text to both the Wayland clipboard and the
+primary selection with the bundled `wl-copy`. Then Keymasq inserts it:
+
+- `insert = "paste"`, the default, presses `paste_shortcut`, sent as a
+  `<shortcut:shift+insert>` control. The text itself never passes through
+  keystrokes, so long dictations and any Unicode paste at once.
+- `insert = "type"` types the text as escaped literal text. Inline macro
+  controls in the transcript are not interpreted. Use it for applications
+  that ignore paste shortcuts.
+
+Shift+Insert is the default because it pastes in terminals and most GUI apps.
+Ctrl+V does not paste in most terminals. Some terminals paste the primary
+selection on Shift+Insert, which is why both selections are set. If an
+application ignores Shift+Insert, set `paste_shortcut` to `"ctrl+v"` or
+`"ctrl+shift+v"`, or use `insert = "type"`. The shortcut is Keymasq shortcut
+syntax without angle brackets or spaces.
+
+Your clipboard and primary selection keep the dictation afterward. If Keymasq
+is unavailable or playback fails, the recording fails with an error saying the
+transcript is on the clipboard, and the overlay shows Copied to clipboard, so
+you can paste it yourself. Nothing is retried.
+
+Use `output = "stdout"` or the terminal demo to run without Keymasq. Stdout
+prints the final text once, followed by a newline.
+
+## Live typing
+
+This mode applies when correction is off, including `voxmasq demo
+--no-correction`. Text is typed through Keymasq as it is recognized, escaped as
+literal text; inline macro controls are not interpreted. The clipboard is not
+used, and `insert` and `paste_shortcut` have no effect.
+
+Ordering follows the `ordered` setting for append-only backends. Muse and
+Inworld always use ordered requests because corrections depend on previous
+playback. Voxmasq sends at most one tracked request at a time and merges text
+arriving during playback into the next request. Pending text is bounded to
+16,384 characters.
+
+With `output = "stdout"`, local and Mistral output streams append-only text.
+Muse and Inworld print only the final transcript, since stdout cannot patch
+previously written bytes. A newline follows each recording.
+
+### Revisable dictation
 
 Muse and Inworld can revise earlier words or punctuation. Voxmasq compares the
 latest transcript to the last completed playback, preserves the common prefix,
@@ -86,22 +140,26 @@ amount. This path assumes ordinary Backspace behavior. GUI textboxes qualify,
 and terminal inputs work as well: Backspace corrections have been verified
 while dictating into a terminal coding-harness prompt.
 
-Use `output = "stdout"` or the terminal demo to run without Keymasq. For Muse
-and Inworld, stdout prints only the final transcript; it cannot patch previously
-written bytes. Local and Mistral stdout output still streams append-only text.
-
 ## Spacing between recordings
 
-By default, after recognition finishes successfully, nonempty dictation receives a trailing
-space unless it already ends in whitespace. This applies to all Keymasq backends,
-after vocabulary replacement and final transcript corrections. Consecutive
-recordings therefore produce `First sentence. Next sentence.`. Empty recordings
-and recognition failures add no separator. Training transcripts and stdout keep
-their existing formatting. Cancellation does not undo any separator already typed.
+By default, nonempty Keymasq dictation receives a trailing space unless it
+already ends in whitespace. Consecutive recordings therefore produce
+`First sentence. Next sentence.`. Training transcripts and stdout keep their
+existing formatting.
+
+With correction on, the space is added to the final text after vocabulary
+replacement and correction, before it is copied, so it is part of the
+clipboard contents too. Empty recordings, failures, and cancelled recordings
+paste nothing.
+
+With live typing, the space is typed after recognition finishes successfully,
+after vocabulary replacement and final transcript corrections. Empty recordings
+and recognition failures add no separator. Cancellation does not undo any
+separator already typed. Muse queues the separator with its final transcript.
+Inworld queues it when its stream completion event confirms the final
+transcript. Both happen before WebSocket cleanup, while respecting any typing
+already queued. Local and Mistral queue it when their backend finish call
+returns.
 
 Set `trailing_space = false` under `[keymasq]` in
 `~/.config/voxmasq/config.toml` to disable this. Restart the service after editing.
-Muse queues the separator with its final transcript. Inworld queues it when its
-stream completion event confirms the final transcript. Both happen before
-WebSocket cleanup, while respecting any typing already queued. Local and Mistral
-queue it when their backend finish call returns.

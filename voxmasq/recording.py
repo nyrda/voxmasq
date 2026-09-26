@@ -1,46 +1,101 @@
 import asyncio
+import re
 import time
 
 from .audio import frames
 from .backends import BACKENDS, Transcript
-from .output import Output
+from .output import LiveOutput, Output
 from .vocabulary import Replacer
 
 
+def sentence_end(text):
+    """Index just after the last sentence end that is followed by more text."""
+    ends = [m.end() for m in re.finditer(r"[.?!…](?=\s)", text)]
+    return ends[-1] if ends else 0
+
+
 async def record(
-    config, backend, stop, state, *, sample=None, fast=False, seconds=60, mappings=None, sink=None
+    config,
+    backend,
+    stop,
+    state,
+    *,
+    sample=None,
+    fast=False,
+    seconds=60,
+    mappings=None,
+    sink=None,
+    indicator=None,
+    on_draft=None,
 ):
     spec = BACKENDS[config.backend]
     sample_rate = config.options().get("sample_rate", 16000)
     seconds = min(seconds, spec.max_seconds)
-    output = sink if sink is not None else Output(config)
-    replacer = Replacer(mappings or {})
+    mappings = mappings or {}
+    replacer = Replacer(mappings)
     started = time.monotonic()
     first_text = None
-    audio_seconds = 0
+    audio_seconds = 0.0
     events = 0
     stop_reason = "stopped"
     success = False
     metrics = {}
-    snapshot = None
+    draft = ""
+    snapshot = raw = None
+    corrector = None
+    settings = config.corrector() if sink is None else None
+    if settings:
+        from .correction import Corrector
+
+        corrector = Corrector(settings, terms=mappings.values())
+    # Without correction, text is typed while recording, as it is recognized.
+    live = corrector is None
+    if sink is not None:
+        output = sink
+    else:
+        output = LiveOutput(config) if live else Output(config)
+    queued = 0
+    batch_audio = 0
+
+    def current():
+        return snapshot if snapshot is not None else draft
 
     def emit(text):
-        nonlocal first_text, events, snapshot
+        nonlocal first_text, events, snapshot, raw, draft
         if isinstance(text, Transcript):
-            snapshot = text.text
-            if snapshot:
-                first_text = first_text if first_text is not None else time.monotonic() - started
-                events += 1
             # Recompute vocabulary against the current version, never stale deltas.
-            corrected = Replacer(mappings or {}).feed(snapshot, final=text.final)
-            output.replace(corrected, final=text.final)
-            if text.final and sink is None:
-                output.finish_dictation()
+            raw = text.text
+            snapshot = Replacer(mappings).feed(raw, final=text.final)
+            if live:
+                output.replace(snapshot, final=text.final)
+                if text.final and sink is None:
+                    output.finish_dictation()
+            if not raw:
+                return
+        elif text:
+            piece = replacer.feed(text)
+            draft += piece
+            if live:
+                output.append(piece)
+        else:
             return
-        if text:
-            first_text = first_text if first_text is not None else time.monotonic() - started
-            events += 1
-            output.append(replacer.feed(text))
+        first_text = first_text if first_text is not None else time.monotonic() - started
+        events += 1
+        if indicator:
+            indicator.transcript(current())
+
+    def queue_batch():
+        # Append-only drafts are stable, so finished sentences can be corrected early.
+        nonlocal queued, batch_audio
+        if not corrector or snapshot is not None or not settings["batch_seconds"]:
+            return
+        if audio_seconds - batch_audio < settings["batch_seconds"]:
+            return
+        cut = sentence_end(draft[queued:])
+        if cut:
+            corrector.add(draft[queued : queued + cut].strip())
+            queued += cut
+            batch_audio = audio_seconds
 
     def ready(reason=None):
         nonlocal stop_reason
@@ -65,9 +120,21 @@ async def record(
             sample_rate=sample_rate,
         )
 
+    async def send(pcm):
+        nonlocal audio_seconds
+        if live and output.error:
+            raise output.error
+        await asyncio.wait_for(backend.send(pcm), 30)
+        audio_seconds += len(pcm) / (sample_rate * 4)
+        if indicator:
+            indicator.audio(pcm, sample_rate)
+        queue_batch()
+
     try:
         if stop.is_set():
             raise asyncio.CancelledError
+        if corrector:
+            corrector.start()
         # Buffer at most one recording while loading a model or opening a session.
         # Starting the generator opens capture and starts its independent producer.
         if spec.capture_during_begin or (spec.capture_during_prepare and not backend.ready):
@@ -83,26 +150,39 @@ async def record(
         else:
             pcm = await first_chunk
             if pcm is not None:
-                await asyncio.wait_for(backend.send(pcm), 30)
-                audio_seconds += len(pcm) / (sample_rate * 4)
+                await send(pcm)
         async for pcm in source:
-            if output.error:
-                raise output.error
-            await asyncio.wait_for(backend.send(pcm), 30)
-            audio_seconds += len(pcm) / (sample_rate * 4)
+            await send(pcm)
         state("flushing")
         metrics = await asyncio.wait_for(backend.finish(), spec.flush_timeout)
         if snapshot is None:
-            output.append(replacer.finish())
+            tail = replacer.finish()
+            draft += tail
         else:
-            output.replace(Replacer(mappings or {}).feed(snapshot, final=True), final=True)
-        if sink is None:
-            output.finish_dictation()
-        state("draining")
-        await output.drain()
+            snapshot = Replacer(mappings).feed(raw, final=True)
+        if on_draft:
+            on_draft(current().strip())
+        if live:
+            if snapshot is None:
+                output.append(tail)
+            else:
+                output.replace(snapshot, final=True)
+            if sink is None:
+                output.finish_dictation()
+            state("draining")
+            await output.drain()
+            if sink is None and config.output == "stdout":
+                print(flush=True)
+        else:
+            text = current().strip()
+            if text:
+                state("correcting")
+                remainder = draft[queued:].strip() if snapshot is None else text
+                text = await corrector.finish(remainder)
+                metrics.update(corrector.metrics)
+            state("draining")
+            await output.deliver(text)
         success = True
-        if sink is None and config.output == "stdout":
-            print(flush=True)
         return {
             "audio_seconds": round(audio_seconds, 3),
             "elapsed_seconds": round(time.monotonic() - started, 3),
@@ -121,4 +201,6 @@ async def record(
             await source.aclose()
         if not success:
             await backend.cancel()
+        if corrector:
+            await corrector.close()
         await output.close()

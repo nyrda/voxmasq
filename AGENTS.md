@@ -4,9 +4,14 @@
 
 Voxmasq is a Linux streaming dictation app packaged with Nix. It has a `voxmasq`
 CLI and a `voxmasq.service` systemd user service running `voxmasq daemon`.
-The daemon captures audio through PipeWire and sends recognized text to an
-existing Keymasq session or stdout. CLI recording controls use a private Unix
-socket. The terminal demo shares the daemon's recording pipeline.
+The daemon captures audio through PipeWire and shows the backend's draft in a
+layer-shell overlay. With correction on (default), nothing is typed while
+recording: after stop, pi or Claude Code patches the draft, then the final text
+is delivered once, copied to the clipboard and pasted or typed through an
+existing Keymasq session, or printed to stdout. With correction off, text is
+typed live through Keymasq or printed to stdout as it is recognized. CLI recording
+controls use a private Unix socket. The terminal demo shares the daemon's
+recording pipeline.
 
 ## Backends
 
@@ -17,7 +22,8 @@ socket. The terminal demo shares the daemon's recording pipeline.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
 - `inworld-api`: Inworld STT-1 realtime with separate Basic credentials.
   Hosted backends capture audio while opening their per-recording session.
-  Muse and Inworld emit revisable transcript snapshots for ordered Backspace patches.
+  Muse and Inworld emit revisable transcript snapshots that replace the draft,
+  or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
 TOML with backend settings under `[backends.NAME]`. See `docs/architecture.md`
@@ -29,7 +35,12 @@ for lifecycle and protocol details.
 - `voxmasq/daemon.py`: control socket and recording lifecycle.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
 - `voxmasq/backends/`: backend registry and inference adapters.
-- `voxmasq/output.py`: stdout and Keymasq playback requests.
+- `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
+  and the pi priority-tier extension.
+- `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
+  GTK 4 overlay.
+- `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
+  and live typing with Backspace patches.
 - `native/`: native worker and patches to pinned voxtral.cpp sources.
 - `nix/`, `flake.nix`: runtime, model, packages, NixOS and Home Manager modules,
   development shell, and checks. `pyproject.toml` holds the version; the flake reads it

@@ -61,17 +61,93 @@ voxmasq backend set voxtral-api
 
 ## Keymasq unavailable
 
-`checks.keymasq` is false, or dictation finishes without typed text. Start
-Keymasq 0.20.0 or newer so its daemon and session socket exist, then check the
-socket path (`$XDG_RUNTIME_DIR/keymasq/session.sock` by default). Use
-`output = "stdout"` or `voxmasq demo` to verify recognition without typing.
+`checks.keymasq` is false. With correction on, dictation fails with an error
+saying the transcript is on the clipboard, and the overlay shows Copied to
+clipboard; paste it yourself. With live typing, dictation fails when it starts
+and nothing is typed. Start Keymasq 0.20.0 or newer so its daemon and
+session socket exist, and check the socket path
+(`$XDG_RUNTIME_DIR/keymasq/session.sock` by default). Use `output = "stdout"`
+or `voxmasq demo` to verify recognition without Keymasq.
+
+`checks."wl-copy"` false or `Clipboard copy failed` means `wl-copy` is missing
+or cannot reach the compositor. Only pasting with correction on uses it. The package puts it on `PATH`; the service
+also needs `WAYLAND_DISPLAY` in its environment. See
+[overlay not showing](#overlay-not-showing) for importing it.
+
+## Paste does nothing in an application
+
+The overlay says Pasted, but the text did not appear. The application ignores
+Shift+Insert, the default paste shortcut. The text is still on the clipboard.
+Shift+Insert was verified in foot and a GTK 4 text field. Alacritty ignored it on
+Hyprland even with the primary selection set, while its Ctrl+Shift+V pasted.
+Choose another shortcut or type the text instead:
+
+```toml
+[keymasq]
+paste_shortcut = "ctrl+v" # or "ctrl+shift+v" for many terminals
+# insert = "type"
+```
+
+Restart the service after editing. Typing is slower for long dictations and
+sends the text as key events. See [paste and typing](keymasq.md#paste-and-typing).
+
+## Live typing garbles Muse or Inworld revisions
+
+With correction off, Muse and Inworld fix earlier words with Backspaces. Text
+ends up duplicated or cut when focus or the cursor moved during dictation, you
+typed yourself, or the application autocorrected or deleted whole grapheme
+clusters. Keep the cursor at the dictation's end until playback finishes, or
+turn correction back on so text is pasted once after stop. See
+[revisable dictation](keymasq.md#revisable-dictation).
+
+## Correction skipped or "uncorrected"
+
+The overlay shows an amber notice such as Pasted uncorrected, and the journal
+has `Voxmasq: correction skipped: ...`. The draft was delivered without
+correction. Check, in order:
+
+- `voxmasq doctor`: `checks.correction` false means the engine command (`pi`
+  or `claude`) is not on the daemon's `PATH`. Install it, or set `command`
+  under `[correction]` to its absolute path. Doctor uses your terminal's
+  `PATH`, which can differ from the service's; compare with
+  `systemctl --user show-environment`.
+- `voxmasq correct "test"`: runs one correction in your terminal and prints the
+  error in its JSON report. Failures here usually mean the engine is not logged
+  in. Run `pi` and log in with the `openai-codex` provider, or run `claude` and
+  log in, then retry.
+- A timeout: `correction_error` is `Correction timed out`. Raise
+  `timeout_seconds` or pick a faster model or lower `reasoning`.
+- `Correction changed too much of the draft` or `Correction reply has no patch`:
+  the model answered instead of patching. This is rare; the draft is kept.
+
+`voxmasq status --json` shows `correction_error` for the last recording. To
+stop trying, set `enabled = false` under `[correction]`, which switches to live
+typing, or run `voxmasq demo --no-correction` for terminal tests.
+
+## Overlay not showing
+
+Dictation works, but no overlay appears, and notifications show Listening and
+Finishing instead.
+
+- The compositor lacks wlr-layer-shell. GNOME does not support it; Hyprland,
+  Sway, niri, and KDE do. `voxmasq overlay` reports this directly.
+- The service has no `WAYLAND_DISPLAY`. Check with
+  `systemctl --user show-environment`. Import it with
+  `systemctl --user import-environment WAYLAND_DISPLAY`, or have your
+  compositor run `dbus-update-activation-environment --systemd WAYLAND_DISPLAY`
+  at login, then restart the service.
+- `checks.overlay` is false: `voxmasq-overlay` is missing. Use the packaged
+  `voxmasq`, which sets `VOXMASQ_OVERLAY`.
+- `enabled = false` under `[overlay]`.
+
+When the overlay fails to start once, the daemon stops trying until it restarts.
 
 ## Busy, finishing, or demo lock
 
 - Configuration commands report busy during a recording: finish with
   `voxmasq stop --wait` or discard with `voxmasq cancel`, then retry.
-- `start` during flushing/draining reports busy; `toggle` while finishing is a
-  no-op. Wait for completion and try again.
+- `start` during flushing, correcting, or draining reports busy; `toggle`
+  while finishing is a no-op. Wait for completion and try again.
 - Demo and service share a single-instance lock and cannot run together.
   The second one fails with
   `Voxmasq is already running; use its recording controls or shut it down`.
@@ -81,7 +157,7 @@ socket path (`$XDG_RUNTIME_DIR/keymasq/session.sock` by default). Use
 ## Empty transcript or API errors
 
 - Say something after Listening appears; very short or silent takes flush empty.
-- Test the mic without typing: `voxmasq demo --seconds 5`, or list sources
+- Test the mic without Keymasq: `voxmasq demo --seconds 5`, or list sources
   with `voxmasq microphone list` and set one explicitly.
 - Hosted 401/credential errors mean the key is wrong or lacks access. Re-run
   `voxmasq backend configure BACKEND`, keep keys out of CLI arguments and TOML,

@@ -13,6 +13,14 @@ provider's data handling and retention. Check the provider's current terms
 before dictating sensitive material. Live API checks, including
 `demo --sample` against a hosted backend, open real sessions and may bill.
 
+The correction pass is separate from the backend. When it is enabled, which is
+the default, the draft transcript text and the known terms go to the
+correction engine's provider through your own pi or Claude Code login, with
+any backend, including `voxtral-local`. No audio is sent. That provider's terms
+and your plan's usage limits apply; each recording makes a short warm-up
+request plus one request per corrected chunk. Set `enabled = false` under
+`[correction]` to keep local transcripts on your machine.
+
 Prices below were correct at the linked pages when this was written; providers
 change them, so confirm before use.
 
@@ -60,7 +68,8 @@ Dutch.
 Mistral's hosted Voxtral realtime endpoint using model
 `voxtral-mini-transcribe-realtime-2602` with a requested 480 ms streaming
 delay. Audio is 16 kHz mono `pcm_s16le`; chunks default to 160 ms. Text
-arrives as append-only deltas, like local inference.
+arrives as append-only deltas, like local inference, so finished sentences can
+be corrected in batches while you speak, or typed live with correction off.
 
 - Signup and keys: create a key in the
   [Mistral console](https://console.mistral.ai/), then run
@@ -86,10 +95,13 @@ native rate); 16 kHz and 160 ms chunks are also supported. Authentication
 goes in the handshake frame, matching the
 [guide](https://dev.meta.ai/docs/speech-to-text).
 
-Muse emits revisable transcript snapshots. Voxmasq types partials immediately
-and corrects them through ordered Backspace macros, so keep focus and the
-cursor at the dictation's end until playback finishes. Stdout prints only the
-final transcript.
+Muse emits revisable transcript snapshots. With correction on, each snapshot
+replaces the draft shown in the overlay, and only the final transcript is
+corrected and delivered. Because earlier words can change, correction runs in
+one pass after stop instead of in batches while you speak. With correction off,
+Voxmasq types partials immediately and corrects them through ordered Backspace
+macros, so keep focus and the cursor at the dictation's end until playback
+finishes. Stdout prints only the final transcript.
 
 - Signup and keys: get started at [dev.meta.ai](https://dev.meta.ai/), then
   run `voxmasq backend configure muse-api`. Model details:
@@ -120,8 +132,9 @@ Inworld STT-1 realtime at
 [streaming endpoint reference](https://docs.inworld.ai/api-reference/sttAPI/speechtotext/transcribe-stream-websocket).
 
 Inworld emits revisable snapshots with punctuation and segment revisions.
-The same focus/cursor rule as Muse applies. Stdout prints only the final
-transcript.
+As with Muse, they update the draft with correction on, and correction runs
+after stop. With correction off, the same focus/cursor rule as Muse applies.
+Stdout prints only the final transcript.
 
 - Signup and keys: create an API key in the Inworld portal (see
   [API key docs](https://docs.inworld.ai/administration/api-keys)), then run

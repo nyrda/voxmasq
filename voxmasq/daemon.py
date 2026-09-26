@@ -10,6 +10,7 @@ import uuid
 
 from .backends import BACKENDS
 from .config import load, runtime_dir, save
+from .indicator import Indicator
 from .notifications import Notifications
 from .process import instance_lock
 from .recording import record
@@ -33,6 +34,10 @@ class Daemon:
         self.error = None
         self.recording_id = None
         self.notifications = Notifications(config.notifications.get("enabled", True))
+        self.indicator = Indicator(config.indicator()) if config.indicator() else None
+
+    def overlay_active(self):
+        return self.indicator is not None and not self.indicator.failed
 
     def snapshot(self):
         return {
@@ -53,9 +58,12 @@ class Daemon:
         if state == "idle":
             self.idle_since = time.monotonic()
         if state != previous:
-            if state == "recording":
+            recording = state in {"connecting", "recording", "flushing", "correcting"}
+            if self.indicator and not self.training and recording:
+                self.indicator.show(state)
+            if state == "recording" and not self.overlay_active():
                 self.notifications.show("Listening", ongoing=True)
-            elif state == "flushing":
+            elif state == "flushing" and not self.overlay_active():
                 self.notifications.show("Finishing…", ongoing=True)
             elif state == "error":
                 self.notifications.show("Dictation failed. Run voxmasq status for details.")
@@ -73,13 +81,35 @@ class Daemon:
                     options["mappings"] = mappings
             attempted_inference = True
             result = await record(
-                self.config, self.backend, self.stop_capture, self.set_state, **options
+                self.config,
+                self.backend,
+                self.stop_capture,
+                self.set_state,
+                indicator=self.indicator if sink is None else None,
+                **options,
             )
             self.last_result = {"recording_id": self.recording_id, "status": "completed", **result}
-            self.notifications.show("Finished")
+            if result.get("correction_error"):
+                print(f"Voxmasq: correction skipped: {result['correction_error']}", file=sys.stderr)
+            if self.indicator and sink is None:
+                if self.config.output != "keymasq":
+                    done = "Done"
+                elif self.config.corrector() is None:
+                    done = "Typed"  # typed live while recording
+                else:
+                    done = "Pasted" if self.config.insert == "paste" else "Typed"
+                if result.get("correction_error"):
+                    self.indicator.show("error", f"{done} uncorrected")
+                else:
+                    self.indicator.show("done", done)
+            if not self.overlay_active():
+                self.notifications.show("Finished")
         except asyncio.CancelledError:
             self.last_result = {"recording_id": self.recording_id, "status": "cancelled"}
-            self.notifications.show("Cancelled")
+            if self.indicator:
+                self.indicator.show("hidden")
+            if not self.overlay_active():
+                self.notifications.show("Cancelled")
         except Exception as error:
             self.error = str(error)
             self.last_result = {
@@ -87,6 +117,11 @@ class Daemon:
                 "status": "failed",
                 "error": self.error,
             }
+            if self.indicator:
+                clipboard = "on the clipboard" in self.error
+                self.indicator.show(
+                    "error", "Copied to clipboard" if clipboard else "Dictation failed"
+                )
             if self.backend.ready or not attempted_inference:
                 self.notifications.show("Dictation failed. Run voxmasq status for details.")
             print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
@@ -124,6 +159,10 @@ class Daemon:
         self.set_state("switching")
         await self.backend.close()
         self.backend = candidate
+        if config.indicator() != self.config.indicator():
+            if self.indicator:
+                await self.indicator.close()
+            self.indicator = Indicator(config.indicator()) if config.indicator() else None
         self.config = config
         self.notifications.enabled = config.notifications.get("enabled", True)
         try:
@@ -152,7 +191,7 @@ class Daemon:
                 raise RuntimeError("Backend is not ready")
             running = self.active is not None and not self.active.done()
             if name == "toggle":
-                if self.state in {"flushing", "draining"}:
+                if self.state in {"flushing", "correcting", "draining"}:
                     return self.snapshot()
                 name = "stop" if running else "start"
             if name == "start":
@@ -311,6 +350,8 @@ class Daemon:
                     with contextlib.suppress(asyncio.CancelledError):
                         await self.active
                 await self.backend.close()
+                if self.indicator:
+                    await self.indicator.close()
                 await self.notifications.close()
                 path.unlink(missing_ok=True)
                 for sig in (signal.SIGINT, signal.SIGTERM):

@@ -118,7 +118,7 @@ async def serve(app, reader, writer, request):
         if owned:
             owned.cancel()
             await asyncio.gather(owned, return_exceptions=True)
-            if app.state in {"connecting", "recording", "flushing", "draining"}:
+            if app.state in {"connecting", "recording", "flushing", "correcting", "draining"}:
                 app.set_state("idle")
         if capture:
             capture.text = ""

@@ -57,7 +57,7 @@ async def test_stop_during_reload_preserves_captured_audio(tmp_path):
 
     task = asyncio.create_task(
         record(
-            Config(output="stdout"),
+            Config(output="stdout", correction={"enabled": False}),
             backend,
             stop,
             state,
@@ -87,7 +87,7 @@ async def test_cancel_during_reload_closes_capture(tmp_path):
     listening = asyncio.Event()
     task = asyncio.create_task(
         record(
-            Config(output="stdout"),
+            Config(output="stdout", correction={"enabled": False}),
             backend,
             stop,
             lambda _: listening.set(),
@@ -169,6 +169,68 @@ async def test_revisions_recompute_vocabulary_and_training_snapshot(tmp_path):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("revisable", [False, True])
+async def test_with_correction_only_the_final_transcript_is_delivered(
+    tmp_path, monkeypatch, revisable
+):
+    from voxmasq import output
+    from voxmasq.backends import Transcript
+
+    sent = []
+
+    async def copy(text):
+        sent.append(("clipboard", text))
+
+    class Session:
+        async def connect(self, path):
+            return self
+
+        async def request(self, payload):
+            sent.append(("keymasq", payload["text"]))
+            return {"playback_id": "test"}
+
+        async def completion(self, ident):
+            pass
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(output, "copy", copy)
+    monkeypatch.setattr(output, "Session", Session)
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        for version in ("Send it to key", "Send it to key mask."):
+            backend.emit(Transcript(version) if revisable else version[len("Send it to key") :])
+            # Revisions and deltas while flushing never reach the focused application.
+            assert sent == []
+        return {}
+
+    backend.finish = finish
+    backend.emit = None
+
+    async def begin(emit):
+        backend.emit = emit
+        if not revisable:
+            emit("Send it to key")
+
+    backend.begin = begin
+    await record(
+        Config(keymasq={"session_socket": "/unused"}, correction={"timeout_seconds": 2}),
+        backend,
+        asyncio.Event(),
+        lambda _: None,
+        sample=path,
+        fast=True,
+        mappings={"key mask": "Keymasq"},
+    )
+    assert sent == [("clipboard", "Send it to Keymasq. "), ("keymasq", "<shortcut:shift+insert>")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revisable", [False, True])
 @pytest.mark.parametrize("spacing", [False, True])
 @pytest.mark.parametrize(
     "text, expected", [("Hello.", "Hello. "), ("Hello. ", "Hello. "), ("", "")]
@@ -208,7 +270,10 @@ async def test_completed_dictations_are_separated(
 
         backend.finish = finish
         await record(
-            Config(keymasq={"session_socket": "/unused", "trailing_space": spacing}),
+            Config(
+                keymasq={"session_socket": "/unused", "trailing_space": spacing},
+                correction={"enabled": False},
+            ),
             backend,
             asyncio.Event(),
             lambda _: None,
@@ -256,7 +321,7 @@ async def test_final_space_is_sent_before_backend_cleanup_returns(tmp_path, monk
 
     backend.finish = finish
     await record(
-        Config(keymasq={"session_socket": "/unused"}),
+        Config(keymasq={"session_socket": "/unused"}, correction={"enabled": False}),
         backend,
         asyncio.Event(),
         lambda _: None,

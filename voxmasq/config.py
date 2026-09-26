@@ -63,6 +63,45 @@ def api_key(options, backend="voxtral-api"):
     return key
 
 
+ENGINES = {
+    # Default model and reasoning level for each correction engine.
+    "pi": ("openai-codex/gpt-6-sol", "off", ("off", "minimal", "low", "medium", "high")),
+    "claude": ("claude-opus-5-5", "low", ("low", "medium", "high", "max")),
+}
+OVERLAY_STYLES = ("pill", "wave", "orb", "caption")
+KEYMASQ_FIELDS = {
+    "ordered": bool,
+    "down_ms": int,
+    "pause_ms": int,
+    "session_socket": str,
+    "trailing_space": bool,
+    "insert": str,
+    "paste_shortcut": str,
+}
+CORRECTION_FIELDS = {
+    "enabled": bool,
+    "engine": str,
+    "command": str,
+    "model": str,
+    "reasoning": str,
+    "fast": bool,
+    "terms": list,
+    "timeout_seconds": int,
+    "batch_seconds": int,
+}
+OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
+
+
+def check_table(name, table, fields):
+    if not isinstance(table, dict):
+        raise ValueError(f"{name} must be a configuration table")
+    for key, value in table.items():
+        if key not in fields or type(value) is not fields[key]:
+            raise ValueError(f"Invalid {name} setting: {key}")
+        if type(value) is int and value < 0:
+            raise ValueError(f"{name}.{key} cannot be negative")
+
+
 @dataclass
 class Config:
     backend: str = field(
@@ -73,6 +112,8 @@ class Config:
     backends: dict = field(default_factory=dict)
     keymasq: dict = field(default_factory=dict)
     notifications: dict = field(default_factory=dict)
+    correction: dict = field(default_factory=dict)
+    overlay: dict = field(default_factory=dict)
 
     def options(self, name=None):
         name = name or self.backend
@@ -95,6 +136,41 @@ class Config:
     def pause_ms(self):
         return self.keymasq.get("pause_ms", 2)
 
+    @property
+    def insert(self):
+        return self.keymasq.get("insert", "paste")
+
+    @property
+    def paste_shortcut(self):
+        return self.keymasq.get("paste_shortcut", "shift+insert")
+
+    def corrector(self):
+        """Effective correction settings, or None when disabled."""
+        if not self.correction.get("enabled", True):
+            return None
+        engine = self.correction.get("engine", "pi")
+        model, reasoning, _ = ENGINES[engine]
+        return {
+            "engine": engine,
+            "command": self.correction.get("command") or engine,
+            "model": self.correction.get("model") or model,
+            "reasoning": self.correction.get("reasoning") or reasoning,
+            "fast": self.correction.get("fast", True),
+            "terms": list(self.correction.get("terms", [])),
+            "timeout_seconds": self.correction.get("timeout_seconds", 20),
+            "batch_seconds": self.correction.get("batch_seconds", 30),
+        }
+
+    def indicator(self):
+        """Effective overlay settings, or None when disabled."""
+        if not self.overlay.get("enabled", True):
+            return None
+        return {
+            "style": self.overlay.get("style", "pill"),
+            "position": self.overlay.get("position", "bottom"),
+            "margin": self.overlay.get("margin", 48),
+        }
+
     def keymasq_socket(self):
         return Path(
             self.keymasq.get("session_socket") or runtime_dir().parent / "keymasq/session.sock"
@@ -107,8 +183,8 @@ class Config:
             raise ValueError("microphone must be a PipeWire source name or auto")
         if self.output not in {"keymasq", "stdout"}:
             raise ValueError("output must be keymasq or stdout")
-        if not isinstance(self.backends, dict) or not isinstance(self.keymasq, dict):
-            raise ValueError("backends and keymasq must be configuration tables")
+        if not isinstance(self.backends, dict):
+            raise ValueError("backends must be a configuration table")
         if not isinstance(self.notifications, dict):
             raise ValueError("notifications must be a configuration table")
         for key, value in self.notifications.items():
@@ -126,18 +202,32 @@ class Config:
                     raise ValueError(f"Invalid value: backends.{name}.{key}")
                 if type(value) is int and value < f.minimum:
                     raise ValueError(f"{key} must be at least {f.minimum}")
-        fields = {
-            "ordered": bool,
-            "down_ms": int,
-            "pause_ms": int,
-            "session_socket": str,
-            "trailing_space": bool,
-        }
-        for key, value in self.keymasq.items():
-            if key not in fields or type(value) is not fields[key]:
-                raise ValueError(f"Invalid Keymasq output setting: {key}")
-            if type(value) is int and value < 0:
-                raise ValueError(f"{key} cannot be negative")
+        check_table("keymasq", self.keymasq, KEYMASQ_FIELDS)
+        if self.insert not in {"paste", "type"}:
+            raise ValueError("keymasq.insert must be paste or type")
+        if not self.paste_shortcut or any(c in self.paste_shortcut for c in "<> "):
+            raise ValueError("keymasq.paste_shortcut must look like shift+insert")
+        check_table("correction", self.correction, CORRECTION_FIELDS)
+        engine = self.correction.get("engine", "pi")
+        if engine not in ENGINES:
+            raise ValueError("correction.engine must be pi or claude")
+        reasoning = self.correction.get("reasoning")
+        if reasoning and reasoning not in ENGINES[engine][2]:
+            raise ValueError(
+                f"correction.reasoning for {engine} must be one of {', '.join(ENGINES[engine][2])}"
+            )
+        terms = self.correction.get("terms", [])
+        if len(terms) > 256 or not all(
+            isinstance(t, str) and 0 < len(t.strip()) <= 100 for t in terms
+        ):
+            raise ValueError("correction.terms must be at most 256 non-empty strings")
+        if not 1 <= self.correction.get("timeout_seconds", 20) <= 300:
+            raise ValueError("correction.timeout_seconds must be between 1 and 300")
+        check_table("overlay", self.overlay, OVERLAY_FIELDS)
+        if self.overlay.get("style", "pill") not in OVERLAY_STYLES:
+            raise ValueError(f"overlay.style must be one of {', '.join(OVERLAY_STYLES)}")
+        if self.overlay.get("position", "bottom") not in {"top", "bottom"}:
+            raise ValueError("overlay.position must be top or bottom")
         return self
 
     def as_dict(self):
@@ -148,6 +238,8 @@ class Config:
             "backends": self.backends,
             "keymasq": self.keymasq,
             "notifications": self.notifications,
+            "correction": self.correction,
+            "overlay": self.overlay,
         }
 
 
