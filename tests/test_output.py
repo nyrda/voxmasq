@@ -1,11 +1,12 @@
 import asyncio
 import contextlib
 import json
+import os
 
 import pytest
 
 from voxmasq.config import Config
-from voxmasq.output import Output, Session, literal_text
+from voxmasq.output import LiveOutput, Output, Session, literal_text
 
 
 def test_literal_dictation_cannot_inject_controls():
@@ -39,9 +40,127 @@ async def test_completion_before_acceptance_and_other_events(tmp_path):
             await session.close()
 
 
+@pytest.fixture
+def clipboard(tmp_path, monkeypatch):
+    """A wl-copy stand-in that records each selection it was asked to own.
+
+    Like the real tool, it leaves a background server holding its output streams.
+    """
+    log = tmp_path / "clipboard.log"
+    tool = tmp_path / "bin" / "wl-copy"
+    tool.parent.mkdir()
+    tool.write_text(
+        f'#!/bin/sh\n{{ printf "%s|" "$*"; cat; printf "\\n"; }} >> {log}\nsleep 30 &\n'
+    )
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}:{os.environ['PATH']}")
+    return lambda: log.read_text().splitlines() if log.exists() else []
+
+
+async def keymasq(path, received, *, complete=True):
+    """Accept one tracked request; optionally report its completion."""
+
+    async def client(reader, writer):
+        received.append(json.loads(await reader.readline()))
+        messages = [{"status": "ok", "playback_id": "one", "state": "queued"}]
+        if complete:
+            messages.append(
+                {"event": "macro_playback_finished", "playback_id": "one", "state": "completed"}
+            )
+        for message in messages:
+            writer.write((json.dumps(message) + "\n").encode())
+        await writer.drain()
+        await reader.read()
+        writer.close()
+
+    return await asyncio.start_unix_server(client, path=path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "insert, typed",
+    [
+        ("paste", "<shortcut:shift+insert>"),
+        ("type", "Run \\<enter> now. "),
+    ],
+)
+async def test_final_transcript_is_copied_then_pasted_or_typed(tmp_path, clipboard, insert, typed):
+    received = []
+    path = tmp_path / "session.sock"
+    async with await keymasq(path, received):
+        output = Output(Config(keymasq={"session_socket": str(path), "insert": insert}))
+        try:
+            await asyncio.wait_for(output.deliver("Run <enter>\nnow."), 2)
+        finally:
+            await output.close()
+    # Both selections hold the text before Keymasq presses the paste shortcut.
+    assert clipboard() == [
+        "--type text/plain;charset=utf-8|Run <enter> now. ",
+        "--primary --type text/plain;charset=utf-8|Run <enter> now. ",
+    ]
+    assert [(r["text"], r["track"], r["ordered"]) for r in received] == [(typed, True, True)]
+    assert output.chars == len("Run <enter> now. ")
+
+
+@pytest.mark.asyncio
+async def test_unavailable_keymasq_leaves_transcript_on_clipboard(tmp_path, clipboard):
+    output = Output(Config(keymasq={"session_socket": str(tmp_path / "missing.sock")}))
+    with pytest.raises(RuntimeError, match="on the clipboard"):
+        await output.deliver("Hello.")
+    assert clipboard()[0].endswith("|Hello. ")
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_playback_closes_owner_connection(tmp_path, clipboard):
+    received = []
+    path = tmp_path / "session.sock"
+    async with await keymasq(path, received, complete=False):
+        output = Output(Config(keymasq={"session_socket": str(path)}))
+        task = asyncio.create_task(output.deliver("hello"))
+        async with asyncio.timeout(2):
+            while not received:
+                await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await output.close()
+        assert output.session is None
+    assert len(received) == 1
+
+
+@pytest.mark.asyncio
+async def test_disconnect_fails_without_replaying(tmp_path, clipboard):
+    requests = []
+
+    async def client(reader, writer):
+        requests.append(await reader.readline())
+        writer.close()
+
+    path = tmp_path / "session.sock"
+    server = await asyncio.start_unix_server(client, path=path)
+    async with server:
+        output = Output(Config(keymasq={"session_socket": str(path)}))
+        try:
+            with pytest.raises(RuntimeError, match="disconnected"):
+                await asyncio.wait_for(output.deliver("hello"), 2)
+        finally:
+            await output.close()
+    assert len(requests) == 1
+    with contextlib.suppress(FileNotFoundError):
+        path.unlink()
+
+
+@pytest.mark.asyncio
+async def test_stdout_prints_final_transcript_once(capsys):
+    output = Output(Config(output="stdout"))
+    await output.deliver("correct")
+    assert capsys.readouterr().out == "correct\n"
+    assert output.chars == 7
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("revisable", [False, True])
-async def test_cancel_drops_buffer_and_closes_owner_connection(tmp_path, revisable):
+async def test_live_cancel_drops_buffer_and_closes_owner_connection(tmp_path, revisable):
     started = asyncio.Event()
     disconnected = asyncio.Event()
     received = []
@@ -58,7 +177,7 @@ async def test_cancel_drops_buffer_and_closes_owner_connection(tmp_path, revisab
     path = tmp_path / "session.sock"
     server = await asyncio.start_unix_server(client, path=path)
     async with server:
-        output = await Output(
+        output = await LiveOutput(
             Config(keymasq={"session_socket": str(path), "ordered": False})
         ).open()
         update = output.replace if revisable else output.append
@@ -73,7 +192,7 @@ async def test_cancel_drops_buffer_and_closes_owner_connection(tmp_path, revisab
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("revisable", [False, True])
-async def test_disconnect_fails_without_replaying(tmp_path, revisable):
+async def test_live_disconnect_fails_without_replaying(tmp_path, revisable):
     async def client(reader, writer):
         await reader.readline()
         writer.close()
@@ -81,7 +200,7 @@ async def test_disconnect_fails_without_replaying(tmp_path, revisable):
     path = tmp_path / "session.sock"
     server = await asyncio.start_unix_server(client, path=path)
     async with server:
-        output = await Output(Config(keymasq={"session_socket": str(path)})).open()
+        output = await LiveOutput(Config(keymasq={"session_socket": str(path)})).open()
         try:
             update = output.replace if revisable else output.append
             update("hello")
@@ -117,7 +236,9 @@ async def test_revision_patches_wait_for_completion_and_coalesce(monkeypatch):
             pass
 
     monkeypatch.setattr(module, "Session", Peer)
-    output = await Output(Config(keymasq={"ordered": False, "session_socket": "/unused"})).open()
+    output = await LiveOutput(
+        Config(keymasq={"ordered": False, "session_socket": "/unused"})
+    ).open()
     try:
         output.replace("Send it to Mark.")
         assert await asyncio.wait_for(accepted.get(), 1) == 1
@@ -152,8 +273,8 @@ def test_large_deletion_and_literal_replacement():
 
 
 @pytest.mark.asyncio
-async def test_revisable_stdout_emits_only_final_once(capsys):
-    output = await Output(Config(output="stdout")).open()
+async def test_live_revisable_stdout_emits_only_final_once(capsys):
+    output = await LiveOutput(Config(output="stdout")).open()
     try:
         output.replace("wrong")
         await output.drain()

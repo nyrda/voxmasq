@@ -2,6 +2,8 @@ import asyncio
 import contextlib
 import json
 
+from .process import terminate
+
 
 def literal_text(text: str) -> str:
     # Dictation is text. Newlines/tabs must not become Enter/Tab keystrokes.
@@ -96,7 +98,91 @@ class Session:
             await self.receiver
 
 
+async def copy(text):
+    """Put text on the Wayland clipboard and primary selection."""
+    for extra in ((), ("--primary",)):
+        # wl-copy exits once it owns the selection and leaves a background server
+        # that keeps any inherited output pipe open, so it gets none.
+        process = await asyncio.create_subprocess_exec(
+            "wl-copy",
+            *extra,
+            "--type",
+            "text/plain;charset=utf-8",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        try:
+            process.stdin.write(text.encode())
+            await process.stdin.drain()
+            process.stdin.close()
+            code = await asyncio.wait_for(process.wait(), 5)
+        finally:
+            await terminate(process)
+        if code:
+            raise RuntimeError(f"Clipboard copy failed: wl-copy exited with status {code}")
+
+
 class Output:
+    """Deliver one finished transcript: stdout, or clipboard plus Keymasq paste or typing."""
+
+    def __init__(self, config):
+        self.config = config
+        self.session = None
+        self.chars = 0
+
+    async def open(self):
+        return self
+
+    async def deliver(self, text):
+        if self.config.output != "keymasq":
+            if text:
+                print(text, flush=True)
+            self.chars = len(text)
+            return
+        if not text:
+            return
+        text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+        if self.config.keymasq.get("trailing_space", True) and not text[-1].isspace():
+            text += " "
+        await copy(text)
+        self.chars = len(text)
+        paste = self.config.insert == "paste"
+        try:
+            self.session = await Session().connect(self.config.keymasq_socket())
+            response = await self.session.request(
+                {
+                    "command": "type_text",
+                    "text": f"<shortcut:{self.config.paste_shortcut}>"
+                    if paste
+                    else literal_text(text),
+                    "track": True,
+                    "ordered": True,
+                    "cancel_on_disconnect": True,
+                    "down_ms": self.config.down_ms,
+                    "pause_ms": self.config.pause_ms,
+                }
+            )
+            playback_id = response.get("playback_id")
+            if not playback_id:
+                raise RuntimeError(
+                    "Keymasq must support tracked playback requests; see docs/keymasq.md"
+                )
+            await self.session.completion(playback_id)
+        except Exception as error:
+            raise RuntimeError(f"Transcript is on the clipboard, but {error}") from error
+
+    async def close(self):
+        if self.session:
+            # Ownership is connection-scoped. Closing also cancels a request
+            # accepted by Keymasq whose acknowledgement we haven't received yet.
+            await self.session.close()
+            self.session = None
+
+
+class LiveOutput:
+    """Type text while recording, revising earlier words with Backspace patches."""
+
     def __init__(self, config):
         self.config = config
         self.pending = ""

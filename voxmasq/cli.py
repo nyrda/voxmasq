@@ -2,15 +2,17 @@ import argparse
 import asyncio
 import getpass
 import json
+import os
 import signal
 import sys
+import time
 import uuid
 from pathlib import Path
 
 from . import __version__
 from .audio import microphones
 from .backends import BACKENDS
-from .config import atomic_write, config_path, credential_path, load, save
+from .config import OVERLAY_STYLES, atomic_write, config_path, credential_path, load, save
 from .daemon import Daemon, control
 from .process import instance_lock, terminate
 from .recording import record
@@ -34,6 +36,7 @@ def parser():
             s.add_argument("--seconds", type=float)
             s.add_argument("--sample", type=Path)
             s.add_argument("--fast", action="store_true")
+            s.add_argument("--no-correction", action="store_true", help="Print the raw draft")
     for name, help_text in {
         "start": "Start recording",
         "stop": "Stop recording and finish recognition and typing",
@@ -73,6 +76,11 @@ def parser():
     v.add_parser("test").add_argument("text")
     v.add_parser("teach").add_argument("phrase")
     sub.add_parser("doctor", help="Check tools, backend configuration, and Keymasq")
+    s = sub.add_parser("correct", help="Run the correction pass on a draft and print the result")
+    s.add_argument("text")
+    s = sub.add_parser("overlay", help="Preview the recording overlay with synthetic speech")
+    s.add_argument("--style", choices=OVERLAY_STYLES)
+    s.add_argument("--state", choices=("recording", "correcting", "done", "error"))
     return p
 
 
@@ -216,10 +224,16 @@ async def demo(config, args):
         stop = None
         current_state = "idle"
 
+        from .indicator import Indicator
+
+        indicator = Indicator(config.indicator()) if config.indicator() else None
+
         def on_state(value):
             nonlocal current_state
             current_state = value
             note(value)
+            if indicator:
+                indicator.show(value)
 
         def interrupt():
             nonlocal interrupted
@@ -274,6 +288,8 @@ async def demo(config, args):
                         fast=args.fast,
                         seconds=args.seconds or 60,
                         mappings=mappings,
+                        indicator=indicator,
+                        on_draft=lambda text: note(f"Draft: {text}"),
                     )
                 )
                 waiter = asyncio.create_task(lines.get()) if interactive else None
@@ -288,6 +304,8 @@ async def demo(config, args):
                             stop.set()
                             note("Flushing...")
                     stats = await current
+                    if indicator:
+                        indicator.show("done", "Done")
                     note(json.dumps(stats))
                 except asyncio.CancelledError:
                     note("Cancelled.")
@@ -307,7 +325,38 @@ async def demo(config, args):
                 current.cancel()
                 await asyncio.gather(current, return_exceptions=True)
             await backend.close()
+            if indicator:
+                await asyncio.sleep(1.4)  # let the confirmation fade out
+                await indicator.close()
     return 0
+
+
+async def correct(config, path, text):
+    settings = config.corrector()
+    if settings is None:
+        raise ValueError("Correction is disabled; set correction.enabled = true")
+    from .correction import Corrector
+    from .vocabulary import load as load_vocabulary
+    from .vocabulary import path_for
+
+    mappings = await asyncio.to_thread(load_vocabulary, path_for(path))
+    corrector = Corrector(settings, terms=mappings.values())
+    started = time.monotonic()
+    corrector.start()
+    try:
+        await asyncio.wait_for(asyncio.shield(corrector.starting), settings["timeout_seconds"])
+        warm = time.monotonic() - started
+        result = await corrector.finish(text)
+    finally:
+        await corrector.close()
+    print(result)
+    report = {
+        "engine": settings["engine"],
+        "model": settings["model"],
+        "warm_seconds": round(warm, 3),
+    }
+    note(json.dumps({**report, **corrector.metrics}))
+    return 1 if corrector.error else 0
 
 
 async def dispatch(args):
@@ -338,6 +387,19 @@ async def dispatch(args):
             )
         )
         return 1
+    if args.command == "overlay":
+        from .indicator import executable
+
+        path = executable()
+        if not path:
+            raise RuntimeError("voxmasq-overlay is not installed")
+        style = args.style or (config.indicator() or {}).get("style", "pill")
+        argv = [path, "--demo", "--style", style]
+        if args.state:
+            argv += ["--demo-state", args.state]
+        os.execv(path, argv)
+    if args.command == "correct":
+        return await correct(config, args.config, args.text)
     if args.command in {"daemon", "demo"}:
         for key in ("backend", "microphone", "output"):
             if getattr(args, key, None) is not None:
@@ -346,6 +408,8 @@ async def dispatch(args):
         if args.command == "daemon":
             await Daemon(config, args.config).run()
             return 0
+        if getattr(args, "no_correction", False):
+            config.correction = {**config.correction, "enabled": False}
         return await demo(config, args)
     if args.command == "backend":
         if args.action == "list":
@@ -407,6 +471,18 @@ async def dispatch(args):
             )
             return 1
         checks["configuration"] = True
+        settings = config.corrector()
+        if settings:
+            checks["correction"] = shutil.which(settings["command"]) is not None
+            if not checks["correction"]:
+                error = error or f"Correction engine {settings['command']!r} is not on PATH"
+        if settings and config.output == "keymasq":
+            # Only the paste path uses the clipboard; live typing does not.
+            checks["wl-copy"] = shutil.which("wl-copy") is not None
+        if config.indicator():
+            from .indicator import executable
+
+            checks["overlay"] = executable() is not None
         if config.backend == "voxtral-local":
             try:
                 process = await asyncio.create_subprocess_exec(

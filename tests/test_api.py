@@ -44,7 +44,7 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
         monkeypatch.setattr(
             api, "connect", lambda url, **kwargs: connect(f"ws://127.0.0.1:{port}", **kwargs)
         )
-        config = Config(backend="voxtral-api", output="stdout")
+        config = Config(backend="voxtral-api", output="stdout", correction={"enabled": False})
         backend = api.Backend(config.options())
         result = await asyncio.wait_for(
             recording.record(config, backend, asyncio.Event(), lambda state: None), 3
@@ -83,7 +83,7 @@ async def test_cancel_closes_capture_and_api_without_flush(monkeypatch):
         monkeypatch.setattr(
             api, "connect", lambda url, **kwargs: connect(f"ws://127.0.0.1:{port}", **kwargs)
         )
-        config = Config(backend="voxtral-api", output="stdout")
+        config = Config(backend="voxtral-api", output="stdout", correction={"enabled": False})
         task = asyncio.create_task(
             recording.record(
                 config, api.Backend(config.options()), asyncio.Event(), lambda state: None

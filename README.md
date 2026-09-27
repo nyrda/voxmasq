@@ -1,24 +1,24 @@
 # Voxmasq
 
-Hold a key, speak, and text appears in the focused app.
+Hold a key, speak, release, and the text is pasted into the focused app.
 
-Voxmasq is streaming speech-to-text for Linux. Words show up while you talk,
-not after you stop. Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or
-send audio to Mistral's Voxtral API, Meta's Muse Voice Transcribe API, or
-Inworld's STT API.
+Voxmasq is streaming speech-to-text for Linux. Recognition runs while you talk,
+and a small overlay shows the live draft. When you release the key, an optional
+correction pass fixes misheard words and names, then the final text is pasted
+once. With correction off, words are typed into the app while you talk instead.
+Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or send audio to
+Mistral's Voxtral API, Meta's Muse Voice Transcribe API, or Inworld's STT API.
 
-Typing into applications goes through [Keymasq](https://github.com/nyrda/keymasq).
-The global hold-to-talk hotkey does too. Every Linux dictation tool needs
-something that injects text. Others use ydotool or wtype. Keymasq types Unicode
-correctly, queues playback on a FIFO so overlapping output waits its turn, and
-works on Wayland and X11. The terminal demo is still the full recognition
-pipeline. It prints text instead of typing it.
+Pasting and typing into applications go through
+[Keymasq](https://github.com/nyrda/keymasq). The global hold-to-talk hotkey
+does too. With correction on, Voxmasq copies the final text to the clipboard,
+then Keymasq presses a paste shortcut or types the text. With correction off,
+Keymasq types text as it is recognized. Keymasq types Unicode correctly and
+queues playback on a FIFO so overlapping output waits its turn. The terminal
+demo is still the full recognition and correction pipeline. It prints text
+instead of pasting or typing it.
 
-## Demo
-
-Real dictation into Neovim, holding the push-to-talk key.
-
-![Voxmasq typing dictated text into Neovim as it is spoken](assets/demo.gif)
+## Backends
 
 | Backend | Runs on | Needs |
 | --- | --- | --- |
@@ -42,13 +42,17 @@ and Dutch.
 | x86_64 Linux and PipeWire | No aarch64 package |
 | Nix with flakes | First local install builds the Vulkan runtime and downloads a 2.34 GiB Q4_K model |
 | Vulkan GPU, about 2.8 GiB VRAM | Tested on NixOS with an AMD RX 7900 XT using RADV. NVIDIA is untested. No CPU fallback |
-| Keymasq 0.20.0 or newer | Required to type into apps and for global hotkeys |
+| Keymasq 0.20.0 or newer | Required to paste or type into apps and for global hotkeys |
+| A Wayland session | Pasting corrected text copies it with the bundled `wl-clipboard` |
+| A compositor with wlr-layer-shell | For the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it. Optional |
+| pi or Claude Code, logged in | For the correction pass. Optional; not packaged |
 | A Mistral, Meta, or Inworld API key | For the corresponding hosted backend |
 
 Nix is the installer. There are no deb, AUR, or Flatpak packages: Nix pins
 the Python environment, builds the Vulkan runtime with the maintained
 voxtral.cpp patches, fetches the model with a fixed checksum, and provides
-the PipeWire tools, `notify-send`, and the systemd unit.
+the PipeWire tools, `wl-clipboard`, `notify-send`, the GTK 4 overlay, and the
+systemd unit. It does not provide pi or Claude Code.
 
 If you do not have Nix yet, install it from the
 [Nix download page](https://nixos.org/download/). Enable flakes by adding this
@@ -116,11 +120,19 @@ voxmasq demo
 Setup prompts for an API key if you choose a hosted backend. In the demo,
 Enter starts and stops recording, and `q` quits while idle. Ctrl+C finishes the
 current recording and exits; a second Ctrl+C cancels. The demo uses the same
-recording pipeline as the service. It does not need Keymasq.
+recording pipeline as the service, including the overlay and correction pass.
+It prints the uncorrected draft as `Draft: ...` on stderr and the final text on
+stdout. `voxmasq demo --no-correction` skips correction and prints text as it
+is recognized. The demo does not need Keymasq.
 
-## Type into applications
+Correction is on by default and uses pi. Without pi or Claude Code installed
+and logged in, dictation still works but delivers the uncorrected draft. See
+[correct the transcript](#correct-the-transcript) to set it up, or turn it off
+to type text live while you speak.
 
-To type into the focused application you need Keymasq running. The global
+## Paste or type into applications
+
+To paste or type into the focused application you need Keymasq running. The global
 push-to-talk hotkey is bound there too.
 
 Install and start [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq)
@@ -135,9 +147,11 @@ voxmasq doctor
 
 `voxmasq doctor` validates the selected backend's configuration, including its
 credentials, then always prints a JSON report checking that `pw-record` and
-`pw-dump` are on `PATH`, that a Vulkan device is available when `voxtral-local`
-is selected, and that Keymasq answers when output is `keymasq`. Doctor does not
-type, load the model, or call the API. Exit status 0 means every check passed;
+`pw-dump` are on `PATH`, that the correction engine and overlay are available
+when enabled, that a Vulkan device is available when `voxtral-local` is
+selected, and that Keymasq answers when output is `keymasq`, plus `wl-copy` on
+`PATH` when correction pastes the text. Doctor does not paste, load the model, or call the API or correction
+engine. Exit status 0 means every check passed;
 a nonzero status means something failed, and the report's `error` field says what.
 
 The `link` step is needed because the user manager does not always search the
@@ -149,7 +163,7 @@ links and enables the service.
 
 Setup installs a Voxmasq superkey in Keymasq. In your Keymasq profile, select
 the key or button you want, choose Super Keys in the action picker, and select
-Voxmasq. Hold it to dictate; release it to finish typing. The superkey runs
+Voxmasq. Hold it to dictate; release it to finish. The superkey runs
 `voxmasq start` on press and `voxmasq stop --wait` on release, so you do not add
 `--wait` yourself for that binding.
 
@@ -159,15 +173,32 @@ for the superkey definition and other recording controls.
 | Command | Action |
 | --- | --- |
 | `voxmasq start` | Start recording |
-| `voxmasq stop` | Stop recording and finish recognition and typing |
+| `voxmasq stop` | Stop recording and finish recognition, correction, and pasting or typing |
 | `voxmasq toggle` | Start or stop recording |
-| `voxmasq cancel` | Discard pending dictation; already typed text remains |
+| `voxmasq cancel` | Discard the dictation; with correction on nothing is pasted, with live typing already typed text remains |
 | `voxmasq status` | Show the current state |
 
-Text goes to whichever application has focus when Keymasq types it. Voxmasq
-does not switch or pin focus. Line breaks and tabs become spaces. Recordings
-stop automatically after 60 seconds. Use `voxmasq stop --wait` from a script
-when you need to wait for recognition and typing without the hotkey.
+With correction on, the default, nothing reaches the focused application while
+you speak. After stop, Voxmasq copies the final text to the clipboard and
+primary selection, then Keymasq presses Shift+Insert, which pastes in terminals
+and most GUI apps. Set `insert = "type"` under `[keymasq]` to have Keymasq type
+the text instead, or change `paste_shortcut`. See
+[paste and typing](docs/keymasq.md#paste-and-typing).
+
+With correction off, Keymasq types text into the focused application as it is
+recognized, and the clipboard is not used. See
+[live typing](docs/keymasq.md#live-typing).
+
+Text goes to whichever application has focus when Keymasq pastes or types it.
+Voxmasq does not switch or pin focus. Line breaks and tabs become spaces.
+Recordings stop automatically after 60 seconds. Use `voxmasq stop --wait` from
+a script when you need to wait for recognition, correction, and output without
+the hotkey.
+
+While you record, an overlay at the bottom of the screen shows a waveform and
+the latest draft words, then Correcting, then Pasted. With live typing it ends
+with Typed. It never takes focus, and clicks pass through it. Preview it with `voxmasq overlay`. See
+[the overlay](docs/architecture.md#overlay) for styles and compositor support.
 
 See [Keymasq connection and bindings](docs/keymasq.md) for setup details and
 [CLI and service](docs/cli.md) for recording controls, logs, upgrades, and
@@ -178,16 +209,25 @@ the demo, stop the service with `systemctl --user stop voxmasq.service`.
 
 - Recordings stop automatically after 60 seconds. There is no continuous
   meeting mode.
-- Line breaks and tabs become spaces before typing.
+- With correction on, text appears in the application only after you stop.
+  The overlay shows the draft while you speak.
+- Line breaks and tabs become spaces before pasting or typing.
 - Completed Keymasq dictation gets one trailing space unless it already ends
   in whitespace; disable with `trailing_space = false` under `[keymasq]`.
-- Muse and Inworld revise earlier words through Backspace corrections. Keep
-  focus and the cursor at the dictation's end until playback finishes, and do
-  not edit mid-dictation. Stdout prints only their final transcript.
-- `cancel` discards pending text; already typed text remains.
+- Pasting replaces your clipboard and primary selection with the dictation.
+  It needs a Wayland session for `wl-copy`.
+- With live typing, Muse and Inworld revise earlier words through Backspace
+  corrections. Keep focus and the cursor at the dictation's end until playback
+  finishes, and do not edit mid-dictation.
+- The overlay needs a compositor with wlr-layer-shell. GNOME does not have it;
+  dictation works without the overlay.
+- `cancel` discards the dictation. With correction on nothing is pasted; with
+  live typing, already typed text remains.
 - Hosted backends upload audio to Mistral, Meta, or Inworld during dictation
   and bill that provider account. Local inference keeps audio on your machine.
   See [backends](docs/backends.md) for access, pricing, and privacy notes.
+- The correction pass sends the draft text, not audio, to the correction
+  engine's provider. Turn it off to keep local transcripts on your machine.
 
 ## Configuration
 
@@ -207,11 +247,14 @@ They keep no idle connection and send no idle silence.
 For Inworld, use `voxmasq backend configure inworld-api`, then
 `voxmasq backend set inworld-api`. It uses 16 kHz audio with 80 ms chunks.
 
-Muse and Inworld type partial transcripts immediately through Keymasq. Revisions
-send Backspaces followed by replacement text in one ordered macro. Keep focus and
-the cursor at the dictation's end, and finish dictation before editing yourself.
-Voxmasq does not detect independent cursor movement or typing. In stdout mode,
-these backends print the final transcript once, since pipes cannot erase text.
+Muse and Inworld revise earlier words while you speak. With correction on,
+revisions update the draft in the overlay, and only the final transcript is
+corrected and pasted. With live typing, Muse and Inworld type partial
+transcripts immediately through Keymasq. Revisions send Backspaces followed by
+replacement text in one ordered macro. Keep focus and the cursor at the
+dictation's end, and finish dictation before editing yourself. Voxmasq does not
+detect independent cursor movement or typing. In stdout mode, these backends
+print the final transcript once, since pipes cannot erase text.
 
 Switch back to local inference with `voxmasq backend set voxtral-local` if you
 installed the full package. To choose another microphone:
@@ -229,7 +272,7 @@ memory.
 Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME` when
 set. Restart the service after editing the file by hand. See the
 [example configuration](examples/config.toml) for the full set of keys. Use
-`output = "stdout"` to print transcripts instead of typing through Keymasq.
+`output = "stdout"` to print transcripts instead of pasting or typing through Keymasq.
 
 ### Release GPU memory while idle
 
@@ -240,10 +283,60 @@ voxmasq backend configure voxtral-local --set idle_timeout_seconds 300
 ```
 
 The default is `0`, which keeps the model loaded after the first dictation. The
-idle timeout starts once recognition and typing finish. The next recording
-captures audio immediately and buffers it in RAM while the model reloads. You
-can speak and release the hotkey normally; text arrives after loading. Cancelling
-discards the buffered audio.
+idle timeout starts once recognition, correction, and output finish. The next
+recording captures audio immediately and buffers it in RAM while the model
+reloads. You can speak and release the hotkey normally; text arrives after
+loading. Cancelling discards the buffered audio.
+
+### Correct the transcript
+
+After you stop, a language model fixes the draft before it is pasted: misheard
+words, mangled names and technical terms, and wrong punctuation. It sends the
+draft text, not audio, and asks for a list of small edits rather than rewritten
+text. Edits that do not match the draft exactly are dropped.
+
+The pass runs through a CLI you install and log into yourself:
+
+| Engine | Command | Default model | Login |
+| --- | --- | --- | --- |
+| `pi` (default) | `pi` | `openai-codex/gpt-6-sol`, fast tier | pi with the `openai-codex` provider |
+| `claude` | `claude` | `claude-opus-5-5`, low effort | Claude Code |
+
+The session starts when recording starts, so process startup and login overlap
+your speech. With local Voxtral or the Mistral API, finished sentences are
+corrected about every 30 seconds while you keep talking, and only the rest waits
+for stop. Muse and Inworld are corrected in one pass after stop.
+
+In a small synthetic benchmark of six English and German clips, the default pi
+setup took about 1.4 seconds after stop for typical dictations and cut English
+word error rate from 0.159 for the Voxtral draft to about 0.03. Claude Opus
+took about 2 to 2.5 seconds and did better on German. These numbers are not a
+guarantee for your speech or network.
+
+If the engine is missing, fails, or takes longer than 20 seconds, the
+uncorrected draft is pasted and the overlay says so. Test the pass directly:
+
+```sh
+voxmasq correct "the draft I want to check"
+```
+
+Settings live under `[correction]`. For example, to use Claude Code, add terms
+the model should know, or turn correction off:
+
+```toml
+[correction]
+enabled = true
+engine = "claude"
+terms = ["Voxmasq", "PipeWire"]
+```
+
+With `enabled = false`, Voxmasq types text live while you speak, as described
+in [live typing](docs/keymasq.md#live-typing). Vocabulary replacement targets
+are always included as known terms. See the
+[example configuration](examples/config.toml) for every key and
+[architecture](docs/architecture.md#correction-pass) for details. The systemd
+service must find the engine on its `PATH`; if it does not, set `command` to
+the absolute path.
 
 ### Correct names and spellings
 
@@ -257,13 +350,33 @@ voxmasq vocabulary teach "Keymasq"
 Training uses the running daemon. It collects repeated phrases and a sentence,
 lets you mark incorrect words, and previews corrections before saving. Mappings
 live in `~/.config/voxmasq/vocabulary.toml` and apply to the next dictation.
+Replacements run on the draft before the correction pass, and their targets
+are passed to it as known terms.
 See [vocabulary and training](docs/vocabulary.md) for matching rules and controls.
+
+### Overlay
+
+The overlay is on by default. Choose a style and position, or turn it off:
+
+```toml
+[overlay]
+enabled = true
+style = "pill" # pill, wave, orb, or caption
+position = "bottom" # or top
+margin = 48
+```
+
+It runs as a separate `voxmasq-overlay` process that the daemon starts on the
+first recording. On Hyprland, add `layerrule = blur, voxmasq` for a blurred
+background. If the overlay cannot start, dictation continues without it.
 
 ### Desktop notifications
 
 The daemon shows notifications when listening, finishing, finished, cancelled, or
-in error. Updates replace the previous notification and contain no transcript
-text. Nix includes `notify-send`; your desktop notification service handles display.
+in error. While the overlay is running, it replaces all but the error
+notifications. Updates replace the previous notification and contain no
+transcript text. Nix includes `notify-send`; your desktop notification service
+handles display.
 
 To disable notifications, add this to your configuration and restart the service:
 
@@ -278,8 +391,14 @@ Local inference runs on your machine. Hosted backends upload audio to the select
 provider, Mistral, Meta, or Inworld, during dictation. Voxmasq does not save audio to disk.
 See [backends](docs/backends.md) for per-backend access, pricing, and privacy notes.
 
+With correction enabled, the draft transcript and the known terms go to the
+engine's provider through your own pi or Claude Code login, even with local
+inference. That provider's terms and usage limits apply. Set
+`enabled = false` under `[correction]` to keep transcripts local.
+
 Normal logs contain state and timing information, not transcripts. Stdout mode
 prints transcripts, so using it under systemd puts text in the journal.
+Keymasq output leaves the last dictation on the clipboard and primary selection.
 
 API key entry uses a hidden prompt and stores the key in a separate credential
 file readable and writable only by your user. Keep keys out of CLI arguments,
@@ -296,7 +415,8 @@ nix flake check
 nix build . .#api
 ```
 
-Automated checks require no GPU, microphone, Keymasq session, or API credentials.
+Automated checks require no GPU, microphone, Keymasq session, correction engine,
+or API credentials.
 CI runs the checks, builds the Vulkan runtime and the API-only package, and
 evaluates the full package without downloading the model. The supported build
 platform is `x86_64-linux`.

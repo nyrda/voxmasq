@@ -86,14 +86,20 @@ after an idle interval. API mode has no idle inference connection. Service stop,
 `voxmasq shutdown` cancels active work and releases resources. To finish pending
 text first, call `voxmasq stop --wait` before stopping the service.
 
+The service inherits the systemd user manager's environment. The correction
+engine (`pi` or `claude`) must be on that `PATH`, and the overlay needs
+`WAYLAND_DISPLAY`. Many sessions import these at login; if yours does not, run
+`systemctl --user import-environment PATH WAYLAND_DISPLAY` and restart the
+service, or set `command` under `[correction]` to an absolute path.
+
 ## Recording controls
 
 | Command | Meaning |
 | --- | --- |
 | `start` | Start recording; repeated start during connection/recording is a no-op |
-| `stop` | Stop capture and flush remaining recognition and text output |
+| `stop` | Stop capture, flush recognition, then correct and deliver the final text, or finish live typing |
 | `toggle` | Start while idle; stop while connecting/recording; no-op while finishing |
-| `cancel` | Stop and discard pending text; already typed text remains |
+| `cancel` | Stop and discard the dictation; with correction on nothing is pasted, with live typing already typed text remains |
 | `status --json` | Machine-readable state and last recording metrics, without transcript text |
 | `shutdown` | Cancel recording and exit the daemon |
 
@@ -103,7 +109,7 @@ running; opening audio is buffered and sent when the session is ready. `stop --w
 wait for completion. `--timeout SECONDS` defaults to 30 and only limits waiting;
 it does not cancel a recording or replay text. Another client can still cancel
 while one client waits. Use a second start only after the previous recording has
-finished; start during flushing/draining reports busy.
+finished; start during flushing, correcting, or draining reports busy.
 
 Exit status is 0 for success, 1 for an operational error, 2 for invalid CLI or
 configuration, 3 for a wait timeout, and 130 for an interrupted CLI. Interrupting
@@ -168,9 +174,11 @@ No connection or silence is kept running between recordings.
 Inworld uses 16 kHz audio and defaults to 80 ms chunks; `--set chunk_ms 160`
 is also supported. Enter the Basic / Base64 credential with STT access during
 `backend configure inworld-api`. It uses automatic turn detection
-within recordings of up to 60 seconds; Stop explicitly flushes the last turn. Muse and Inworld apply live
-corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation).
-Their stdout output prints only the final transcript.
+within recordings of up to 60 seconds; Stop explicitly flushes the last turn.
+With correction on, Muse and Inworld revisions update the draft shown in the
+overlay, and only the final text is delivered. With correction off, they apply
+live corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation),
+and their stdout output prints only the final transcript.
 
 Hand-editing TOML requires a service restart. Normal CLI configuration changes
 persist and apply immediately while idle. Backend switches validate the target,
@@ -190,22 +198,59 @@ voxmasq demo --backend voxtral-api
 voxmasq demo --seconds 10
 voxmasq demo --sample /path/to/mono-16khz-pcm16.wav
 voxmasq demo --sample /path/to/mono-16khz-pcm16.wav --fast
+voxmasq demo --no-correction
 voxmasq doctor
 ```
 
-The interactive demo uses Enter to start and stop. Timings and prompts go to
-stderr; transcript text goes to stdout. `--seconds` records once immediately.
+The interactive demo uses Enter to start and stop. Timings, prompts, and the
+uncorrected draft, as `Draft: ...`, go to stderr; the final text goes to stdout.
+The demo shows the overlay and runs the correction pass when they are enabled.
+`--no-correction` skips correction and prints text live as it is recognized,
+like `output = "stdout"` with correction off: append-only backends stream
+text, and Muse and Inworld print their final transcript once.
+The timing JSON includes the correction metrics. `--seconds` records once immediately.
 WAV replay is paced by sample count unless `--fast` is selected. Use paced
 replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample
 rate: 16 kHz for Voxtral and Inworld, 24 kHz for Muse by default. Select Muse's 16 kHz setting
 to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
 the selected backend's configuration, including credentials, then checks
 configured tools, a Vulkan device when `voxtral-local` is selected, and the
-Keymasq connection when that output is selected. Doctor always prints its JSON
+Keymasq connection when that output is selected. It also checks that the
+correction engine's command is on `PATH` (`correction`) and the overlay
+executable exists (`overlay`) when those are enabled, and that `wl-copy` is on
+`PATH` (`wl-copy`) when correction delivers to Keymasq output. Doctor always prints its JSON
 report, even on failure; a nonzero status means something failed and the
 report's `error` field says what. If the configuration cannot be loaded, the
 report has `backend: null`, `checks.configuration: false`, and exit status 1. Doctor
-never types, loads the model, or makes a transcription API call.
+never pastes, loads the model, makes a transcription API call, or starts a
+correction session.
+
+## Correction and overlay commands
+
+```sh
+voxmasq correct "the draft to fix"
+voxmasq overlay
+voxmasq overlay --style caption --state correcting
+```
+
+`correct TEXT` runs the configured correction pass on one draft, as if it were
+the text of a recording that just stopped. It prints the result on stdout and a
+JSON report on stderr with the engine, model, `warm_seconds` for session
+startup and warm-up, and the correction metrics. Vocabulary targets are included
+as known terms. It does not need the daemon. Exit status is 1 when correction
+failed; the uncorrected text is still printed. It sends the text to the
+engine's provider.
+
+`overlay` previews the overlay with synthetic speech and levels, without a
+microphone or daemon. `--style` selects `pill`, `wave`, `orb`, or `caption`,
+defaulting to the configured style. `--state` holds one of `recording`,
+`correcting`, `done`, or `error`; without it the preview loops through
+recording, correcting, and done. Press Ctrl+C to close it. It needs a Wayland
+compositor with wlr-layer-shell and says so when that is missing.
+
+There are no configuration commands for `[correction]` and `[overlay]`. Edit
+them in the configuration file, then restart the service. See the
+[example configuration](../examples/config.toml).
 
 ## Vocabulary commands
 

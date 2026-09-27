@@ -33,7 +33,13 @@ async def recording_started(app):
 def app(tmp_path, monkeypatch):
     monkeypatch.setattr(BackendSpec, "create", lambda spec, config: FakeBackend())
     d = daemon.Daemon(
-        Config(output="stdout", notifications={"enabled": False}), tmp_path / "config.toml"
+        Config(
+            output="stdout",
+            notifications={"enabled": False},
+            correction={"enabled": False},
+            overlay={"enabled": False},
+        ),
+        tmp_path / "config.toml",
     )
     d.state = "idle"
     return d
@@ -44,7 +50,7 @@ async def test_repeated_start_and_stop_no_surprise_recording(app, monkeypatch):
     flushing = asyncio.Event()
     release = asyncio.Event()
 
-    async def recording(config, backend, stop, state):
+    async def recording(config, backend, stop, state, **kwargs):
         state("recording")
         await stop.wait()
         state("flushing")
@@ -97,7 +103,7 @@ async def test_wait_on_idle_noop_returns_state(app, name):
 
 @pytest.mark.asyncio
 async def test_wait_does_not_block_cancellation(app, monkeypatch):
-    async def recording(config, backend, stop, state):
+    async def recording(config, backend, stop, state, **kwargs):
         state("recording")
         await asyncio.Event().wait()
 
@@ -114,7 +120,7 @@ async def test_notifications_follow_recording_completion_and_cancellation(app, m
     messages = []
     monkeypatch.setattr(app.notifications, "show", lambda text, **kwargs: messages.append(text))
 
-    async def recording(config, backend, stop, state):
+    async def recording(config, backend, stop, state, **kwargs):
         state("recording")
         await stop.wait()
         state("flushing")
@@ -133,6 +139,56 @@ async def test_notifications_follow_recording_completion_and_cancellation(app, m
     await recording_started(app)
     await app.command({"command": "cancel"})
     assert messages == ["Listening", "Cancelled"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "correction, result, final",
+    [
+        ({}, {}, ("done", "Pasted")),
+        ({}, {"correction_error": "timed out"}, ("error", "Pasted uncorrected")),
+        # Without correction the text was already typed live.
+        ({"enabled": False}, {}, ("done", "Typed")),
+    ],
+)
+async def test_overlay_replaces_notifications_and_reports_outcome(
+    app, monkeypatch, correction, result, final
+):
+    shown, messages = [], []
+
+    class Overlay:
+        failed = False
+
+        def show(self, state, message=""):
+            shown.append((state, message))
+
+    app.indicator = Overlay()
+    app.config.output = "keymasq"
+    app.config.correction = correction
+    monkeypatch.setattr(app.notifications, "show", lambda text, **kwargs: messages.append(text))
+
+    async def recording(config, backend, stop, state, indicator, **kwargs):
+        assert indicator is app.indicator
+        state("recording")
+        await stop.wait()
+        state("flushing")
+        state("correcting")
+        state("draining")
+        return result
+
+    monkeypatch.setattr(daemon, "record", recording)
+    await app.command({"command": "start"})
+    await recording_started(app)
+    await app.command({"command": "stop"})
+    await app.active
+    assert shown == [
+        ("connecting", ""),
+        ("recording", ""),
+        ("flushing", ""),
+        ("correcting", ""),
+        final,
+    ]
+    assert messages == []
 
 
 @pytest.mark.asyncio
@@ -162,7 +218,7 @@ async def test_idle_timeout_disabled_then_evicts_and_restarts(app, monkeypatch):
     await app.evict_idle_backend()
     assert app.state == "idle" and not app.backend.ready and app.backend.closed
 
-    async def recording(config, backend, stop, state):
+    async def recording(config, backend, stop, state, **kwargs):
         state("recording")
         await backend.prepare()
         await stop.wait()

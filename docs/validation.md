@@ -2,10 +2,10 @@
 
 Short version: `nix flake check` is the gate. It runs Ruff and the full
 pytest suite with fake inference and socket peers, so no GPU, microphone,
-Keymasq session, or API credentials are needed. `nix build . .#api` verifies
-the API-only package. For host checks, replay the pinned sample with
-`voxmasq demo --sample` and run `voxmasq doctor` for tools, credentials,
-Vulkan, and Keymasq.
+Keymasq session, correction engine, or API credentials are needed.
+`nix build . .#api` verifies the API-only package. For host checks, replay the
+pinned sample with `voxmasq demo --sample` and run `voxmasq doctor` for tools,
+credentials, Vulkan, the correction engine, the overlay, and Keymasq.
 
 Timing notes that apply to every number below: paced replay includes the
 sample's opening speech before the first word is recognized, so first-text
@@ -26,11 +26,13 @@ nix build . .#api
 ```
 
 The automated tests cover configuration, private credentials, API streaming,
-tracked Keymasq output, literal text, disconnect without replay, recording
-controls, backend switching, sample tails, recording limits, and notifications.
-They also cover lazy startup, idle eviction, and buffering or cancelling audio
-during model loading. Tests use fake inference and socket peers; no API key,
-model, GPU, microphone, or desktop session is required.
+clipboard copy with tracked Keymasq paste or typing, live typing with Backspace
+revisions, literal text, disconnect without replay, recording controls, backend switching, sample tails, recording
+limits, and notifications. They also cover lazy startup, idle eviction,
+buffering or cancelling audio during model loading, correction patches, batching,
+and fallback to the draft. Tests use fake inference and socket peers, and stub
+`pi`, `claude`, `wl-copy`, and `voxmasq-overlay` with commands that fail; no API
+key, model, GPU, microphone, engine login, or desktop session is required.
 
 ## Host checks
 
@@ -85,8 +87,41 @@ voxmasq shutdown
 
 Verify the microphone closes on stop/cancel, the local worker survives a completed
 recording, and switching to the API reaps it. Repeat the test through the systemd
-user service. For typing, use a dedicated focused text field and check that
-Keymasq emitted text matches what the field consumed. Focus is user-controlled.
+user service.
+
+For the correction pass, run it once outside a recording, then compare draft
+and final text in the demo. Both send text to the engine's provider:
+
+```sh
+voxmasq correct "the pipe wire source is set in voxmask config"
+voxmasq demo --seconds 10
+voxmasq demo --seconds 10 --no-correction
+```
+
+`correct` prints the result and a JSON report with `warm_seconds` and
+`correction_seconds`. The demo prints `Draft: ...` on stderr and the final
+text on stdout; with `--no-correction` it prints text live. Stop the service
+first; the demo shares its lock.
+
+For the overlay, run `voxmasq overlay` and each `--style` on the target
+compositor. Check that it appears at the configured edge, animates, never takes
+focus, and lets clicks through to the window below. Then dictate through the
+service: the overlay should show levels and draft words, then Correcting, then
+Pasted, and fade out. With the engine command renamed or logged out, it should
+end with an amber Pasted uncorrected. Cancel should hide it without pasting.
+
+For pasting, dictate into a dedicated focused text field, a terminal, and a
+terminal-based editor. Check that the pasted text matches the final text, that
+the clipboard and primary selection hold the same text with its trailing space,
+and that nothing arrived while speaking. Repeat with `insert = "type"`. With
+Keymasq stopped, the recording should fail with a clipboard notice and the text
+should still paste manually. Focus is user-controlled.
+
+For live typing, set `enabled = false` under `[correction]` and restart the
+service. Use a dedicated focused text field and check that Keymasq emitted text
+matches what the field consumed, that text arrives while speaking, and that the
+overlay ends with Typed. With Muse or Inworld, check that Backspace revisions
+leave the same text as the final transcript. The clipboard should be unchanged.
 
 A live API check is an explicit paid operation using the configured account:
 
@@ -423,6 +458,9 @@ interleaved statistical comparison. [Raw Inworld events and timings](benchmarks/
 retain all six runs for inspection.
 
 ### Revision playback and first-class Inworld support
+
+This playback now applies only with correction off. With correction on,
+revisions update only the draft, and the final text is pasted once.
 
 Muse and Inworld now emit revisable transcript snapshots. Keymasq output computes
 an unchanged prefix, then sends Backspace controls and an escaped replacement

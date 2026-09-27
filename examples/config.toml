@@ -23,10 +23,32 @@ api_key_file = "~/.config/voxmasq/credentials/inworld-api"
 chunk_ms = 80 # 160 also supported; audio is 16 kHz
 
 [keymasq]
+insert = "paste" # with correction: copy, then press paste_shortcut; "type" types the text
+paste_shortcut = "shift+insert" # pastes in terminals and GUI apps; try "ctrl+v" or "ctrl+shift+v"
 trailing_space = true # separate completed recordings; false disables
-ordered = true
+ordered = true # live typing (correction off) of append-only backends
 down_ms = 2
 pause_ms = 2
 
 [notifications]
+enabled = true # the overlay replaces all but error notifications while it runs
+
+# Correct the draft after stop. Sends draft text, not audio, to the engine's provider.
+# pi and Claude Code are not packaged; install and log in to them separately.
+[correction]
+enabled = true # false types text live while you speak instead
+engine = "pi" # or "claude"
+# command = "/absolute/path/to/pi" # default: the engine name on PATH
+# model = "openai-codex/gpt-6-sol" # claude default: "claude-opus-5-5"
+# reasoning = "off" # pi: off, minimal, low, medium, high; claude: low (default), medium, high, max
+fast = true # pi only: request OpenAI's priority service tier
+terms = [] # extra names to spell correctly; vocabulary targets are always included
+timeout_seconds = 20 # 1-300; on timeout the uncorrected draft is delivered
+batch_seconds = 30 # Voxtral only: correct finished sentences while speaking; 0 disables
+
+# Recording overlay; needs a compositor with wlr-layer-shell (not GNOME).
+[overlay]
 enabled = true
+style = "pill" # pill, wave, orb, or caption
+position = "bottom" # or top
+margin = 48 # pixels from the screen edge

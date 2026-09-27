@@ -19,7 +19,7 @@ from voxmasq.training import CaptureText
 def hosted(request, monkeypatch):
     name = request.param
     monkeypatch.setenv(BACKENDS[name].api_key_env, "test-only")
-    config = Config(backend=name, output="stdout")
+    config = Config(backend=name, output="stdout", correction={"enabled": False})
     module = api if name == "voxtral-api" else muse
     return config, module
 

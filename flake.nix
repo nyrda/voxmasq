@@ -35,6 +35,11 @@
             p.websockets
             p.tomli-w
           ]);
+          # The recording overlay runs as its own GTK process.
+          overlayPython = pkgs.python3.withPackages (p: [
+            p.pygobject3
+            p.pycairo
+          ]);
           runtime = pkgs.callPackage ./nix/voxtral.nix { };
           model = pkgs.callPackage ./nix/voxtral-model.nix { };
           package =
@@ -43,7 +48,17 @@
               pname = "voxmasq";
               inherit version;
               dontUnpack = true;
-              nativeBuildInputs = [ pkgs.makeWrapper ];
+              nativeBuildInputs = [
+                pkgs.makeWrapper
+                pkgs.wrapGAppsHook4
+                pkgs.gobject-introspection
+              ];
+              buildInputs = [
+                pkgs.gtk4
+                pkgs.gtk4-layer-shell
+              ];
+              # Only the overlay needs the GTK environment.
+              dontWrapGApps = true;
               installPhase = ''
                 mkdir -p $out/bin $out/lib/voxmasq $out/share/doc/voxmasq $out/share/systemd/user
                 cp -r ${clean ./voxmasq} $out/lib/voxmasq/voxmasq
@@ -60,18 +75,28 @@
                   --add-flags '-m voxmasq' \
                   --prefix PYTHONPATH : $out/lib/voxmasq \
                   --set VOXMASQ_DEFAULT_BACKEND ${if withLocal then "voxtral-local" else "voxtral-api"} \
+                  --set VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
                   ${pkgs.lib.optionalString withLocal "--set VOXMASQ_MODEL ${model}"} \
                   --prefix PATH : ${
                     pkgs.lib.makeBinPath (
                       [
                         pkgs.pipewire
                         pkgs.libnotify
+                        pkgs.wl-clipboard
                       ]
                       ++ pkgs.lib.optional withLocal runtime
                     )
                   }
+                # gtk4-layer-shell must load before libwayland-client.
+                makeWrapper ${overlayPython}/bin/python $out/bin/voxmasq-overlay \
+                  --add-flags '-m voxmasq.overlay' \
+                  --prefix PYTHONPATH : $out/lib/voxmasq \
+                  --prefix LD_PRELOAD : ${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so
                 substitute ${./packaging/voxmasq.service} $out/share/systemd/user/voxmasq.service \
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
+              '';
+              postFixup = ''
+                wrapProgram $out/bin/voxmasq-overlay "''${gappsWrapperArgs[@]}"
               '';
               meta = {
                 description = "Streaming dictation with local Voxtral or hosted realtime APIs";

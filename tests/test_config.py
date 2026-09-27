@@ -17,8 +17,10 @@ def test_generic_backend_config_roundtrip(tmp_path):
             "voxtral-api": {"api_key_file": "/private/key"},
             "muse-api": {"api_key_file": "/private/meta-key", "sample_rate": 24000},
         },
-        keymasq={"ordered": False},
+        keymasq={"ordered": False, "insert": "type", "paste_shortcut": "ctrl+shift+v"},
         notifications={"enabled": False},
+        correction={"engine": "claude", "reasoning": "medium", "terms": ["Keymasq"]},
+        overlay={"style": "wave", "position": "top", "margin": 24},
     )
     path = tmp_path / "config.toml"
     save(config, path)
@@ -39,6 +41,16 @@ def test_generic_backend_config_roundtrip(tmp_path):
         Config(backends={"voxtral-local": {"threads": True}}),
         Config(keymasq={"ordered": "yes"}),
         Config(backends={"voxtral-local": {"chunk_ms": 17}}),
+        Config(keymasq={"insert": "stream"}),
+        Config(keymasq={"paste_shortcut": "<shortcut:ctrl+v>"}),
+        Config(correction={"engine": "openai"}),
+        Config(correction={"reasoning": "max"}),
+        Config(correction={"engine": "claude", "reasoning": "off"}),
+        Config(correction={"terms": [""]}),
+        Config(correction={"timeout_seconds": 0}),
+        Config(correction={"batch_seconds": -1}),
+        Config(overlay={"style": "banner"}),
+        Config(overlay={"position": "left"}),
     ],
 )
 def test_invalid_settings_are_rejected(config):
