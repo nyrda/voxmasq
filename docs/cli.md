@@ -218,7 +218,8 @@ configured tools, a Vulkan device when `voxtral-local` is selected, and the
 Keymasq connection when that output is selected. It also checks that the
 correction engine's command is on `PATH` (`correction`) and the overlay
 executable exists (`overlay`) when those are enabled, and that `wl-copy` is on
-`PATH` (`wl-copy`) when correction delivers to Keymasq output. Doctor always prints its JSON
+`PATH` (`wl-copy`) when correction delivers to Keymasq output. With correction
+on and `insert = "clipboard"`, it skips the Keymasq connection check. Doctor always prints its JSON
 report, even on failure; a nonzero status means something failed and the
 report's `error` field says what. If the configuration cannot be loaded, the
 report has `backend: null`, `checks.configuration: false`, and exit status 1. Doctor
@@ -234,11 +235,13 @@ voxmasq overlay --style caption --state correcting
 ```
 
 `correct TEXT` runs the configured correction pass on one draft, as if it were
-the text of a recording that just stopped. It prints the result on stdout and a
+the text of a recording that just stopped. It prints the result on stdout, with
+[spoken instructions](keymasq.md#spoken-instructions) removed, and a
 JSON report on stderr with the engine, model, `warm_seconds` for session
-startup and warm-up, and the correction metrics. Vocabulary targets are included
-as known terms. It does not need the daemon. Exit status is 1 when correction
-failed; the uncorrected text is still printed. It sends the text to the
+startup and warm-up, the correction metrics, and `instructions`, the names of
+any instructions it found. Vocabulary terms and replacement targets are
+included as known terms. It does not need the daemon. Exit status is 1 when
+correction failed; the uncorrected text is still printed. It sends the text to the
 engine's provider.
 
 `overlay` previews the overlay with synthetic speech and levels, without a

@@ -145,10 +145,17 @@ async def test_notifications_follow_recording_completion_and_cancellation(app, m
 @pytest.mark.parametrize(
     "correction, result, final",
     [
-        ({}, {}, ("done", "Pasted")),
-        ({}, {"correction_error": "timed out"}, ("error", "Pasted uncorrected")),
+        ({}, {"insert": "paste"}, ("done", "Pasted")),
+        ({}, {"insert": "paste", "correction_error": "x"}, ("error", "Pasted uncorrected")),
         # Without correction the text was already typed live.
         ({"enabled": False}, {}, ("done", "Typed")),
+        (
+            {},
+            {"insert": "clipboard", "instructions": ["guild", "send"]},
+            ("done", "Copied · guild, send"),
+        ),
+        # Keystroke-only instructions insert no text.
+        ({}, {"instructions": ["send"]}, ("done", "Done · send")),
     ],
 )
 async def test_overlay_replaces_notifications_and_reports_outcome(
@@ -306,6 +313,50 @@ async def test_selecting_local_backend_keeps_it_unloaded(app, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_configure_keeps_instructions_from_their_files(app):
+    folder = app.path.parent / "instructions"
+    folder.mkdir()
+    (folder / "guild.toml").write_text('say = ["guild chat"]\nat = "start"\nbefore = "x"\n')
+    request = Config(output="stdout", notifications={"enabled": False}, overlay={"enabled": False})
+    await app.command({"command": "configure", "config": request.as_dict()})
+    assert "guild" in app.config.corrector()["instructions"]
+
+
+@pytest.mark.asyncio
+async def test_saved_instruction_files_apply_without_restart(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(BackendSpec, "create", lambda spec, config: FakeBackend())
+    app = daemon.Daemon(
+        Config(backend="voxtral-api", notifications={"enabled": False}, overlay={"enabled": False}),
+        tmp_path / "config.toml",
+    )
+    shown = []
+    monkeypatch.setattr(app.notifications, "show", lambda message, **_: shown.append(message))
+
+    async def until(condition):
+        async with asyncio.timeout(2):
+            while not condition():
+                await asyncio.sleep(0.01)
+
+    file = tmp_path / "instructions" / "guild.toml"
+    task = asyncio.create_task(app.run())
+    try:
+        await until(lambda: app.state == "idle")
+        # The folder may appear after the daemon starts.
+        file.parent.mkdir()
+        file.write_text('say = ["guild chat"]\nat = "start"\nbefore = "x"\n')
+        await until(lambda: "guild" in app.config.instructions)
+        file.write_text("say = [")
+        await until(lambda: shown and "not loaded" in shown[-1])
+        assert app.config.instructions["guild"]["say"] == ["guild chat"]
+        file.write_text('say = ["clan chat"]\nat = "start"\nbefore = "x"\n')
+        await until(lambda: app.config.instructions["guild"]["say"] == ["clan chat"])
+    finally:
+        app.shutdown.set()
+        await task
+
+
+@pytest.mark.asyncio
 async def test_invalid_vocabulary_can_be_fixed_without_backend_reconfiguration(app, monkeypatch):
     file = app.path.parent / "vocabulary.toml"
     file.write_text("invalid TOML")
@@ -313,15 +364,15 @@ async def test_invalid_vocabulary_can_be_fixed_without_backend_reconfiguration(a
     await app.command({"command": "start"})
     await app.active
     assert app.state == "idle" and app.error
-    file.write_text('[replacements]\n"key mask" = "Keymasq"\n')
+    file.write_text('terms = ["Hyprland"]\n[replacements]\n"key mask" = "Keymasq"\n')
     seen = []
 
     async def recording(config, backend, stop, state, **kwargs):
-        seen.append(kwargs["mappings"])
+        seen.append((kwargs["mappings"], kwargs["terms"]))
         return {}
 
     monkeypatch.setattr(daemon, "record", recording)
     await app.command({"command": "start"})
     await app.active
     assert app.state == "idle" and not app.error
-    assert seen == [{"key mask": "Keymasq"}]
+    assert seen == [({"key mask": "Keymasq"}, ["Hyprland"])]

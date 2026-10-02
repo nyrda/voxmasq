@@ -284,7 +284,7 @@ async def demo(config, args):
                 from .vocabulary import load as load_vocabulary
                 from .vocabulary import path_for
 
-                mappings = await asyncio.to_thread(load_vocabulary, path_for(args.config))
+                mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(args.config))
                 current = asyncio.create_task(
                     record(
                         config,
@@ -295,6 +295,7 @@ async def demo(config, args):
                         fast=args.fast,
                         seconds=args.seconds or 60,
                         mappings=mappings,
+                        terms=terms,
                         indicator=indicator,
                         on_draft=lambda text: note(f"Draft: {text}"),
                     )
@@ -346,8 +347,8 @@ async def correct(config, path, text):
     from .vocabulary import load as load_vocabulary
     from .vocabulary import path_for
 
-    mappings = await asyncio.to_thread(load_vocabulary, path_for(path))
-    corrector = Corrector(settings, terms=mappings.values())
+    mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(path))
+    corrector = Corrector(settings, terms=[*mappings.values(), *terms])
     started = time.monotonic()
     corrector.start()
     try:
@@ -356,12 +357,15 @@ async def correct(config, path, text):
         result = await corrector.finish(text)
     finally:
         await corrector.close()
+    result, spoken = corrector.split(result)
     print(result)
     report = {
         "engine": settings["engine"],
         "model": settings["model"],
         "warm_seconds": round(warm, 3),
     }
+    if spoken:
+        report["instructions"] = spoken
     note(json.dumps({**report, **corrector.metrics}))
     return 1 if corrector.error else 0
 
@@ -514,7 +518,8 @@ async def dispatch(args):
                 checks[check] = False
                 error = error or str(exc)
                 note(str(exc))
-        if config.output == "keymasq":
+        # Clipboard-only delivery works without a Keymasq session.
+        if config.output == "keymasq" and not (settings and config.insert == "clipboard"):
             from .output import Session
 
             try:

@@ -1,4 +1,4 @@
-"""User-confirmed text corrections, applied before output playback."""
+"""Known terms, which are spelling hints, and user-confirmed replacements, which always apply."""
 
 import fcntl
 import os
@@ -41,15 +41,30 @@ def validate(mappings):
     return mappings
 
 
+def validate_terms(terms):
+    if not isinstance(terms, list) or len(terms) > 256:
+        raise ValueError("Vocabulary terms must be a list of at most 256 names")
+    for term in terms:
+        if (
+            not isinstance(term, str)
+            or not term.strip()
+            or len(term) > 100
+            or any(unicodedata.category(c).startswith("C") for c in term)
+        ):
+            raise ValueError("Vocabulary terms must be 1–100 characters without control characters")
+    return terms
+
+
 def load(path):
+    """Return the replacements and terms of a vocabulary file."""
     try:
         with Path(path).open("rb") as file:
             data = tomllib.load(file)
     except FileNotFoundError:
-        return {}
-    if set(data) != {"replacements"}:
-        raise ValueError("Vocabulary TOML must contain only a [replacements] table")
-    return validate(data["replacements"])
+        return {}, []
+    if not set(data) <= {"terms", "replacements"}:
+        raise ValueError("Vocabulary TOML may contain only terms and a [replacements] table")
+    return validate(data.get("replacements", {})), validate_terms(data.get("terms", []))
 
 
 def update(path, additions=None, *, remove=None, force=False):
@@ -58,7 +73,7 @@ def update(path, additions=None, *, remove=None, force=False):
     fd = os.open(str(path) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
     with os.fdopen(fd, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        mappings = load(path)
+        mappings, terms = load(path)
         if remove is not None:
             keys = [key for key in mappings if normalized(key) == normalized(remove)]
             if not keys:
@@ -76,7 +91,8 @@ def update(path, additions=None, *, remove=None, force=False):
                 del mappings[existing]
             mappings[source.strip()] = target.strip()
         validate(mappings)
-        atomic_write(path, tomli_w.dumps({"replacements": mappings}))
+        document = {"terms": terms} if terms else {}
+        atomic_write(path, tomli_w.dumps({**document, "replacements": mappings}))
     return mappings
 
 

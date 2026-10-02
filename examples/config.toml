@@ -8,7 +8,7 @@ threads = 4
 transcription_delay_ms = 480 # lower emits earlier, with possible accuracy loss
 idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
 
-# Only with the #qwen package. Vocabulary and correction terms are spelling hints.
+# Only with the #qwen package. Vocabulary terms are spelling hints.
 [backends.qwen-local]
 chunk_ms = 160
 idle_timeout_seconds = 0
@@ -28,8 +28,9 @@ api_key_file = "~/.config/voxmasq/credentials/inworld-api"
 chunk_ms = 80 # 160 also supported; audio is 16 kHz
 
 [keymasq]
-insert = "paste" # with correction: copy, then press paste_shortcut; "type" types the text
+insert = "paste" # with correction: copy, then press paste_shortcut; "type" types the text; "clipboard" only copies
 paste_shortcut = "shift+insert" # pastes in terminals and GUI apps; try "ctrl+v" or "ctrl+shift+v"
+paste_settle_ms = 150 # wait after pasting before instruction controls such as send's Enter
 trailing_space = true # separate completed recordings; false disables
 ordered = true # live typing (correction off) of append-only backends
 down_ms = 2
@@ -39,6 +40,7 @@ pause_ms = 2
 enabled = true # the overlay replaces all but error notifications while it runs
 
 # Correct the draft after stop. Sends draft text, not audio, to the engine's provider.
+# Names to spell correctly are terms in vocabulary.toml, next to this file.
 # pi and Claude Code are not packaged; install and log in to them separately.
 [correction]
 enabled = true # false types text live while you speak instead
@@ -47,9 +49,15 @@ engine = "pi" # or "claude"
 # model = "openai-codex/gpt-6-sol" # claude default: "claude-opus-5-5"
 # reasoning = "off" # pi: off, minimal, low, medium, high; claude: low (default), medium, high, max
 fast = true # pi only: request OpenAI's priority service tier
-terms = [] # extra names to spell correctly; vocabulary targets are always included
 timeout_seconds = 20 # 1-300; on timeout the uncorrected draft is delivered
 batch_seconds = 30 # Voxtral only: correct finished sentences while speaking; 0 disables
+
+# Spoken instructions at the start or end of a dictation, with correction on,
+# are files in the instructions folder next to this one, one NAME.toml each,
+# such as instructions/guild.toml. Built in: "send" at the end presses Enter;
+# "type", "type out", "copy", and "to clipboard" at the start choose the insert
+# mode. A copy.toml with say = [] turns that one off; a paste.toml with
+# say = ["paste"] turns on the built-in paste instruction.
 
 # Recording overlay; needs a compositor with wlr-layer-shell (not GNOME).
 [overlay]

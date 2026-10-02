@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import copy
+import dataclasses
 import json
 import os
 import signal
@@ -9,13 +10,16 @@ import time
 import uuid
 
 from .backends import BACKENDS
-from .config import load, runtime_dir, save
+from .config import load, load_instructions, runtime_dir, save
 from .indicator import Indicator
 from .notifications import Notifications
 from .process import instance_lock
 from .recording import record
 from .vocabulary import load as load_vocabulary
 from .vocabulary import path_for
+from .watch import changes
+
+DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
 
 
 class Daemon:
@@ -76,9 +80,8 @@ class Daemon:
             if sink is not None:
                 options["sink"] = sink
             else:
-                mappings = await asyncio.to_thread(load_vocabulary, path_for(self.path))
-                if mappings:
-                    options["mappings"] = mappings
+                mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+                options.update(mappings=mappings, terms=terms)
             attempted_inference = True
             result = await record(
                 self.config,
@@ -97,11 +100,12 @@ class Daemon:
                 elif self.config.corrector() is None:
                     done = "Typed"  # typed live while recording
                 else:
-                    done = "Pasted" if self.config.insert == "paste" else "Typed"
+                    done = DELIVERED.get(result.get("insert"), "Done")
                 if result.get("correction_error"):
-                    self.indicator.show("error", f"{done} uncorrected")
-                else:
-                    self.indicator.show("done", done)
+                    done += " uncorrected"
+                if result.get("instructions"):
+                    done += " · " + ", ".join(result["instructions"])
+                self.indicator.show("error" if result.get("correction_error") else "done", done)
             if not self.overlay_active():
                 self.notifications.show("Finished")
         except asyncio.CancelledError:
@@ -128,6 +132,30 @@ class Daemon:
         finally:
             self.set_state(
                 "error" if self.error and attempted_inference and not self.backend.ready else "idle"
+            )
+
+    async def watch_instructions(self):
+        """Apply saved changes to spoken instruction files without a restart."""
+        folder = self.path.parent / "instructions"
+        try:
+            folder.parent.mkdir(parents=True, exist_ok=True)
+            async for _ in changes(folder, ".toml"):
+                # Recordings keep the configuration they started with.
+                async with self.lock:
+                    try:
+                        instructions = await asyncio.to_thread(load_instructions, folder)
+                        config = dataclasses.replace(self.config, instructions=instructions)
+                        config.validate_instructions()
+                    except (OSError, ValueError) as error:
+                        message = f"Spoken instructions not loaded: {error}"
+                    else:
+                        self.config = config
+                        message = "Spoken instructions loaded"
+                print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
+                self.notifications.show(message)
+        except Exception as error:
+            print(
+                f"Voxmasq: not watching spoken instructions: {error}", file=sys.stderr, flush=True
             )
 
     async def evict_idle_backend(self):
@@ -235,7 +263,8 @@ class Daemon:
                 elif "config" in request:
                     from .config import Config
 
-                    config = Config(**request["config"])
+                    # Instructions are not sent; keep the ones just read from their files.
+                    config = Config(**request["config"], instructions=config.instructions)
                 config.validate()
                 target = request.get("backend_name")
                 if target is not None and target != self.config.backend:
@@ -317,6 +346,7 @@ class Daemon:
                 loop.add_signal_handler(sig, self.shutdown.set)
             opener = asyncio.create_task(self.initialize_backend())
             stopper = asyncio.create_task(self.shutdown.wait())
+            watcher = asyncio.create_task(self.watch_instructions())
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
                 if opener in done:
@@ -339,7 +369,8 @@ class Daemon:
             finally:
                 opener.cancel()
                 stopper.cancel()
-                await asyncio.gather(opener, stopper, return_exceptions=True)
+                watcher.cancel()
+                await asyncio.gather(opener, stopper, watcher, return_exceptions=True)
                 server.close()
                 await server.wait_closed()
                 for client in list(self.clients):

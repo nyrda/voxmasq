@@ -24,6 +24,7 @@ async def record(
     fast=False,
     seconds=60,
     mappings=None,
+    terms=(),
     sink=None,
     indicator=None,
     on_draft=None,
@@ -33,6 +34,8 @@ async def record(
     seconds = min(seconds, spec.max_seconds)
     mappings = mappings or {}
     replacer = Replacer(mappings)
+    # Spelling hints for recognition and correction.
+    hints = [*mappings.values(), *terms]
     started = time.monotonic()
     first_text = None
     audio_seconds = 0.0
@@ -47,7 +50,7 @@ async def record(
     if settings:
         from .correction import Corrector
 
-        corrector = Corrector(settings, terms=mappings.values())
+        corrector = Corrector(settings, terms=hints)
     # Without correction, text is typed while recording, as it is recognized.
     live = corrector is None
     if sink is not None:
@@ -143,8 +146,7 @@ async def record(
         await backend.prepare()
         await output.open()
         if spec.term_hints:
-            terms = [*mappings.values(), *config.correction.get("terms", [])]
-            await backend.begin(emit, terms=terms)
+            await backend.begin(emit, terms=hints)
         else:
             await backend.begin(emit)
         if source is None:
@@ -179,13 +181,19 @@ async def record(
                 print(flush=True)
         else:
             text = current().strip()
+            spoken = []
             if text:
                 state("correcting")
                 remainder = draft[queued:].strip() if snapshot is None else text
                 text = await corrector.finish(remainder)
                 metrics.update(corrector.metrics)
+                text, spoken = corrector.split(text)
+                if spoken:
+                    metrics["instructions"] = spoken
             state("draining")
-            await output.deliver(text)
+            await output.deliver(text, [settings["instructions"][name] for name in spoken])
+            if output.inserted:
+                metrics["insert"] = output.inserted
         success = True
         return {
             "audio_seconds": round(audio_seconds, 3),

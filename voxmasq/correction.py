@@ -3,7 +3,8 @@
 The session starts with the recording and sends a short warm-up turn, so the
 process, login, and connection are ready when dictation stops. Drafts arrive as
 chunks: about every `batch_seconds` of audio for append-only backends, and the
-remainder at stop. The model replies with a patch instead of rewritten text.
+remainder at stop. The model replies with a patch instead of rewritten text,
+and lists the spoken instructions it heard, such as "send".
 """
 
 import asyncio
@@ -14,6 +15,7 @@ import re
 import time
 from pathlib import Path
 
+from . import instructions
 from .process import terminate
 
 FAST_EXTENSION = Path(__file__).with_name("pi_fast.ts")
@@ -44,9 +46,10 @@ old text -> new text
 - List edits in draft order. Write an empty patch if nothing needs fixing."""
 
 
-def system_prompt(terms):
+def system_prompt(terms, catalog=None):
     unique = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
-    return PROMPT.format(terms=", ".join(unique) if unique else "none listed")
+    text = PROMPT.format(terms=", ".join(unique) if unique else "none listed")
+    return text + instructions.prompt(catalog) if catalog else text
 
 
 def apply_patch(chunk, reply):
@@ -232,12 +235,12 @@ class Corrector:
 
     def __init__(self, settings, terms=()):
         self.settings = settings
-        self.session = SESSIONS[settings["engine"]](
-            settings, system_prompt([*terms, *settings["terms"]])
-        )
+        self.catalog = settings.get("instructions") or {}
+        self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
         self.starting = None
         self.chunks = []
         self.results = {}
+        self.spoken = {}
         self.queue = None
         self.worker = None
         self.error = None
@@ -268,6 +271,10 @@ class Corrector:
             reply = await self.session.ask(f"<draft>{chunk}</draft>")
             text, applied, skipped = apply_patch(chunk, reply)
             self.results[index] = text
+            if self.catalog:
+                # Without a usable list, the configured phrases are matched exactly.
+                with contextlib.suppress(ValueError):
+                    self.spoken[index] = instructions.parse(reply, self.catalog)
             self.metrics["correction_chunks"] += 1
             self.metrics["correction_edits"] += applied
             self.metrics["correction_skipped_edits"] += skipped
@@ -287,6 +294,13 @@ class Corrector:
         if self.error:
             self.metrics["correction_error"] = self.error
         return " ".join(self.results.get(i, chunk) for i, chunk in enumerate(self.chunks)).strip()
+
+    def split(self, text):
+        """Remove spoken instructions from the finished text; return it and their names."""
+        if not self.catalog or not text:
+            return text, []
+        last = len(self.chunks) - 1
+        return instructions.resolve(text, self.catalog, self.spoken.get(0), self.spoken.get(last))
 
     async def close(self):
         for task in (self.worker, self.starting):

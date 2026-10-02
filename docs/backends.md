@@ -79,7 +79,7 @@ first dictation, warms up on a second of silence, and stays loaded by default;
 `idle_timeout_seconds` unloads it as for `voxtral-local`. `doctor` checks for a
 ROCm GPU without loading the model.
 
-Your vocabulary targets and `[correction]` terms are given to the model as
+Your vocabulary terms and replacement targets are given to the model as
 spelling hints with each recording, entirely on your machine. They bias
 recognition toward those spellings without forcing them. The draft shows the
 model's current hypothesis, updated about once a second from roughly two

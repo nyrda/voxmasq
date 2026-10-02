@@ -46,15 +46,17 @@ def test_prefix_buffer_and_no_cascading_or_subword_matches():
 
 def test_atomic_storage_conflicts_and_normalized_removal(tmp_path):
     path = tmp_path / "vocabulary.toml"
-    assert load(path) == {}
+    assert load(path) == ({}, [])
+    # Hand-written terms survive replacement updates.
+    path.write_text('terms = ["Hyprland"]\n')
     update(path, {"key mask": "Keymasq"})
     update(path, {"vox mask": "Voxmasq"})
     with pytest.raises(ValueError, match="already maps"):
         update(path, {"KEY  MASK": "Other"})
-    assert load(path) == {"key mask": "Keymasq", "vox mask": "Voxmasq"}
+    assert load(path) == ({"key mask": "Keymasq", "vox mask": "Voxmasq"}, ["Hyprland"])
     update(path, {"KEY MASK": "Other"}, force=True)
     update(path, remove="key mask")
-    assert load(path) == {"vox mask": "Voxmasq"}
+    assert load(path) == ({"vox mask": "Voxmasq"}, ["Hyprland"])
     assert path.stat().st_mode & 0o777 == 0o600
 
 
@@ -64,6 +66,16 @@ def test_atomic_storage_conflicts_and_normalized_removal(tmp_path):
 def test_invalid_rules(rules):
     with pytest.raises(ValueError):
         validate(rules)
+
+
+@pytest.mark.parametrize(
+    "text", ['terms = [""]', 'terms = ["a\\u001b"]', 'terms = "Keymasq"', "[terms]\na = 1"]
+)
+def test_invalid_terms(tmp_path, text):
+    path = tmp_path / "vocabulary.toml"
+    path.write_text(text)
+    with pytest.raises(ValueError, match="terms"):
+        load(path)
 
 
 def test_word_selection_preserves_surrounding_punctuation():
@@ -153,7 +165,7 @@ async def test_guided_training_repetitions_sentence_trial_and_save(
     monkeypatch.setattr(cli.TrainingSession, "capture", capture)
     monkeypatch.setattr(cli.TrainingSession, "close", close)
     assert await teach(tmp_path / "config.toml", "Keymasq") == 0
-    assert load(tmp_path / "vocabulary.toml") == {"key mask": "Keymasq", "keymas": "Keymasq"}
+    assert load(tmp_path / "vocabulary.toml") == ({"key mask": "Keymasq", "keymas": "Keymasq"}, [])
     output = capsys.readouterr().out
     assert "Try Keymasq now." in output
     assert "Mapping: 'key mask' → 'Keymasq'" in output

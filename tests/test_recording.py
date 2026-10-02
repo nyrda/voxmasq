@@ -202,7 +202,7 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
     backend.loaded.set()
 
     async def finish():
-        for version in ("Send it to key", "Send it to key mask."):
+        for version in ("Send it to key", "Send it to key mask, send."):
             backend.emit(Transcript(version) if revisable else version[len("Send it to key") :])
             # Revisions and deltas while flushing never reach the focused application.
             assert sent == []
@@ -217,7 +217,7 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
             emit("Send it to key")
 
     backend.begin = begin
-    await record(
+    result = await record(
         Config(keymasq={"session_socket": "/unused"}, correction={"timeout_seconds": 2}),
         backend,
         asyncio.Event(),
@@ -226,7 +226,12 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
         fast=True,
         mappings={"key mask": "Keymasq"},
     )
-    assert sent == [("clipboard", "Send it to Keymasq. "), ("keymasq", "<shortcut:shift+insert>")]
+    # Without a correction engine, the spoken send is matched exactly.
+    assert sent == [
+        ("clipboard", "Send it to Keymasq"),
+        ("keymasq", "<shortcut:shift+insert><wait:150><enter>"),
+    ]
+    assert result["instructions"] == ["send"] and result["insert"] == "paste"
 
 
 @pytest.mark.asyncio

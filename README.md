@@ -192,8 +192,15 @@ With correction on, the default, nothing reaches the focused application while
 you speak. After stop, Voxmasq copies the final text to the clipboard and
 primary selection, then Keymasq presses Shift+Insert, which pastes in terminals
 and most GUI apps. Set `insert = "type"` under `[keymasq]` to have Keymasq type
-the text instead, or change `paste_shortcut`. See
-[paste and typing](docs/keymasq.md#paste-and-typing).
+the text instead, `insert = "clipboard"` to only copy it, or change
+`paste_shortcut`. See [paste and typing](docs/keymasq.md#paste-and-typing).
+
+Spoken instructions at the start or end of a dictation change its delivery.
+End with "send" to press Enter, start with "type out" to type instead of
+pasting, or with "copy" to only copy. Define your own, such as "guild chat"
+running a saved Keymasq macro before the text, each in its own file under
+`~/.config/voxmasq/instructions/`. See
+[spoken instructions](docs/keymasq.md#spoken-instructions).
 
 With correction off, Keymasq types text into the focused application as it is
 recognized, and the clipboard is not used. See
@@ -226,6 +233,8 @@ the demo, stop the service with `systemctl --user stop voxmasq.service`.
   in whitespace; disable with `trailing_space = false` under `[keymasq]`.
 - Pasting replaces your clipboard and primary selection with the dictation.
   It needs a Wayland session for `wl-copy`.
+- Spoken instructions need correction on. A recognized "send" presses Enter;
+  if correction fails, configured phrases are matched exactly.
 - With live typing, Muse and Inworld revise earlier words through Backspace
   corrections. Keep focus and the cursor at the dictation's end until playback
   finishes, and do not edit mid-dictation.
@@ -280,7 +289,9 @@ run the command again. Switching to the API releases the local worker and its GP
 memory.
 
 Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME` when
-set. Restart the service after editing the file by hand. See the
+set, and spoken instructions in the `instructions` folder beside it. Restart the
+service after editing `config.toml` by hand; instruction files apply when saved.
+See the
 [example configuration](examples/config.toml) for the full set of keys. Use
 `output = "stdout"` to print transcripts instead of pasting or typing through Keymasq.
 
@@ -330,19 +341,18 @@ uncorrected draft is pasted and the overlay says so. Test the pass directly:
 voxmasq correct "the draft I want to check"
 ```
 
-Settings live under `[correction]`. For example, to use Claude Code, add terms
-the model should know, or turn correction off:
+Settings live under `[correction]`. For example, to use Claude Code, or turn
+correction off:
 
 ```toml
 [correction]
 enabled = true
 engine = "claude"
-terms = ["Voxmasq", "PipeWire"]
 ```
 
 With `enabled = false`, Voxmasq types text live while you speak, as described
-in [live typing](docs/keymasq.md#live-typing). Vocabulary replacement targets
-are always included as known terms. See the
+in [live typing](docs/keymasq.md#live-typing). Names the model should know are
+[vocabulary terms](#correct-names-and-spellings). See the
 [example configuration](examples/config.toml) for every key and
 [architecture](docs/architecture.md#correction-pass) for details. The systemd
 service must find the engine on its `PATH`; if it does not, set `command` to
@@ -350,7 +360,16 @@ the absolute path.
 
 ### Correct names and spellings
 
-Add a vocabulary mapping or train one interactively:
+List names and words you often say as terms in
+`~/.config/voxmasq/vocabulary.toml`. They are spelling hints for the correction
+pass and for `qwen-local` recognition:
+
+```toml
+terms = ["Voxmasq", "PipeWire", "Hyprland"]
+```
+
+For a mishearing that should always be rewritten, add a replacement or train
+one interactively:
 
 ```sh
 voxmasq vocabulary add "key mask" "Keymasq"
@@ -358,10 +377,10 @@ voxmasq vocabulary teach "Keymasq"
 ```
 
 Training uses the running daemon. It collects repeated phrases and a sentence,
-lets you mark incorrect words, and previews corrections before saving. Mappings
-live in `~/.config/voxmasq/vocabulary.toml` and apply to the next dictation.
-Replacements run on the draft before the correction pass, and their targets
-are passed to it as known terms.
+lets you mark incorrect words, and previews corrections before saving.
+Replacements run on the draft before the correction pass, also with correction
+off, and their targets count as terms. Changes to the file apply to the next
+dictation.
 See [vocabulary and training](docs/vocabulary.md) for matching rules and controls.
 
 ### Overlay

@@ -76,30 +76,51 @@ async def keymasq(path, received, *, complete=True):
     return await asyncio.start_unix_server(client, path=path)
 
 
+GUILD = {"before": "<macro:Guild chat>"}
+SEND = {"after": "<enter>"}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "insert, typed",
+    "insert, instructions, text, copied, typed",
     [
-        ("paste", "<shortcut:shift+insert>"),
-        ("type", "Run \\<enter> now. "),
+        ("paste", [], "Run <enter>\nnow.", "Run <enter> now. ", "<shortcut:shift+insert>"),
+        ("type", [], "Run <enter>\nnow.", "Run <enter> now. ", "Run \\<enter> now. "),
+        # Instruction controls end the dictation, so no separating space is added.
+        (
+            "paste",
+            [GUILD, SEND],
+            "Hi.",
+            "Hi.",
+            "<macro:Guild chat><shortcut:shift+insert><wait:150><enter>",
+        ),
+        ("paste", [{"insert": "type"}, SEND], "a <b>", "a <b>", "a \\<b><enter>"),
+        ("paste", [SEND], "", None, "<enter>"),
+        # Clipboard mode sends nothing to Keymasq, not even instruction controls.
+        ("type", [GUILD, {"insert": "clipboard"}], "Hi.", "Hi.", None),
+        ("clipboard", [], "Hi.", "Hi.", None),
     ],
 )
-async def test_final_transcript_is_copied_then_pasted_or_typed(tmp_path, clipboard, insert, typed):
+async def test_final_transcript_is_copied_then_inserted(
+    tmp_path, clipboard, insert, instructions, text, copied, typed
+):
     received = []
     path = tmp_path / "session.sock"
     async with await keymasq(path, received):
         output = Output(Config(keymasq={"session_socket": str(path), "insert": insert}))
         try:
-            await asyncio.wait_for(output.deliver("Run <enter>\nnow."), 2)
+            await asyncio.wait_for(output.deliver(text, instructions), 2)
         finally:
             await output.close()
     # Both selections hold the text before Keymasq presses the paste shortcut.
-    assert clipboard() == [
-        "--type text/plain;charset=utf-8|Run <enter> now. ",
-        "--primary --type text/plain;charset=utf-8|Run <enter> now. ",
-    ]
-    assert [(r["text"], r["track"], r["ordered"]) for r in received] == [(typed, True, True)]
-    assert output.chars == len("Run <enter> now. ")
+    selections = ("--type", "--primary --type")
+    assert clipboard() == (
+        [f"{flags} text/plain;charset=utf-8|{copied}" for flags in selections] if copied else []
+    )
+    assert [(r["text"], r["track"], r["ordered"]) for r in received] == (
+        [(typed, True, True)] if typed else []
+    )
+    assert output.chars == len(copied or "")
 
 
 @pytest.mark.asyncio

@@ -124,38 +124,58 @@ async def copy(text):
 
 
 class Output:
-    """Deliver one finished transcript: stdout, or clipboard plus Keymasq paste or typing."""
+    """Deliver one finished transcript: stdout, the clipboard, or clipboard plus Keymasq.
+
+    Spoken instructions add their configured Keymasq controls around the
+    pasted or escaped text and can choose how it is inserted.
+    """
 
     def __init__(self, config):
         self.config = config
         self.session = None
         self.chars = 0
+        self.inserted = None
 
     async def open(self):
         return self
 
-    async def deliver(self, text):
+    async def deliver(self, text, instructions=()):
         if self.config.output != "keymasq":
             if text:
                 print(text, flush=True)
             self.chars = len(text)
             return
-        if not text:
-            return
+        insert = self.config.insert
+        for instruction in instructions:
+            insert = instruction.get("insert", insert)
+        before = "".join(i.get("before", "") for i in instructions)
+        after = "".join(i.get("after", "") for i in instructions)
         text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
-        if self.config.keymasq.get("trailing_space", True) and not text[-1].isspace():
+        # Separate consecutive dictations, unless the controls already end this one.
+        spacing = self.config.keymasq.get("trailing_space", True) and insert != "clipboard"
+        if text and spacing and not (before or after) and not text[-1].isspace():
             text += " "
-        await copy(text)
-        self.chars = len(text)
-        paste = self.config.insert == "paste"
+        if text:
+            await copy(text)
+            self.chars = len(text)
+            self.inserted = insert
+        if insert == "clipboard" or not (text or before or after):
+            return
+        if not text:
+            body = ""
+        elif insert == "paste":
+            body = f"<shortcut:{self.config.paste_shortcut}>"
+            # Applications read pasted text asynchronously; let it land before Enter.
+            if after and self.config.paste_settle_ms:
+                body += f"<wait:{self.config.paste_settle_ms}>"
+        else:
+            body = literal_text(text)
         try:
             self.session = await Session().connect(self.config.keymasq_socket())
             response = await self.session.request(
                 {
                     "command": "type_text",
-                    "text": f"<shortcut:{self.config.paste_shortcut}>"
-                    if paste
-                    else literal_text(text),
+                    "text": before + body + after,
                     "track": True,
                     "ordered": True,
                     "cancel_on_disconnect": True,
@@ -170,6 +190,8 @@ class Output:
                 )
             await self.session.completion(playback_id)
         except Exception as error:
+            if not text:
+                raise
             raise RuntimeError(f"Transcript is on the clipboard, but {error}") from error
 
     async def close(self):

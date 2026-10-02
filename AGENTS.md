@@ -8,8 +8,10 @@ The daemon captures audio through PipeWire and shows the backend's draft in a
 layer-shell overlay. With correction on (default), nothing is typed while
 recording: after stop, pi or Claude Code patches the draft, then the final text
 is delivered once, copied to the clipboard and pasted or typed through an
-existing Keymasq session, or printed to stdout. With correction off, text is
-typed live through Keymasq or printed to stdout as it is recognized. CLI recording
+existing Keymasq session, or printed to stdout. Spoken instructions at the start
+or end, such as "send", add Keymasq controls or choose paste, typing, or
+clipboard only. With correction off, text is typed live through Keymasq or
+printed to stdout as it is recognized. CLI recording
 controls use a private Unix socket. The terminal demo shares the daemon's
 recording pipeline.
 
@@ -18,7 +20,7 @@ recording pipeline.
 - `voxtral-local`: Voxtral Mini Realtime 4B Q4_K through voxtral.cpp and Vulkan.
   Nix supplies the native runtime and model.
 - `qwen-local`: Qwen3-ASR 1.7B through patched qwen-asr on ROCm, only in the
-  optional `#qwen` package. Vocabulary and correction terms are spelling hints.
+  optional `#qwen` package. Vocabulary terms are spelling hints.
 - `voxtral-api`: hosted Voxtral through Mistral, using an API key. The API-only
   Nix package has no local inference dependencies.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
@@ -28,17 +30,20 @@ recording pipeline.
   or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
-TOML with backend settings under `[backends.NAME]`. See `docs/architecture.md`
+TOML with backend settings under `[backends.NAME]` and one
+`instructions/NAME.toml` file per spoken instruction. See `docs/architecture.md`
 for lifecycle and protocol details.
 
 ## Code structure
 
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
-- `voxmasq/daemon.py`: control socket and recording lifecycle.
+- `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
+  and inotify reloading of spoken instruction files.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
 - `voxmasq/backends/`: backend registry and inference adapters.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   and the pi priority-tier extension.
+- `voxmasq/instructions.py`: built-in spoken instructions and edge matching.
 - `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)

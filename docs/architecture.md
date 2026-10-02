@@ -39,6 +39,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `cli.py` parses commands and provides the interactive configuration and demo.
 - `config.py` validates and atomically saves Voxmasq settings and private credentials.
 - `daemon.py` owns the control socket, selected backend, and recording state.
+- `watch.py` reads inotify events for a folder and reports changes once saves settle.
 - `recording.py` coordinates capture, backend, draft, correction, output, flush, and cancellation.
 - `audio.py` captures 16 or 24 kHz mono float PCM or replays a WAV with sample-count pacing.
 - `backends/` contains descriptors and independently imported inference adapters.
@@ -47,10 +48,11 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `training.py` owns private training recordings on the daemon connection.
 - `notifications.py` sends optional desktop state notifications asynchronously.
 - `correction.py` runs the warm pi or Claude Code session and applies its patches.
+- `instructions.py` holds the built-in spoken instructions, their prompt section, and the edge matching that removes them from the text.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority service tier.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
-- `output.py` delivers the final text once (`Output`: stdout, or clipboard plus Keymasq paste or typing) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
+- `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
 - `native/` contains the worker and maintained patches to pinned voxtral.cpp.
 - `nix/` pins the native runtime, model, and optional test sample.
 
@@ -125,7 +127,7 @@ with unrelated clients.
 `qwen-local` reuses this protocol with its own worker, `qwen-live-worker`,
 built from pinned qwen-asr on ROCm. Its handshake is `qwen-1`. A recording
 reset carries a length-prefixed UTF-8 prompt with spelling hints from the
-vocabulary and correction terms. Audio is acknowledged as soon as it is
+vocabulary terms and replacement targets. Audio is acknowledged as soon as it is
 appended to qwen-asr's live buffer; a stream thread transcribes in one-second
 chunks with prefix rollback. After each chunk the worker sends the whole
 current hypothesis, committed text plus the unfixed tail, as a `P` event, which
@@ -197,7 +199,8 @@ it and closes capture and the connection or worker. Audio remains in RAM only.
 Overflow fails explicitly. Sample replay uses backpressure at the same queue.
 Local packets are acknowledged after processing; API socket writes use transport
 backpressure.
-With correction on, output sends one request per recording. Live output
+With correction on, output sends at most one request per recording, and none
+in clipboard mode. Live output
 buffering is capped at 16,384 pending characters. Ordered Keymasq playback has
 no artificial duration deadline, but the pending-text bound still applies.
 
@@ -218,6 +221,14 @@ validated decoder cache change and are not enabled by configuration alone.
 Only explicit Voxmasq configuration commands write its TOML/credential files.
 Backend changes persist and apply to the running idle daemon. Configuration is
 strictly validated.
+
+Spoken instructions are user-written files in the `instructions` folder next to
+`config.toml`; Voxmasq never writes them. The daemon watches the folder and its
+parent through inotify, so the folder can be created, removed, or replaced by a
+symlink. Once events settle for 0.1 seconds, it reads every visible `.toml` file
+under the daemon lock and replaces its configuration object, so a running
+recording keeps the instructions it started with. An invalid folder keeps the
+previous instructions. A notification reports either outcome.
 Keymasq configuration and lifecycle are entirely user-owned.
 
 ## Correction pass
@@ -234,7 +245,7 @@ recording, in parallel with capture:
   with no tools, no session persistence, and the configured model and effort.
 
 Both receive a fixed system prompt listing known terms: vocabulary replacement
-targets plus `terms`. A short warm-up turn follows, so process startup, login,
+targets and terms. A short warm-up turn follows, so process startup, login,
 and connection setup overlap speaking. The process runs in a new session with
 `XDG_RUNTIME_DIR` as its working directory and stderr discarded.
 
@@ -250,6 +261,27 @@ up to the last sentence end is queued while recording continues. At stop only
 the remainder is sent, so long dictations wait about as long as short ones.
 `batch_seconds = 0` sends everything at stop. Muse, Inworld, and `qwen-local`
 can revise any part of the draft, so they are corrected in one pass after stop.
+
+With spoken instructions configured, which includes the built-ins, the system
+prompt also lists each instruction's name, edge, and phrases. After the patch,
+every reply lists the instructions it heard as `name: phrase` lines inside
+`<instructions></instructions>`. Start instructions are taken from the first
+chunk's reply and end instructions from the last chunk's. Voxmasq removes a
+reported phrase only when its words, ignoring case and punctuation, sit at that
+edge of the corrected text, in spoken order. A reply without a usable list, a
+failed chunk, or a phrase that does not match falls back to exact matching of
+the configured phrases at that edge, longest phrase first. The model can only
+choose configured instructions; their controls come from the configuration,
+and the dictated text stays escaped or pasted.
+
+Output combines the instructions: every `before` in spoken order, the pasted or
+typed text, then every `after`, in one tracked, ordered request. After a paste
+shortcut it waits `paste_settle_ms` before `after` controls, since applications
+read pasted text asynchronously. The last
+instruction that sets `insert` chooses paste, type, or clipboard; clipboard sends
+nothing to Keymasq. A dictation of only instructions sends just their controls
+and leaves the clipboard unchanged. Result metrics add `instructions`, the
+applied names in spoken order, and `insert`, the mode used for nonempty text.
 
 Stop enters `correcting` and waits up to `timeout_seconds` for all chunks.
 On timeout or error, corrected chunks are kept and the rest stay as drafted.
@@ -274,8 +306,9 @@ layer, with keyboard mode none and an empty input region. It never takes focus
 and passes clicks through. It needs a compositor with wlr-layer-shell, such as
 Hyprland, Sway, niri, or KDE; GNOME does not support it. It shows a waveform
 and a short ticker of the latest draft words, then Correcting, then a green
-Pasted, Typed (also after live typing), or Done, or an amber notice such as Pasted uncorrected or Copied
-to clipboard, and fades out.
+Pasted, Typed (also after live typing), Copied, or Done, followed by applied
+instructions such as · guild, send, or an amber notice such as Pasted
+uncorrected or Copied to clipboard, and fades out.
 
 `[overlay]` sets `enabled`, `style` (`pill`, `wave`, `orb`, or `caption`),
 `position` (`bottom` or `top`), and `margin` in pixels. Without
@@ -304,8 +337,9 @@ desktop service.
 ## Vocabulary and training
 
 Normal recordings load a vocabulary snapshot from beside the selected config,
-then apply a streaming matcher to the draft before correction. The matcher buffers
-possible phrase prefixes and flushes at normal completion. Cancellation drops
+then apply a streaming matcher to the draft before correction. Its terms and
+replacement targets are the spelling hints for recognition and correction. The
+matcher buffers possible phrase prefixes and flushes at normal completion. Cancellation drops
 pending corrections. File reads run outside the event loop; CLI mutations use a
 file lock and atomic replacement.
 

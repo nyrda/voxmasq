@@ -98,8 +98,13 @@ def sample(path, seconds):
     return path
 
 
-async def dictate(tmp_path, capsys, backend, correction, seconds=1):
-    config = Config(output="stdout", correction=correction, overlay={"enabled": False})
+async def dictate(tmp_path, capsys, backend, correction, seconds=1, instructions=None):
+    config = Config(
+        output="stdout",
+        correction=correction,
+        overlay={"enabled": False},
+        instructions=instructions or {},
+    )
     states = []
     result = await asyncio.wait_for(
         record(
@@ -110,6 +115,7 @@ async def dictate(tmp_path, capsys, backend, correction, seconds=1):
             sample=sample(tmp_path / "sample.wav", seconds),
             fast=True,
             mappings={"key mask": "Keymasq"},
+            terms=["Hyprland"],
         ),
         10,
     )
@@ -132,7 +138,8 @@ async def test_warm_session_corrects_final_draft(tmp_path, capsys, engine, name)
     assert calls[0]["message"].startswith("Setup check")
     assert calls[1]["message"] == "<draft>Restart the demon via Keymasq.</draft>"
     assert calls[0]["argv"] == calls[1]["argv"]
-    assert "Keymasq" in calls[0]["argv"][calls[0]["argv"].index("--system-prompt") + 1]
+    prompt = calls[0]["argv"][calls[0]["argv"].index("--system-prompt") + 1]
+    assert "Keymasq" in prompt and "Hyprland" in prompt
 
 
 @pytest.mark.asyncio
@@ -173,16 +180,49 @@ async def test_long_dictation_is_corrected_in_sentence_batches(tmp_path, capsys,
         ({}, "Sure! Here is the corrected text.", "no patch"),
     ],
 )
-async def test_failed_correction_delivers_the_draft(
+async def test_failed_correction_delivers_the_draft_with_exact_instructions(
     tmp_path, capsys, engine, monkeypatch, correction, patch, error
 ):
     command = engine("pi", patch)
     monkeypatch.setenv("DELAY", "2" if "timeout_seconds" in correction else "0")
     out, result, _ = await dictate(
-        tmp_path, capsys, Backend(["Keep this draft."]), {"command": command, **correction}
+        tmp_path, capsys, Backend(["Keep this draft, send."]), {"command": command, **correction}
     )
-    assert out == "Keep this draft.\n"
+    assert out == "Keep this draft\n"
+    assert result["instructions"] == ["send"]
     assert error in result["correction_error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "instructions, out, spoken",
+    [
+        # Misheard phrases are patched, then the quoted instructions are removed.
+        ("guild: In guild chat\nsend: Send", "good morning.\n", ["guild", "send"]),
+        # The model decides a configured phrase is part of the text.
+        ("", "In guild chat, good morning. Send.\n", None),
+        # A quote that is not at its edge falls back to exact matching.
+        ("send: good morning", "In guild chat, good morning.\n", ["send"]),
+    ],
+)
+async def test_model_reports_spoken_instructions(
+    tmp_path, capsys, engine, instructions, out, spoken
+):
+    command = engine(
+        "pi", f"<patch>\ngild -> guild\n</patch>\n<instructions>\n{instructions}\n</instructions>"
+    )
+    guild = {"say": ["guild chat"], "at": "start", "before": "<macro:Guild chat>"}
+    printed, result, _ = await dictate(
+        tmp_path,
+        capsys,
+        Backend(["In gild chat, good morning. Send."]),
+        {"command": command},
+        instructions={"guild": guild},
+    )
+    assert printed == out
+    assert result.get("instructions") == spoken
+    argv = engine.calls()[0]["argv"]
+    assert '"guild chat"' in argv[argv.index("--system-prompt") + 1]
 
 
 @pytest.mark.parametrize(

@@ -1,13 +1,17 @@
 import os
+import re
 import stat
 import tempfile
 import tomllib
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import tomli_w
 
 from .backends import BACKENDS
+from .instructions import merge as merge_instructions
+from .instructions import words
 
 
 def config_dir():
@@ -69,6 +73,7 @@ ENGINES = {
     "claude": ("claude-opus-5-5", "low", ("low", "medium", "high", "max")),
 }
 OVERLAY_STYLES = ("pill", "wave", "orb", "caption")
+INSERT_MODES = ("paste", "type", "clipboard")
 KEYMASQ_FIELDS = {
     "ordered": bool,
     "down_ms": int,
@@ -77,6 +82,7 @@ KEYMASQ_FIELDS = {
     "trailing_space": bool,
     "insert": str,
     "paste_shortcut": str,
+    "paste_settle_ms": int,
 }
 CORRECTION_FIELDS = {
     "enabled": bool,
@@ -85,11 +91,11 @@ CORRECTION_FIELDS = {
     "model": str,
     "reasoning": str,
     "fast": bool,
-    "terms": list,
     "timeout_seconds": int,
     "batch_seconds": int,
 }
 OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
+INSTRUCTION_FIELDS = {"say": list, "at": str, "before": str, "after": str, "insert": str}
 
 
 def check_table(name, table, fields):
@@ -114,6 +120,7 @@ class Config:
     notifications: dict = field(default_factory=dict)
     correction: dict = field(default_factory=dict)
     overlay: dict = field(default_factory=dict)
+    instructions: dict = field(default_factory=dict)
 
     def options(self, name=None):
         name = name or self.backend
@@ -144,6 +151,10 @@ class Config:
     def paste_shortcut(self):
         return self.keymasq.get("paste_shortcut", "shift+insert")
 
+    @property
+    def paste_settle_ms(self):
+        return self.keymasq.get("paste_settle_ms", 150)
+
     def corrector(self):
         """Effective correction settings, or None when disabled."""
         if not self.correction.get("enabled", True):
@@ -156,9 +167,9 @@ class Config:
             "model": self.correction.get("model") or model,
             "reasoning": self.correction.get("reasoning") or reasoning,
             "fast": self.correction.get("fast", True),
-            "terms": list(self.correction.get("terms", [])),
             "timeout_seconds": self.correction.get("timeout_seconds", 20),
             "batch_seconds": self.correction.get("batch_seconds", 30),
+            "instructions": merge_instructions(self.instructions),
         }
 
     def indicator(self):
@@ -203,8 +214,8 @@ class Config:
                 if type(value) is int and value < f.minimum:
                     raise ValueError(f"{key} must be at least {f.minimum}")
         check_table("keymasq", self.keymasq, KEYMASQ_FIELDS)
-        if self.insert not in {"paste", "type"}:
-            raise ValueError("keymasq.insert must be paste or type")
+        if self.insert not in INSERT_MODES:
+            raise ValueError("keymasq.insert must be paste, type, or clipboard")
         if not self.paste_shortcut or any(c in self.paste_shortcut for c in "<> "):
             raise ValueError("keymasq.paste_shortcut must look like shift+insert")
         check_table("correction", self.correction, CORRECTION_FIELDS)
@@ -216,11 +227,6 @@ class Config:
             raise ValueError(
                 f"correction.reasoning for {engine} must be one of {', '.join(ENGINES[engine][2])}"
             )
-        terms = self.correction.get("terms", [])
-        if len(terms) > 256 or not all(
-            isinstance(t, str) and 0 < len(t.strip()) <= 100 for t in terms
-        ):
-            raise ValueError("correction.terms must be at most 256 non-empty strings")
         if not 1 <= self.correction.get("timeout_seconds", 20) <= 300:
             raise ValueError("correction.timeout_seconds must be between 1 and 300")
         check_table("overlay", self.overlay, OVERLAY_FIELDS)
@@ -228,9 +234,47 @@ class Config:
             raise ValueError(f"overlay.style must be one of {', '.join(OVERLAY_STYLES)}")
         if self.overlay.get("position", "bottom") not in {"top", "bottom"}:
             raise ValueError("overlay.position must be top or bottom")
+        self.validate_instructions()
         return self
 
+    def validate_instructions(self):
+        if not isinstance(self.instructions, dict) or len(self.instructions) > 64:
+            raise ValueError("Use at most 64 instruction files")
+        for name, entry in self.instructions.items():
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+                raise ValueError(
+                    f"Instruction file names use letters, digits, - and _: {name}.toml"
+                )
+            check_table(f"instructions/{name}.toml", entry, INSTRUCTION_FIELDS)
+        phrases = {}
+        for name, entry in merge_instructions(self.instructions).items():
+            label = f"instructions/{name}.toml"
+            if entry.get("at") not in {"start", "end"}:
+                raise ValueError(f"{label}: at must be start or end")
+            if entry.get("insert", "paste") not in INSERT_MODES:
+                raise ValueError(f"{label}: insert must be paste, type, or clipboard")
+            if not any(entry.get(key) for key in ("before", "after", "insert")):
+                raise ValueError(f"{label} needs before, after, or insert")
+            for key in ("before", "after"):
+                value = entry.get(key, "")
+                if len(value) > 1000 or any(unicodedata.category(c).startswith("C") for c in value):
+                    raise ValueError(
+                        f"{label}: {key} must be at most 1000 characters without control characters"
+                    )
+            say = entry["say"]
+            if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
+                raise ValueError(f"{label}: say must be at most 16 short phrases")
+            for phrase in say:
+                key = (entry["at"], tuple(words(phrase)))
+                if not key[1]:
+                    raise ValueError(f"{label}: say has a phrase without words")
+                if phrases.setdefault(key, name) != name:
+                    raise ValueError(
+                        f"Instructions {phrases[key]} and {name} share the phrase {phrase!r}"
+                    )
+
     def as_dict(self):
+        """Settings stored in config.toml; instructions have their own files."""
         return {
             "backend": self.backend,
             "microphone": self.microphone,
@@ -243,13 +287,28 @@ class Config:
         }
 
 
+def load_instructions(folder):
+    """Spoken instructions from the folder, one NAME.toml file each; hidden files are skipped."""
+    table = {}
+    for path in sorted(folder.glob("*.toml")):
+        if path.name.startswith("."):
+            continue
+        try:
+            with path.open("rb") as source:
+                table[path.stem] = tomllib.load(source)
+        except tomllib.TOMLDecodeError as error:
+            raise ValueError(f"instructions/{path.name}: {error}") from error
+    return table
+
+
 def load(path=None):
     path = path or config_path()
+    instructions = load_instructions(path.parent / "instructions")
     if not path.exists():
-        return Config().validate()
+        return Config(instructions=instructions).validate()
     try:
         with path.open("rb") as source:
-            return Config(**tomllib.load(source)).validate()
+            return Config(**tomllib.load(source), instructions=instructions).validate()
     except TypeError as error:
         raise ValueError(f"Unknown top-level configuration field in {path}") from error
 

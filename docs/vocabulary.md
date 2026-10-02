@@ -1,15 +1,27 @@
 # Vocabulary
 
-Vocabulary rules correct recognized text before the correction pass, or before
-Voxmasq types it when correction is off. They work with every backend and the terminal demo. They do not
-retrain the speech model. Replacement targets are also given to the
-[correction pass](../README.md#correct-the-transcript) as known terms.
+The vocabulary holds two kinds of entries. Both work with every backend and the
+terminal demo, and neither retrains the speech model.
 
-Mappings live in `~/.config/voxmasq/vocabulary.toml`, respecting `XDG_CONFIG_HOME`.
-With `--config PATH`, the vocabulary file lives beside that configuration file.
-A missing vocabulary file means no replacements.
+- **Terms** are names and words you often say, spelled the way you want them.
+  They are hints: `qwen-local` biases recognition toward them, and the
+  [correction pass](../README.md#correct-the-transcript) uses them to fix
+  mangled names. Nothing is rewritten unless the model decides so.
+- **Replacements** always rewrite a recognized phrase to its target, before
+  the correction pass, or before Voxmasq types it when correction is off.
+  Their targets count as terms too.
+
+Start with terms. Add a replacement for a mishearing that still slips through,
+or when correction is off.
+
+The vocabulary lives in `~/.config/voxmasq/vocabulary.toml`, respecting
+`XDG_CONFIG_HOME`. With `--config PATH`, the vocabulary file lives beside that
+configuration file. A missing vocabulary file means no terms and no
+replacements.
 
 ```toml
+terms = ["Hyprland", "PipeWire", "Keymasq"]
+
 [replacements]
 "key mask" = "Keymasq"
 "vox mask" = "Voxmasq"
@@ -26,7 +38,8 @@ voxmasq vocabulary remove "key mask"
 
 `add` refuses to change an existing mapping to a different target unless you pass
 `--force`. These commands work without the daemon. Writes are atomic and preserve
-other rules. Files created by the CLI have mode 600.
+other rules and the terms, but not comments. Files created by the CLI have mode
+600. `list` shows the terms too; add or remove terms by editing the file.
 
 Hand-editing TOML is supported. Changes apply to the next recording without a
 service restart. Each recording uses a fixed snapshot of its rules. Invalid
@@ -85,7 +98,8 @@ snapshot. With live typing of append-only backends, already typed text is never
 edited. Broad or long rules can therefore add visible latency or replace words
 you intended literally.
 
-Vocabulary supports up to 512 rules. Sources and targets must be nonempty strings
-of at most 200 characters without control characters. Equivalent sources that
+Vocabulary supports up to 512 rules and 256 terms. Sources and targets must be
+nonempty strings of at most 200 characters, and terms of at most 100, without
+control characters. Equivalent sources that
 differ only in capitalization or whitespace cannot appear twice. A pending match
 is bounded to 4096 characters.

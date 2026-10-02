@@ -170,7 +170,7 @@ async def teach(path, target):
     target = target.strip()
     vocab.validate({target: target})
     file = vocab.path_for(path)
-    existing = await asyncio.to_thread(vocab.load, file)
+    existing, _ = await asyncio.to_thread(vocab.load, file)
     session = TrainingSession()
     drafts = {}
     try:
@@ -277,9 +277,10 @@ async def dispatch(args):
         await asyncio.to_thread(vocab.update, file, remove=args.source)
         print(f"Saved {file}")
     else:
-        mappings = await asyncio.to_thread(vocab.load, file)
+        mappings, terms = await asyncio.to_thread(vocab.load, file)
         if args.action == "list":
             print(f"Vocabulary: {file}")
+            print("Terms: " + (", ".join(terms) if terms else "none"))
             for source, target in mappings.items():
                 print(f"{source!r} → {target!r}")
             if not mappings:

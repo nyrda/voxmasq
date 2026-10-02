@@ -56,7 +56,7 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
     config = Config(
         backend="qwen-local",
         output="stdout",
-        correction={"enabled": False, "terms": ["Hyprland", "Keymasq"]},
+        correction={"enabled": False},
     )
     backend = BACKENDS["qwen-local"].create(config)
     sink = CaptureText()
@@ -70,10 +70,11 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
             fast=True,
             sink=sink,
             mappings={"key mask": "Keymasq"},
+            terms=["Hyprland", "Keymasq"],
         )
     finally:
         await backend.close()
-    # Vocabulary targets and correction terms, deduplicated, bias recognition.
+    # Replacement targets and vocabulary terms, deduplicated, bias recognition.
     assert prompt.read_bytes() == b"Preserve spelling: Keymasq, Hyprland"
     assert sink.text == "Send it to Keymasq."
     assert result["inference_seconds"] == 0.5
