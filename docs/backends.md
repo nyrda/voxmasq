@@ -29,6 +29,7 @@ change them, so confirm before use.
 | Backend | Runs on | Audio | Credentials |
 | --- | --- | --- | --- |
 | `voxtral-local` | Your machine (full package only) | 16 kHz, 160 ms chunks by default | None |
+| `qwen-local` | Your AMD GPU through ROCm (`#qwen` package only) | 16 kHz, 160 ms chunks by default | None |
 | `voxtral-api` | Mistral's hosted Voxtral endpoint | 16 kHz, 160 ms chunks | Mistral API key |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | 24 kHz, 80 ms chunks by default | Meta API key |
 | `inworld-api` | Inworld's STT endpoint | 16 kHz, 80 ms chunks | Inworld Basic credentials |
@@ -62,6 +63,33 @@ a Vulkan device without loading the model.
 The local model is natively multilingual: English, Chinese, Hindi, Spanish,
 Arabic, French, Portuguese, Russian, German, Japanese, Korean, Italian, and
 Dutch.
+
+## qwen-local
+
+Qwen3-ASR 1.7B through antirez's qwen-asr C runtime on ROCm, in the optional
+`#qwen` package. Needs a wave32 AMD GPU (RDNA 3, 3.5, or 4), its ROCm driver
+(`amdgpu` with `/dev/kfd`), and about 2.8 GiB VRAM. Tested on an RX 7900 XT.
+Vulkan, NVIDIA, and CPU-only systems are not supported; use `voxtral-local`
+there.
+
+The package pins qwen-asr with two maintained patches: one keeps only the 8-bit
+decoder weights on the GPU, which halves its memory use; the other reports the
+streaming hypothesis for the live draft. The model loads on
+first dictation, warms up on a second of silence, and stays loaded by default;
+`idle_timeout_seconds` unloads it as for `voxtral-local`. `doctor` checks for a
+ROCm GPU without loading the model.
+
+Your vocabulary targets and `[correction]` terms are given to the model as
+spelling hints with each recording, entirely on your machine. They bias
+recognition toward those spellings without forcing them. The draft shows the
+model's current hypothesis, updated about once a second from roughly two
+seconds into the recording; its last words may still change. At stop the
+model's final transcript replaces the draft, like Muse and Inworld revisions.
+Streaming uses about a quarter of real time on an RX 7900 XT.
+
+The model detects the language itself and supports 30 languages, including
+English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,
+Chinese, Japanese, and Korean.
 
 ## voxtral-api
 

@@ -147,14 +147,23 @@ async def test_doctor_reads_actual_keymasq_connection_field(tmp_path, monkeypatc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("code", [0, 1])
-async def test_doctor_checks_vulkan_for_local_backend(code, monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize(
+    "backend,model,worker,flag,check",
+    [
+        ("voxtral-local", "VOXMASQ_MODEL", "voxtral-live-worker", "--check-vulkan", "vulkan"),
+        ("qwen-local", "VOXMASQ_QWEN_MODEL", "qwen-live-worker", "--check-rocm", "rocm"),
+    ],
+)
+async def test_doctor_checks_gpu_for_local_backends(
+    code, backend, model, worker, flag, check, monkeypatch, tmp_path, capsys
+):
     import asyncio
     import json
     from argparse import Namespace
 
     from voxmasq.cli import dispatch
 
-    monkeypatch.setenv("VOXMASQ_MODEL", "/model.gguf")
+    monkeypatch.setenv(model, "/model")
     monkeypatch.setattr("shutil.which", lambda name: "/tool/" + name)
     calls = []
 
@@ -163,7 +172,7 @@ async def test_doctor_checks_vulkan_for_local_backend(code, monkeypatch, tmp_pat
 
         async def communicate(self):
             self.returncode = code
-            return b"", b"no vulkan" if code else b""
+            return b"", b"no gpu" if code else b""
 
     async def spawn(*args, **kwargs):
         calls.append(args)
@@ -171,11 +180,11 @@ async def test_doctor_checks_vulkan_for_local_backend(code, monkeypatch, tmp_pat
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     path = tmp_path / "config.toml"
-    save(Config(backend="voxtral-local", output="stdout"), path)
+    save(Config(backend=backend, output="stdout"), path)
     assert await dispatch(Namespace(command="doctor", config=path)) == (0 if code == 0 else 1)
-    assert calls[0][:2] == ("voxtral-live-worker", "--check-vulkan")
+    assert calls[0][:2] == (worker, flag)
     checks = json.loads(capsys.readouterr().out)["checks"]
-    assert checks["vulkan"] == (code == 0)
+    assert checks[check] == (code == 0)
 
 
 @pytest.mark.asyncio

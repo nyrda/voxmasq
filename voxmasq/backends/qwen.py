@@ -1,0 +1,36 @@
+"""Qwen3-ASR through the patched qwen-asr ROCm runtime, on the local worker protocol."""
+
+import struct
+
+from . import Transcript
+from .local import Backend as LocalBackend
+
+
+class Backend(LocalBackend):
+    worker = "qwen-live-worker"
+    model_env = "VOXMASQ_QWEN_MODEL"
+    protocol = b"qwen-1"
+    missing = "Qwen inference is not installed; install the Voxmasq qwen package"
+
+    def arguments(self):
+        return []
+
+    async def begin(self, emit, terms=()):
+        # Spelling hints bias recognition; they are not forced into the output.
+        unique = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
+        prompt = ("Preserve spelling: " + ", ".join(unique)).encode() if unique else b""
+        await self._begin(emit, struct.pack("<I", len(prompt)) + prompt)
+
+    def stream(self, tag, data):
+        # Each P event is the whole current hypothesis; later ones may revise it,
+        # and the final transcript at flush is authoritative.
+        if tag == "P":
+            self.emit(Transcript(data.decode(errors="replace")))
+
+    async def finish(self):
+        await self._send(0xFFFFFFFF)
+        final = (await self._expect("F")).decode(errors="replace")
+        elapsed = float(await self._expect("D"))
+        self.emit(Transcript(final, final=True))
+        self.emit = lambda text: None
+        return {"inference_seconds": elapsed}

@@ -17,6 +17,8 @@ recording pipeline.
 
 - `voxtral-local`: Voxtral Mini Realtime 4B Q4_K through voxtral.cpp and Vulkan.
   Nix supplies the native runtime and model.
+- `qwen-local`: Qwen3-ASR 1.7B through patched qwen-asr on ROCm, only in the
+  optional `#qwen` package. Vocabulary and correction terms are spelling hints.
 - `voxtral-api`: hosted Voxtral through Mistral, using an API key. The API-only
   Nix package has no local inference dependencies.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
@@ -41,7 +43,7 @@ for lifecycle and protocol details.
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
   and live typing with Backspace patches.
-- `native/`: native worker and patches to pinned voxtral.cpp sources.
+- `native/`: native workers and patches to pinned voxtral.cpp and qwen-asr sources.
 - `nix/`, `flake.nix`: runtime, model, packages, NixOS and Home Manager modules,
   development shell, and checks. `pyproject.toml` holds the version; the flake reads it
   and a test keeps `voxmasq/__init__.py` and `CHANGELOG.md` in step.
@@ -56,6 +58,6 @@ for lifecycle and protocol details.
 - Update behavior docs and examples when user-visible behavior changes.
 - Run Python tools through `nix develop -c`.
 - For code changes, run `nix flake check`, which runs Ruff and pytest.
-  For packaging or native changes, also run `nix build . .#api`.
+  For packaging or native changes, also run `nix build . .#api .#qwen`.
 - Keep verification proportional. Documentation-only edits need a diff review.
   Live inference and desktop checks are described in `docs/validation.md`.

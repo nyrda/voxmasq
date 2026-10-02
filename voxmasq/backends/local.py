@@ -9,6 +9,12 @@ from ..process import terminate
 
 
 class Backend:
+    # Subclasses reuse the worker protocol with another runtime and model.
+    worker = "voxtral-live-worker"
+    model_env = "VOXMASQ_MODEL"
+    protocol = b"1"
+    missing = "Local inference is not installed; install the full Voxmasq Nix package"
+
     def __init__(self, options):
         self.options = options
         self.process = None
@@ -19,11 +25,12 @@ class Backend:
         self.ready = False
         self.startup_seconds = None
 
+    def arguments(self):
+        return [str(self.options["threads"]), str(self.options["transcription_delay_ms"])]
+
     def validate(self):
-        if not shutil.which("voxtral-live-worker") or not os.environ.get("VOXMASQ_MODEL"):
-            raise RuntimeError(
-                "Local inference is not installed; install the full Voxmasq Nix package"
-            )
+        if not shutil.which(self.worker) or not os.environ.get(self.model_env):
+            raise RuntimeError(self.missing)
 
     async def prepare(self):
         self.validate()
@@ -33,17 +40,16 @@ class Backend:
         self.events = asyncio.Queue()
         self.recording_id = 0
         self.process = await asyncio.create_subprocess_exec(
-            "voxtral-live-worker",
-            os.environ["VOXMASQ_MODEL"],
-            str(self.options["threads"]),
-            str(self.options["transcription_delay_ms"]),
+            self.worker,
+            os.environ[self.model_env],
+            *self.arguments(),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
         )
         self.reader_task = asyncio.create_task(self._read())
         try:
             async with asyncio.timeout(90):
-                if await self._expect("H") != b"1":
+                if await self._expect("H") != self.protocol:
                     raise RuntimeError("Unsupported native worker protocol")
                 await self._expect("L")
                 self.startup_seconds = float(await self._expect("R"))
@@ -68,8 +74,8 @@ class Backend:
                 if rid != self.recording_id:
                     raise RuntimeError("Unexpected native recording ID")
                 data = payload[5:]
-                if tag == "T":
-                    self.emit(self.decoder.decode(data))
+                if tag in ("T", "P"):
+                    self.stream(tag, data)
                 else:
                     self.events.put_nowait((tag, data))
         except Exception as error:
@@ -90,11 +96,18 @@ class Backend:
         self.process.stdin.write(struct.pack("<I", count) + pcm)
         await self.process.stdin.drain()
 
+    def stream(self, tag, data):
+        # Text events arrive between acknowledgements and go straight to the recording.
+        self.emit(self.decoder.decode(data))
+
     async def begin(self, emit):
+        await self._begin(emit)
+
+    async def _begin(self, emit, reset=b""):
         self.emit = emit
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.processed = 0
-        await self._send(0)
+        await self._send(0, reset)
         await self._expect("S")
 
     async def send(self, pcm):

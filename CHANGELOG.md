@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Optional `qwen-local` backend in the new `#qwen` package: Qwen3-ASR 1.7B
+  through a pinned, patched qwen-asr runtime on ROCm for wave32 AMD GPUs,
+  using about 2.8 GiB VRAM. Vocabulary and correction terms are passed as
+  spelling hints, the draft shows the revisable hypothesis about once a
+  second, and `doctor` checks for a ROCm GPU. The default package is unchanged.
 - With correction on, the new default, dictation is no longer typed while you
   speak. The backend's text is a draft shown in an overlay; after stop, the
   final text is delivered once, and Muse and Inworld revisions update only the

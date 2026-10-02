@@ -1,0 +1,82 @@
+diff --git a/qwen_asr.c b/qwen_asr.c
+index 3f1acff..1294187 100644
+--- a/qwen_asr.c
++++ b/qwen_asr.c
+@@ -33,6 +33,11 @@ void qwen_set_token_callback(qwen_ctx_t *ctx, qwen_token_cb cb, void *userdata)
+     ctx->token_cb_userdata = userdata;
+ }
+ 
++void qwen_set_partial_callback(qwen_ctx_t *ctx, qwen_partial_cb cb, void *userdata) {
++    ctx->partial_cb = cb;
++    ctx->partial_cb_userdata = userdata;
++}
++
+ static const char *QWEN_SUPPORTED_LANGUAGES[] = {
+     "Chinese", "English", "Cantonese", "Arabic", "German", "French",
+     "Spanish", "Portuguese", "Indonesian", "Italian", "Korean", "Russian",
+@@ -2080,6 +2085,28 @@ static char *stream_impl(qwen_ctx_t *ctx, const float *samples, int n_samples,
+ 
+                 n_stable_text_tokens = candidate_len;
+ 
++                /* Report committed text plus the unfixed tail before any reset
++                 * below can reallocate the token buffers. */
++                if (ctx->partial_cb) {
++                    size_t cap = result_len + 1;
++                    for (int i = candidate_len; i < n_text_tokens; i++)
++                        cap += strlen(qwen_tokenizer_decode(tokenizer, candidate_tokens[i]));
++                    char *partial = (char *)malloc(cap);
++                    if (partial) {
++                        memcpy(partial, result, result_len);
++                        size_t len = result_len;
++                        for (int i = candidate_len; i < n_text_tokens; i++) {
++                            const char *piece = qwen_tokenizer_decode(tokenizer, candidate_tokens[i]);
++                            size_t plen = strlen(piece);
++                            memcpy(partial + len, piece, plen);
++                            len += plen;
++                        }
++                        partial[len] = '\0';
++                        ctx->partial_cb(partial, ctx->partial_cb_userdata);
++                        free(partial);
++                    }
++                }
++
+                 int periodic_reset =
+                     (!is_final &&
+                      ctx->past_text_conditioning &&
+diff --git a/qwen_asr.h b/qwen_asr.h
+index 9d5d7b3..6e155fc 100644
+--- a/qwen_asr.h
++++ b/qwen_asr.h
+@@ -171,6 +171,10 @@ typedef struct {
+  * 'piece' is the decoded token string (UTF-8). */
+ typedef void (*qwen_token_cb)(const char *piece, void *userdata);
+ 
++/* Called after each streaming chunk with the whole current hypothesis:
++ * committed text followed by the still unfixed tail, which later chunks may revise. */
++typedef void (*qwen_partial_cb)(const char *text, void *userdata);
++
+ /* ========================================================================
+  * Main Context
+  * ======================================================================== */
+@@ -214,6 +218,10 @@ typedef struct {
+     qwen_token_cb token_cb;
+     void *token_cb_userdata;
+ 
++    /* Streaming hypothesis callback (optional) */
++    qwen_partial_cb partial_cb;
++    void *partial_cb_userdata;
++
+     /* Segmentation settings */
+     float segment_sec;             /* 0 = no splitting, default CPU: 0, GPU: 20 seconds */
+     float search_sec;              /* segment-cutting silence search window ± seconds (default 3) */
+@@ -274,6 +282,10 @@ void qwen_free(qwen_ctx_t *ctx);
+  * Set cb=NULL to disable. The callback is invoked during transcription. */
+ void qwen_set_token_callback(qwen_ctx_t *ctx, qwen_token_cb cb, void *userdata);
+ 
++/* Set a callback to receive the full hypothesis after each streaming chunk.
++ * Set cb=NULL to disable. */
++void qwen_set_partial_callback(qwen_ctx_t *ctx, qwen_partial_cb cb, void *userdata);
++
+ /* Set optional system prompt text (UTF-8). Pass NULL or "" to clear.
+  * Returns 0 on success, -1 on allocation/encoding errors. */
+ int qwen_set_prompt(qwen_ctx_t *ctx, const char *prompt);

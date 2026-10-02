@@ -36,7 +36,8 @@ see [service](cli.md#service).
 - Hand-edited `~/.config/voxmasq/config.toml` with an unknown field or value.
   `voxmasq backend configure BACKEND --set FIELD VALUE` validates each change.
 - Wrong backend selected: `voxmasq backend set voxtral-local` needs the full
-  package; the `#api` package only supports hosted backends.
+  package, `qwen-local` needs the `#qwen` package; the `#api` package only
+  supports hosted backends.
 
 Restart the service after hand-editing TOML. CLI configuration commands apply
 to an idle daemon immediately.
@@ -47,6 +48,13 @@ to an idle daemon immediately.
 Nix package on `PATH`. If you ran `voxmasq` outside the profile (custom
 `ExecStart`, `nix run` without the wrapper, minimal `PATH` in bindings), use
 the installed profile binary, usually `~/.nix-profile/bin/voxmasq`.
+
+## No ROCm GPU
+
+`checks.rocm` is false on `qwen-local`. The worker needs a wave32 AMD GPU
+(RDNA 3 or newer), the `amdgpu` kernel driver with `/dev/kfd`, and about
+2.8 GiB free VRAM. The `#qwen` package builds for gfx1100 through gfx1102,
+gfx1150, gfx1151, gfx1200, and gfx1201. On other GPUs use `voxtral-local`.
 
 ## No Vulkan device
 

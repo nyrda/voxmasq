@@ -81,7 +81,7 @@ An adapter implements:
 To add a backend, add its adapter and descriptor in `backends/__init__.py`, plus
 protocol and lifecycle tests. CLI syntax remains `backend set NAME` and
 `backend configure NAME`, with settings under `[backends.NAME]`. There is no
-external plugin loader. Built-in backends are `voxtral-local`, `voxtral-api`, `muse-api`, and `inworld-api`.
+external plugin loader. Built-in backends are `voxtral-local`, `qwen-local`, `voxtral-api`, `muse-api`, and `inworld-api`.
 
 ## Local inference
 
@@ -121,6 +121,17 @@ decoder. Audio acknowledgements report processed samples; the controller waits
 for each packet's acknowledgement. EOF, truncated packets, invalid IDs, and native
 errors fail the recording. The native process is owned by the daemon, never shared
 with unrelated clients.
+
+`qwen-local` reuses this protocol with its own worker, `qwen-live-worker`,
+built from pinned qwen-asr on ROCm. Its handshake is `qwen-1`. A recording
+reset carries a length-prefixed UTF-8 prompt with spelling hints from the
+vocabulary and correction terms. Audio is acknowledged as soon as it is
+appended to qwen-asr's live buffer; a stream thread transcribes in one-second
+chunks with prefix rollback. After each chunk the worker sends the whole
+current hypothesis, committed text plus the unfixed tail, as a `P` event, which
+the adapter emits as a revisable snapshot. Flush sends the final transcript as
+an `F` event before `D`, emitted as the final snapshot. `--check-rocm` verifies a wave32 ROCm GPU without
+loading the model.
 
 ## Hosted inference
 
@@ -237,8 +248,8 @@ For append-only backends, `voxtral-local` and `voxtral-api`, the draft is
 stable. Once `batch_seconds` of audio has passed since the last chunk, the text
 up to the last sentence end is queued while recording continues. At stop only
 the remainder is sent, so long dictations wait about as long as short ones.
-`batch_seconds = 0` sends everything at stop. Muse and Inworld can revise any
-part of the draft, so they are corrected in one pass after stop.
+`batch_seconds = 0` sends everything at stop. Muse, Inworld, and `qwen-local`
+can revise any part of the draft, so they are corrected in one pass after stop.
 
 Stop enters `correcting` and waits up to `timeout_seconds` for all chunks.
 On timeout or error, corrected chunks are kept and the rest stay as drafted.

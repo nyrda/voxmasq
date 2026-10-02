@@ -42,8 +42,14 @@
           ]);
           runtime = pkgs.callPackage ./nix/voxtral.nix { };
           model = pkgs.callPackage ./nix/voxtral-model.nix { };
+          # Optional qwen-local backend: ROCm runtime and Qwen3-ASR 1.7B weights.
+          qwenRuntime = pkgs.callPackage ./nix/qwen-asr.nix { };
+          qwenModel = pkgs.callPackage ./nix/qwen-asr-model.nix { };
           package =
-            withLocal:
+            {
+              withLocal ? true,
+              withQwen ? false,
+            }:
             pkgs.stdenvNoCC.mkDerivation {
               pname = "voxmasq";
               inherit version;
@@ -69,6 +75,7 @@
                 cp ${./native/LICENSE.voxtral.cpp} $out/share/doc/voxmasq/native/LICENSE.voxtral.cpp
                 cp ${./native/LICENSE.ggml} $out/share/doc/voxmasq/native/LICENSE.ggml
                 cp ${./native/LICENSE.model} $out/share/doc/voxmasq/native/LICENSE.model
+                ${pkgs.lib.optionalString withQwen "cp ${./native/LICENSE.qwen-asr} $out/share/doc/voxmasq/native/LICENSE.qwen-asr"}
                 cp -r ${./docs} $out/share/doc/voxmasq/docs
                 cp -r ${./examples} $out/share/doc/voxmasq/examples
                 makeWrapper ${python}/bin/python $out/bin/voxmasq \
@@ -77,6 +84,7 @@
                   --set VOXMASQ_DEFAULT_BACKEND ${if withLocal then "voxtral-local" else "voxtral-api"} \
                   --set VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
                   ${pkgs.lib.optionalString withLocal "--set VOXMASQ_MODEL ${model}"} \
+                  ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_MODEL ${qwenModel}"} \
                   --prefix PATH : ${
                     pkgs.lib.makeBinPath (
                       [
@@ -85,6 +93,7 @@
                         pkgs.wl-clipboard
                       ]
                       ++ pkgs.lib.optional withLocal runtime
+                      ++ pkgs.lib.optional withQwen qwenRuntime
                     )
                   }
                 # gtk4-layer-shell must load before libwayland-client.
@@ -107,11 +116,14 @@
             };
         in
         {
-          default = package true;
-          voxmasq = package true;
-          api = package false;
+          default = package { };
+          voxmasq = package { };
+          api = package { withLocal = false; };
+          qwen = package { withQwen = true; };
           voxtral-runtime = runtime;
           voxtral-model = model;
+          qwen-runtime = qwenRuntime;
+          qwen-model = qwenModel;
           sample = pkgs.callPackage ./nix/sample.nix { };
         }
       );

@@ -23,6 +23,7 @@ instead of pasting or typing it.
 | Backend | Runs on | Needs |
 | --- | --- | --- |
 | `voxtral-local` | Your machine, using Voxtral Mini Realtime 4B with Q4_K weights | A working Vulkan GPU driver |
+| `qwen-local` | Your machine, using Qwen3-ASR 1.7B through ROCm (optional `#qwen` package) | A wave32 AMD GPU with ROCm |
 | `voxtral-api` | Mistral's hosted Voxtral realtime endpoint | A Mistral API key and internet access |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | A Meta API key and internet access |
 | `inworld-api` | Inworld STT-1 realtime endpoint | An Inworld API key with STT access and internet access |
@@ -73,6 +74,15 @@ nix profile add github:nyrda/voxmasq
 Nix sets up the Python environment, builds the Vulkan runtime, and downloads the
 pinned 2.34 GiB Q4_K model. The first build can take several minutes. Later
 launches reuse the built runtime and downloaded model.
+
+On an AMD RDNA 3 or newer GPU, the `#qwen` package additionally provides the
+`qwen-local` backend. It builds the ROCm runtime and downloads the 4.7 GB
+Qwen3-ASR 1.7B weights; see [backends](docs/backends.md#qwen-local):
+
+```sh
+nix profile add github:nyrda/voxmasq#qwen
+voxmasq backend set qwen-local
+```
 
 To download the prebuilt runtime instead of compiling it, answer yes when Nix
 asks to trust the flake's `nyrda.cachix.org` cache, or enable it beforehand:
@@ -149,7 +159,7 @@ voxmasq doctor
 credentials, then always prints a JSON report checking that `pw-record` and
 `pw-dump` are on `PATH`, that the correction engine and overlay are available
 when enabled, that a Vulkan device is available when `voxtral-local` is
-selected, and that Keymasq answers when output is `keymasq`, plus `wl-copy` on
+selected, that a ROCm GPU is available when `qwen-local` is selected, and that Keymasq answers when output is `keymasq`, plus `wl-copy` on
 `PATH` when correction pastes the text. Doctor does not paste, load the model, or call the API or correction
 engine. Exit status 0 means every check passed;
 a nonzero status means something failed, and the report's `error` field says what.

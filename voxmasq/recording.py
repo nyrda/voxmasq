@@ -142,7 +142,11 @@ async def record(
             first_chunk = asyncio.create_task(anext(source, None))
         await backend.prepare()
         await output.open()
-        await backend.begin(emit)
+        if spec.term_hints:
+            terms = [*mappings.values(), *config.correction.get("terms", [])]
+            await backend.begin(emit, terms=terms)
+        else:
+            await backend.begin(emit)
         if source is None:
             if stop.is_set():
                 raise asyncio.CancelledError

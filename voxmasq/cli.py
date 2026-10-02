@@ -137,6 +137,13 @@ def configure_fields(config, name, assignments=()):
     return credentials
 
 
+# Local runtimes report whether their GPU backend is usable without loading a model.
+GPU_CHECKS = {
+    "voxtral-local": ("voxtral-live-worker", "--check-vulkan", "vulkan"),
+    "qwen-local": ("qwen-live-worker", "--check-rocm", "rocm"),
+}
+
+
 async def choose_microphone():
     sources = await microphones()
     print("auto: PipeWire default")
@@ -483,27 +490,28 @@ async def dispatch(args):
             from .indicator import executable
 
             checks["overlay"] = executable() is not None
-        if config.backend == "voxtral-local":
+        if config.backend in GPU_CHECKS:
+            worker, flag, check = GPU_CHECKS[config.backend]
             try:
                 process = await asyncio.create_subprocess_exec(
-                    "voxtral-live-worker",
-                    "--check-vulkan",
+                    worker,
+                    flag,
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.PIPE,
                 )
                 try:
                     _, stderr = await asyncio.wait_for(process.communicate(), 15)
                 except TimeoutError:
-                    stderr = b"Vulkan check timed out"
+                    stderr = f"{check} check timed out".encode()
                 finally:
                     await terminate(process)
-                checks["vulkan"] = process.returncode == 0
+                checks[check] = process.returncode == 0
                 if process.returncode and stderr.strip():
                     detail = stderr.decode(errors="replace").strip()
                     error = error or detail
                     note(detail)
             except Exception as exc:
-                checks["vulkan"] = False
+                checks[check] = False
                 error = error or str(exc)
                 note(str(exc))
         if config.output == "keymasq":
