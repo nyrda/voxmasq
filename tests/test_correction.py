@@ -6,6 +6,7 @@ import wave
 
 import pytest
 
+from voxmasq.cli import correct
 from voxmasq.config import Config
 from voxmasq.correction import apply_patch
 from voxmasq.recording import record
@@ -223,6 +224,15 @@ async def test_model_reports_spoken_instructions(
     assert result.get("instructions") == spoken
     argv = engine.calls()[0]["argv"]
     assert '"guild chat"' in argv[argv.index("--system-prompt") + 1]
+
+
+@pytest.mark.asyncio
+async def test_correct_command_applies_replacements_like_a_recording(tmp_path, capsys, engine):
+    command = engine("pi", "<patch>\n</patch>\n<instructions>\n</instructions>")
+    (tmp_path / "vocabulary.toml").write_text('[replacements]\n"key mask" = "Keymasq"\n')
+    config = Config(correction={"command": command})
+    assert await correct(config, tmp_path / "config.toml", "Restart key mask") == 0
+    assert capsys.readouterr().out == "Restart Keymasq\n"
 
 
 @pytest.mark.parametrize(

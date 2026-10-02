@@ -10,6 +10,7 @@ from pathlib import Path
 import tomli_w
 
 from .backends import BACKENDS
+from .instructions import BUILTIN as BUILTIN_INSTRUCTIONS
 from .instructions import merge as merge_instructions
 from .instructions import words
 
@@ -96,6 +97,8 @@ CORRECTION_FIELDS = {
 }
 OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
 INSTRUCTION_FIELDS = {"say": list, "at": str, "before": str, "after": str, "insert": str}
+# Keymasq controls that read the same whatever follows: every < is closed or escaped.
+CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
 
 
 def check_table(name, table, fields):
@@ -246,6 +249,8 @@ class Config:
                     f"Instruction file names use letters, digits, - and _: {name}.toml"
                 )
             check_table(f"instructions/{name}.toml", entry, INSTRUCTION_FIELDS)
+            if name not in BUILTIN_INSTRUCTIONS and "say" not in entry:
+                raise ValueError(f"instructions/{name}.toml needs say")
         phrases = {}
         for name, entry in merge_instructions(self.instructions).items():
             label = f"instructions/{name}.toml"
@@ -260,6 +265,11 @@ class Config:
                 if len(value) > 1000 or any(unicodedata.category(c).startswith("C") for c in value):
                     raise ValueError(
                         f"{label}: {key} must be at most 1000 characters without control characters"
+                    )
+                # Otherwise the dictated text or the next control could complete it.
+                if not CONTROLS.fullmatch(value) or value.endswith("\\"):
+                    raise ValueError(
+                        f"{label}: {key} must close each < with > and not end with a backslash"
                     )
             say = entry["say"]
             if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
@@ -289,9 +299,13 @@ class Config:
 
 def load_instructions(folder):
     """Spoken instructions from the folder, one NAME.toml file each; hidden files are skipped."""
+    try:
+        paths = sorted(folder.iterdir())
+    except (FileNotFoundError, NotADirectoryError):
+        return {}
     table = {}
-    for path in sorted(folder.glob("*.toml")):
-        if path.name.startswith("."):
+    for path in paths:
+        if path.suffix != ".toml" or path.name.startswith("."):
             continue
         try:
             with path.open("rb") as source:

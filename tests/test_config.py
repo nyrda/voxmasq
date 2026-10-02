@@ -83,6 +83,11 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"send": {"keys": "<enter>"}}),
         Config(instructions={"send": {"insert": "print"}}),
         Config(instructions={"send": {"say": ["!"]}}),
+        # Controls must not combine with the dictated text or the next control.
+        Config(instructions={"guild": {"say": ["guild chat"], "at": "start", "before": "<"}}),
+        Config(instructions={"send": {"after": "x\\"}}),
+        # Custom instructions need phrases; built-ins keep theirs.
+        Config(instructions={"guild": {"at": "start", "before": "<macro:G>"}}),
         # Phrases must identify one instruction at their edge.
         Config(instructions={"over": {"say": ["Send"], "at": "end", "after": "<enter>"}}),
     ],
@@ -93,10 +98,13 @@ def test_invalid_settings_are_rejected(config):
 
 
 def test_instruction_overrides_keep_builtin_effects():
-    config = Config(instructions={"send": {"say": ["over"]}, "copy": {"say": []}}).validate()
+    config = Config(
+        instructions={"send": {"say": ["over"]}, "copy": {"say": []}, "type": {"insert": "paste"}}
+    ).validate()
     catalog = config.corrector()["instructions"]
     assert catalog["send"] == {"say": ["over"], "at": "end", "after": "<enter>"}
-    assert "copy" not in catalog and "type" in catalog
+    assert catalog["type"]["say"] == ["type", "type out"]
+    assert "copy" not in catalog
 
 
 @pytest.mark.parametrize("delay", [80, 160, 240, 320, 480, 1200, 2400])

@@ -63,10 +63,12 @@ class Inotify:
 
 
 async def changes(folder, suffix, settle=0.1):
-    """Yield after files ending in `suffix` change in `folder` and writes settle.
+    """Yield once the watches are in place, then after files ending in `suffix`
+    change in `folder` and writes settle.
 
     Hidden files are ignored. The folder may be created, removed, or replaced
-    while watched; its parent must exist.
+    while watched; its parent must exist. Failures to watch other than a
+    missing folder are raised.
     """
     with Inotify() as inotify:
         parent = inotify.add_watch(folder.parent, CREATE | DELETE | MOVED_FROM | MOVED_TO | ONLYDIR)
@@ -78,7 +80,7 @@ async def changes(folder, suffix, settle=0.1):
                 with contextlib.suppress(OSError):
                     inotify.rm_watch(files)
             files = None
-            with contextlib.suppress(OSError):
+            with contextlib.suppress(FileNotFoundError, NotADirectoryError):
                 files = inotify.add_watch(
                     folder, CLOSE_WRITE | CREATE | DELETE | MOVED_FROM | MOVED_TO | ONLYDIR
                 )
@@ -92,6 +94,8 @@ async def changes(folder, suffix, settle=0.1):
             return watch == files and visible
 
         rewatch()
+        # Catch changes made before the watches existed.
+        yield
         while True:
             if not relevant(*await inotify.events.get()):
                 continue

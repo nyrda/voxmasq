@@ -228,7 +228,11 @@ parent through inotify, so the folder can be created, removed, or replaced by a
 symlink. Once events settle for 0.1 seconds, it reads every visible `.toml` file
 under the daemon lock and replaces its configuration object, so a running
 recording keeps the instructions it started with. An invalid folder keeps the
-previous instructions. A notification reports either outcome.
+previous instructions. A notification reports either outcome. The folder is
+also read once when the watches are in place, without a notification, to
+catch edits made while the daemon started. If watching fails, for example at
+the inotify watch limit, a notification says so and dictation continues
+without reloading.
 Keymasq configuration and lifecycle are entirely user-owned.
 
 ## Correction pass

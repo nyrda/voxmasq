@@ -82,7 +82,7 @@ def _quoted(keys, head, tail, reported, forward):
     for name, phrase in reported if forward else reversed(reported):
         want = words(phrase)
         start = head if forward else tail - len(want)
-        if name in names or start < head or keys[start : start + len(want)] != want:
+        if start < head or keys[start : start + len(want)] != want:
             return None
         names.append(name)
         if forward:
@@ -98,8 +98,6 @@ def _exact(keys, head, tail, choices, forward):
     while True:
         best = None
         for name, entry in choices.items():
-            if name in names:
-                continue
             for phrase in entry["say"]:
                 want = words(phrase)
                 start = head if forward else tail - len(want)
@@ -120,7 +118,8 @@ def resolve(text, catalog, starts=None, ends=None):
 
     `starts` and `ends` are the model's `(name, phrase)` pairs for the first and
     last chunk, in spoken order; only instructions for that edge are used. None,
-    or pairs that do not match the text, use exact matching.
+    or pairs that do not match the text, use exact matching. A repeated
+    instruction is removed each time and named once.
     """
     tokens = list(WORD.finditer(text))
     keys = [t.group().casefold() for t in tokens]
@@ -140,9 +139,9 @@ def resolve(text, catalog, starts=None, ends=None):
         edges.append(names)
     begin = tokens[head - 1].end() if head else 0
     end = tokens[tail].start() if tail < len(tokens) else len(text)
-    core = text[begin:end] if head < tail else ""
+    core = text[begin:end]
     if head:
         core = core.lstrip(LEADING)
     if tail < len(tokens):
         core = core.rstrip().rstrip(TRAILING)
-    return core.strip(), edges[0] + edges[1]
+    return core.strip(), list(dict.fromkeys(edges[0] + edges[1]))

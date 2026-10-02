@@ -137,6 +137,8 @@ class Daemon:
     async def watch_instructions(self):
         """Apply saved changes to spoken instruction files without a restart."""
         folder = self.path.parent / "instructions"
+        # The first pass only catches edits made while the daemon started.
+        announce = False
         try:
             folder.parent.mkdir(parents=True, exist_ok=True)
             async for _ in changes(folder, ".toml"):
@@ -150,13 +152,15 @@ class Daemon:
                         message = f"Spoken instructions not loaded: {error}"
                     else:
                         self.config = config
-                        message = "Spoken instructions loaded"
-                print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
-                self.notifications.show(message)
+                        message = "Spoken instructions loaded" if announce else None
+                if message:
+                    print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
+                    self.notifications.show(message)
+                announce = True
         except Exception as error:
-            print(
-                f"Voxmasq: not watching spoken instructions: {error}", file=sys.stderr, flush=True
-            )
+            message = f"Not watching spoken instructions: {error}"
+            print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
+            self.notifications.show(message)
 
     async def evict_idle_backend(self):
         # Serialize eviction with start/configuration so a new recording cannot

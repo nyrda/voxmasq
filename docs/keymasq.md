@@ -154,11 +154,14 @@ An instruction needs `say`, `at`, and at least one of `before`, `after`, or
 [type macro syntax](https://github.com/nyrda/keymasq/blob/master/docs/macros.md#type-macro-inline-controls),
 such as `<enter>`, `<wait:80>`, or `<macro:NAME>` for a saved macro. You write
 these controls; the dictated text itself is still pasted or escaped, so it can
-never become keystrokes. File names use letters, digits, `-`, and `_` before
-`.toml`; hidden files are ignored. Each phrase can belong to one instruction
-per edge. Saved changes apply to the next dictation without a restart, and a
-notification says whether they loaded. An invalid file keeps the previous
-instructions in use.
+never become keystrokes. Each `<` must be closed with `>` or escaped as `\<`,
+and the value must not end with a backslash, so a control cannot run into the
+text or the next control. Keymasq reads `\<` as a literal `<`, so typed text
+that ends in a backslash types the `after` controls as text. File names use
+letters, digits, `-`, and `_` before `.toml`; hidden files are ignored. Each
+phrase can belong to one instruction per edge. Saved changes apply to the next
+dictation without a restart, and a notification says whether they loaded. An
+invalid file keeps the previous instructions in use.
 
 To change a built-in, give its file only the fields you want, for example
 `send.toml` with `say = ["send it"]` keeps its Enter. `say = []` turns an
@@ -176,7 +179,7 @@ How instructions are recognized:
   "copy the file" from the `copy` instruction.
 - Several instructions can follow each other, as in "guild chat type out good
   morning send", and a dictation can be only instructions: "send" alone
-  presses Enter.
+  presses Enter. A repeated instruction, as in "send send", applies once.
 
 How they combine:
 

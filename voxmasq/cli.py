@@ -345,9 +345,11 @@ async def correct(config, path, text):
         raise ValueError("Correction is disabled; set correction.enabled = true")
     from .correction import Corrector
     from .vocabulary import load as load_vocabulary
-    from .vocabulary import path_for
+    from .vocabulary import path_for, replace
 
     mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(path))
+    # Like a recording's draft, the text gets replacements before correction.
+    text = replace(text, mappings)
     corrector = Corrector(settings, terms=[*mappings.values(), *terms])
     started = time.monotonic()
     corrector.start()

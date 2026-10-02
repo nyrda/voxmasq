@@ -1,4 +1,5 @@
 import asyncio
+import shutil
 
 import pytest
 
@@ -339,10 +340,16 @@ async def test_saved_instruction_files_apply_without_restart(tmp_path, monkeypat
                 await asyncio.sleep(0.01)
 
     file = tmp_path / "instructions" / "guild.toml"
+    # Saved after the configuration was read, before the watcher started.
+    file.parent.mkdir()
+    file.write_text('say = ["guild chat"]\nat = "start"\nbefore = "x"\n')
     task = asyncio.create_task(app.run())
     try:
-        await until(lambda: app.state == "idle")
-        # The folder may appear after the daemon starts.
+        await until(lambda: "guild" in app.config.instructions)
+        assert shown == []
+        # The folder may be removed and created again.
+        shutil.rmtree(file.parent)
+        await until(lambda: "guild" not in app.config.instructions)
         file.parent.mkdir()
         file.write_text('say = ["guild chat"]\nat = "start"\nbefore = "x"\n')
         await until(lambda: "guild" in app.config.instructions)
