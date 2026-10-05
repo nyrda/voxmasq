@@ -132,8 +132,11 @@ appended to qwen-asr's live buffer; a stream thread transcribes in one-second
 chunks with prefix rollback. After each chunk the worker sends the whole
 current hypothesis, committed text plus the unfixed tail, as a `P` event, which
 the adapter emits as a revisable snapshot. Flush sends the final transcript as
-an `F` event before `D`, emitted as the final snapshot. `--check-rocm` verifies a wave32 ROCm GPU without
-loading the model.
+an `F` event before `D`, emitted as the final snapshot. The model sometimes
+recites its prompt after short speech, and prefix rollback then keeps the
+recitation; the adapter removes any run of six or more hints in prompt order,
+with or without the prompt's header, from every snapshot. `--check-rocm`
+verifies a wave32 ROCm GPU without loading the model.
 
 ## Hosted inference
 
@@ -302,14 +305,16 @@ and output switches to live typing.
 `indicator.py` starts `voxmasq-overlay` on the first recording and keeps it
 running hidden between recordings. The package points `VOXMASQ_OVERLAY` at its
 wrapper, which preloads gtk4-layer-shell. The daemon writes JSON lines to its
-stdin: state changes, microphone levels at 25 Hz, and the last 4,000 characters
-of the draft. Writes never block; updates are dropped if the overlay stalls.
+stdin: state changes, microphone levels at 25 Hz, the last 4,000 characters
+of the draft, and whether a local model is still loading for this recording.
+Writes never block; updates are dropped if the overlay stalls.
 
 The overlay is a GTK 4 layer surface with namespace `voxmasq`, on the overlay
 layer, with keyboard mode none and an empty input region. It never takes focus
 and passes clicks through. It needs a compositor with wlr-layer-shell, such as
 Hyprland, Sway, niri, or KDE; GNOME does not support it. It shows a waveform
-and a short ticker of the latest draft words, then Correcting, then a green
+and a short ticker of the latest draft words, or Loading model while a local
+model loads for the first dictation, then Correcting, then a green
 Pasted, Typed (also after live typing), Copied, or Done, followed by applied
 instructions such as · guild, send, or an amber notice such as Pasted
 uncorrected or Copied to clipboard, and fades out.

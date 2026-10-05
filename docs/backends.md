@@ -57,7 +57,8 @@ NixOS with AMD RADV; NVIDIA is untested and there is no CPU fallback.
 
 The model loads on first dictation and stays loaded by default; set
 `idle_timeout_seconds` to unload it after an idle interval. The next
-recording buffers speech in RAM while the model reloads. `doctor` checks for
+recording buffers speech in RAM while the model reloads, and the overlay shows
+Loading model until it is ready. `doctor` checks for
 a Vulkan device without loading the model.
 
 The local model is natively multilingual: English, Chinese, Hindi, Spanish,
@@ -72,10 +73,12 @@ Qwen3-ASR 1.7B through antirez's qwen-asr C runtime on ROCm, in the optional
 Vulkan, NVIDIA, and CPU-only systems are not supported; use `voxtral-local`
 there.
 
-The package pins qwen-asr with two maintained patches: one keeps only the 8-bit
-decoder weights on the GPU, which halves its memory use; the other reports the
-streaming hypothesis for the live draft. The model loads on
-first dictation, warms up on a second of silence, and stays loaded by default;
+The package pins qwen-asr with three maintained patches: one keeps only the
+8-bit decoder weights on the GPU, which halves its memory use; one reports the
+streaming hypothesis for the live draft; and one frees the host copies of the
+weights after upload, so the loaded worker uses about 0.3 GiB of RAM instead of
+5 GiB. The model loads on first dictation, warms up on a second of silence, and
+stays loaded by default; the overlay shows Loading model until it is ready.
 `idle_timeout_seconds` unloads it as for `voxtral-local`. `doctor` checks for a
 ROCm GPU without loading the model.
 
@@ -85,6 +88,9 @@ recognition toward those spellings without forcing them. The draft shows the
 model's current hypothesis, updated about once a second from roughly two
 seconds into the recording; its last words may still change. At stop the
 model's final transcript replaces the draft, like Muse and Inworld revisions.
+After a short dictation the model sometimes recites the hint list itself;
+Voxmasq removes six or more hints in a row in their prompt order, so a list
+you say yourself is kept.
 Streaming uses about a quarter of real time on an RX 7900 XT.
 
 The model detects the language itself and supports 30 languages, including

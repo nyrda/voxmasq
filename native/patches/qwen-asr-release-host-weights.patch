@@ -1,0 +1,160 @@
+diff --git a/qwen_asr.c b/qwen_asr.c
+index 1294187..e3413d1 100644
+--- a/qwen_asr.c
++++ b/qwen_asr.c
+@@ -23,6 +23,9 @@
+ #include <math.h>
+ #include <limits.h>
+ #include <sys/time.h>
++#include <sys/mman.h>
++#include <fcntl.h>
++#include <unistd.h>
+ 
+ /* Global verbose flag */
+ int qwen_verbose = 0;
+@@ -205,6 +208,73 @@ static int detect_config(qwen_ctx_t *ctx) {
+  * Model Loading
+  * ======================================================================== */
+ 
++/* Host copies of the weights; GPU builds release them once uploaded. */
++static void free_host_weights(qwen_ctx_t *ctx) {
++    #define FREE0(p) do { free(p); (p) = NULL; } while (0)
++
++    /* Encoder conv stem */
++    FREE0(ctx->encoder.conv1_weight); FREE0(ctx->encoder.conv1_bias);
++    FREE0(ctx->encoder.conv2_weight); FREE0(ctx->encoder.conv2_bias);
++    FREE0(ctx->encoder.conv3_weight); FREE0(ctx->encoder.conv3_bias);
++    FREE0(ctx->encoder.conv_out_weight);
++
++    /* Encoder layers (weights are pre-converted f32, all allocated) */
++    for (int i = 0; i < ctx->config.enc_layers; i++) {
++        qwen_enc_layer_t *l = &ctx->encoder.layers[i];
++        FREE0(l->wq_weight); FREE0(l->wq_bias);
++        FREE0(l->wk_weight); FREE0(l->wk_bias);
++        FREE0(l->wv_weight); FREE0(l->wv_bias);
++        FREE0(l->wo_weight); FREE0(l->wo_bias);
++        FREE0(l->attn_norm_weight); FREE0(l->attn_norm_bias);
++        FREE0(l->fc1_weight); FREE0(l->fc1_bias);
++        FREE0(l->fc2_weight); FREE0(l->fc2_bias);
++        FREE0(l->ffn_norm_weight); FREE0(l->ffn_norm_bias);
++    }
++    FREE0(ctx->encoder.ln_post_weight); FREE0(ctx->encoder.ln_post_bias);
++    FREE0(ctx->encoder.proj1_weight); FREE0(ctx->encoder.proj1_bias);
++    FREE0(ctx->encoder.proj2_weight); FREE0(ctx->encoder.proj2_bias);
++
++    /* Decoder layers */
++    for (int i = 0; i < ctx->config.dec_layers; i++) {
++        qwen_dec_layer_t *l = &ctx->decoder.layers[i];
++        FREE0(l->q_norm_weight); FREE0(l->k_norm_weight);
++        FREE0(l->input_norm); FREE0(l->post_attn_norm);
++        FREE0(l->gate_up_fused_bf16);
++    }
++    FREE0(ctx->decoder.norm);
++
++    #undef FREE0
++}
++
++#ifdef USE_ROCM
++static void release_host_weights(qwen_ctx_t *ctx) {
++    free_host_weights(ctx);
++    /* ROCm faults file ranges it copied from back in while they stay mapped,
++     * so unmap the model files and map only the token embeddings again. The
++     * CPU reads them row by row; the rest of the file is no longer touched. */
++    multi_safetensors_t *ms = (multi_safetensors_t *)ctx->safetensors;
++    safetensors_file_t *sf = NULL;
++    const safetensor_t *t = multi_safetensors_find(ms, "thinker.model.embed_tokens.weight", &sf);
++    if (!t || !sf) return;
++    size_t page = (size_t)sysconf(_SC_PAGESIZE);
++    size_t offset = 8 + sf->header_size + t->data_offset;
++    size_t start = offset & ~(page - 1);
++    int fd = open(sf->path, O_RDONLY | O_CLOEXEC);
++    if (fd < 0) return;
++    size_t size = offset - start + t->data_size;
++    void *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, (off_t)start);
++    close(fd);
++    if (map == MAP_FAILED) return;
++    ctx->embed_map = map;
++    ctx->embed_map_size = size;
++    ctx->decoder.tok_embeddings_bf16 = (uint16_t *)((char *)map + (offset - start));
++    for (int i = 0; i < ms->num_shards; i++) {
++        munmap(ms->shards[i]->data, ms->shards[i]->file_size);
++        ms->shards[i]->data = NULL;
++    }
++}
++#endif
++
+ qwen_ctx_t *qwen_load(const char *model_dir) {
+     qwen_ctx_t *ctx = (qwen_ctx_t *)calloc(1, sizeof(qwen_ctx_t));
+     if (!ctx) return NULL;
+@@ -243,6 +313,7 @@ qwen_ctx_t *qwen_load(const char *model_dir) {
+ 
+ #ifdef USE_ROCM
+     if (qwen_rocm_init(ctx) != 0) { qwen_free(ctx); return NULL; }
++    release_host_weights(ctx);
+ #elif defined(USE_CUDA)
+     if (qwen_cuda_init(ctx) != 0) { qwen_free(ctx); return NULL; }
+ #endif
+@@ -280,40 +351,7 @@ void qwen_free(qwen_ctx_t *ctx) {
+     qwen_cuda_free(ctx);
+ #endif
+ 
+-    #define FREE0(p) do { free(p); (p) = NULL; } while (0)
+-
+-    /* Encoder conv stem */
+-    FREE0(ctx->encoder.conv1_weight); FREE0(ctx->encoder.conv1_bias);
+-    FREE0(ctx->encoder.conv2_weight); FREE0(ctx->encoder.conv2_bias);
+-    FREE0(ctx->encoder.conv3_weight); FREE0(ctx->encoder.conv3_bias);
+-    FREE0(ctx->encoder.conv_out_weight);
+-
+-    /* Encoder layers (weights are pre-converted f32, all allocated) */
+-    for (int i = 0; i < ctx->config.enc_layers; i++) {
+-        qwen_enc_layer_t *l = &ctx->encoder.layers[i];
+-        FREE0(l->wq_weight); FREE0(l->wq_bias);
+-        FREE0(l->wk_weight); FREE0(l->wk_bias);
+-        FREE0(l->wv_weight); FREE0(l->wv_bias);
+-        FREE0(l->wo_weight); FREE0(l->wo_bias);
+-        FREE0(l->attn_norm_weight); FREE0(l->attn_norm_bias);
+-        FREE0(l->fc1_weight); FREE0(l->fc1_bias);
+-        FREE0(l->fc2_weight); FREE0(l->fc2_bias);
+-        FREE0(l->ffn_norm_weight); FREE0(l->ffn_norm_bias);
+-    }
+-    FREE0(ctx->encoder.ln_post_weight); FREE0(ctx->encoder.ln_post_bias);
+-    FREE0(ctx->encoder.proj1_weight); FREE0(ctx->encoder.proj1_bias);
+-    FREE0(ctx->encoder.proj2_weight); FREE0(ctx->encoder.proj2_bias);
+-
+-    /* Decoder layers */
+-    for (int i = 0; i < ctx->config.dec_layers; i++) {
+-        qwen_dec_layer_t *l = &ctx->decoder.layers[i];
+-        FREE0(l->q_norm_weight); FREE0(l->k_norm_weight);
+-        FREE0(l->input_norm); FREE0(l->post_attn_norm);
+-        FREE0(l->gate_up_fused_bf16);
+-    }
+-    FREE0(ctx->decoder.norm);
+-
+-    #undef FREE0
++    free_host_weights(ctx);
+ 
+     /* KV cache */
+     free(ctx->kv_cache_k);
+@@ -342,6 +380,8 @@ void qwen_free(qwen_ctx_t *ctx) {
+     free(ctx->prompt_tokens);
+     free(ctx->force_prompt_tokens);
+ 
++    if (ctx->embed_map) munmap(ctx->embed_map, ctx->embed_map_size);
++
+     /* Close safetensors */
+     if (ctx->safetensors) {
+         multi_safetensors_close((multi_safetensors_t *)ctx->safetensors);
+diff --git a/qwen_asr.h b/qwen_asr.h
+index 6e155fc..294e01f 100644
+--- a/qwen_asr.h
++++ b/qwen_asr.h
+@@ -188,6 +188,8 @@ typedef struct {
+ 
+     /* Model files (kept open for mmap) */
+     void *safetensors;         /* multi_safetensors_t* */
++    void *embed_map;           /* token embeddings mapped alone after GPU upload */
++    size_t embed_map_size;
+     char model_dir[512];
+ 
+     /* KV cache for decoder */

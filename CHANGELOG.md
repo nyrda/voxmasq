@@ -11,20 +11,25 @@
   next to `config.toml`, with `say`, `at`, `before`, `after`, and `insert`,
   for example `<macro:NAME>` to run a saved Keymasq macro (Keymasq after
   0.20.0). The daemon watches the folder and applies saved changes without a
-  restart; an invalid file keeps the previous instructions. Without a usable model answer, phrases are matched exactly. After a paste, Voxmasq waits `paste_settle_ms` (150) before
-  the controls that follow, so "send" does not beat the pasted text. The
-  overlay result and metrics list applied instructions.
+  restart; an invalid file keeps the previous instructions. Without a usable
+  model answer, phrases are matched exactly. After a paste, Voxmasq waits
+  `paste_settle_ms` (150) before the controls that follow, so "send" does not
+  beat the pasted text. The overlay result and metrics list applied
+  instructions. See `docs/instructions.md`.
 - `terms` in `vocabulary.toml`: names you often say, passed as spelling hints
   to the correction pass and `qwen-local`, while replacements still always
   apply. `vocabulary list` shows them, and CLI edits keep them.
+- While a local model loads for the first dictation, the overlay shows
+  Loading model instead of Listening or Finishing.
 - `insert = "clipboard"` under `[keymasq]` only copies the final text and sends
   nothing to Keymasq; the overlay shows Copied.
 - Optional `qwen-local` backend in the new `#qwen` package: Qwen3-ASR 1.7B
   through a pinned, patched qwen-asr runtime on ROCm for wave32 AMD GPUs,
-  using about 2.8 GiB VRAM. Vocabulary terms and replacement targets are
-  passed as spelling hints, the draft shows the revisable hypothesis about
-  once a second, and `doctor` checks for a ROCm GPU. The default package is
-  unchanged.
+  using about 2.8 GiB VRAM and, once loaded, about 0.3 GiB of RAM. Vocabulary
+  terms and replacement targets are passed as spelling hints, the draft shows
+  the revisable hypothesis about once a second, and `doctor` checks for a ROCm
+  GPU. When the model recites the hint list after short speech, the recitation
+  is removed. The default package is unchanged.
 - With correction on, the new default, dictation is no longer typed while you
   speak. The backend's text is a draft shown in an overlay; after stop, the
   final text is delivered once, and Muse and Inworld revisions update only the

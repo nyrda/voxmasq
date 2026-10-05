@@ -34,6 +34,7 @@ pkgs.stdenv.mkDerivation {
   patches = [
     ../native/patches/qwen-asr-q8-only-weights.patch
     ../native/patches/qwen-asr-partial-hypothesis.patch
+    ../native/patches/qwen-asr-release-host-weights.patch
   ];
   postPatch = ''
     cp ${../native/qwen-worker.c} qwen_worker.c

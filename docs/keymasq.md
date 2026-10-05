@@ -3,7 +3,7 @@
 Voxmasq requires **Keymasq 0.20.0 or newer** for pasting or typing into applications.
 It connects to an already-running Keymasq session and uses tracked playback,
 completion events, ordering, cancellation, and Unicode typing from that release.
-[Spoken instructions](#spoken-instructions) that call saved macros with
+[Spoken instructions](instructions.md) that call saved macros with
 `<macro:NAME>` need the next Keymasq release after 0.20.0; older versions type
 the control as text.
 
@@ -25,7 +25,7 @@ Voxmasq delivers text in one of two modes:
 - With correction on, the default, nothing is sent while you speak. After
   recognition and correction finish, Voxmasq sends one tracked, ordered request
   that pastes or types the final text, with the controls of any
-  [spoken instructions](#spoken-instructions) around it. See
+  [spoken instructions](instructions.md) around it. See
   [paste and typing](#paste-and-typing).
 - With correction off (`enabled = false` under `[correction]`), text is typed
   while you speak. See [live typing](#live-typing).
@@ -116,88 +116,12 @@ prints the final text once, followed by a newline.
 
 ## Spoken instructions
 
-With correction on, you can say instructions at the start or end of a
-dictation. They are removed from the text and change how it is delivered.
-Saying "in guild chat good morning send" with the guild instruction below
-copies `good morning` and sends one request:
-
-```text
-<macro:Guild chat><shortcut:shift+insert><wait:150><enter>
-```
-
-Four instructions are built in:
-
-| Name | Say | Where | Effect |
-| --- | --- | --- | --- |
-| `send` | "send" | end | Press Enter after the text |
-| `type` | "type", "type out" | start | Type instead of pasting |
-| `copy` | "copy", "to clipboard" | start | Only copy; send nothing to Keymasq |
-| `paste` | off by default | start | Paste, for when `insert` is `type` or `clipboard` |
-
-`paste` is off because pasting is already the default and "paste" often
-starts a sentence. Turn it on with a `paste.toml` that sets `say = ["paste"]`.
-
-Each instruction is a file in the `instructions` folder next to `config.toml`,
-by default `~/.config/voxmasq/instructions/`. The file name is the
-instruction's name. Add `guild.toml`:
-
-```toml
-say = ["guild chat", "in guild chat"]
-at = "start"                     # "start" or "end" of the dictation
-before = "<macro:Guild chat>"    # Keymasq controls before the text
-after = ""                       # Keymasq controls after the text
-insert = "type"                  # optional: paste, type, or clipboard
-```
-
-An instruction needs `say`, `at`, and at least one of `before`, `after`, or
-`insert`. `before` and `after` use Keymasq's
-[type macro syntax](https://github.com/nyrda/keymasq/blob/master/docs/macros.md#type-macro-inline-controls),
-such as `<enter>`, `<wait:80>`, or `<macro:NAME>` for a saved macro. You write
-these controls; the dictated text itself is still pasted or escaped, so it can
-never become keystrokes. Each `<` must be closed with `>` or escaped as `\<`,
-and the value must not end with a backslash, so a control cannot run into the
-text or the next control. Keymasq reads `\<` as a literal `<`, so typed text
-that ends in a backslash types the `after` controls as text. File names use
-letters, digits, `-`, and `_` before `.toml`; hidden files are ignored. Each
-phrase can belong to one instruction per edge. Saved changes apply to the next
-dictation without a restart, and a notification says whether they loaded. An
-invalid file keeps the previous instructions in use.
-
-To change a built-in, give its file only the fields you want, for example
-`send.toml` with `say = ["send it"]` keeps its Enter. `say = []` turns an
-instruction off.
-
-How instructions are recognized:
-
-- The correction model receives the instruction list and reports which
-  phrases at the edges were addressed to Voxmasq, so "Send it to Anna." stays
-  text while "Good morning, send." ends with `send`. Misheard phrases count.
-  Voxmasq removes a reported phrase only if it is really at that edge of the
-  corrected text.
-- If correction fails or its answer cannot be used, the configured phrases are
-  matched exactly, ignoring case and punctuation. That fallback cannot tell
-  "copy the file" from the `copy` instruction.
-- Several instructions can follow each other, as in "guild chat type out good
-  morning send", and a dictation can be only instructions: "send" alone
-  presses Enter. A repeated instruction, as in "send send", applies once.
-
-How they combine:
-
-- The request plays every `before` in spoken order, then the text, then every
-  `after`.
-- Applications read pasted text asynchronously, so after a paste Voxmasq waits
-  `paste_settle_ms`, 150 by default, before the `after` controls. Raise it
-  under `[keymasq]` if an application sends before the text arrives.
-- If several instructions set `insert`, the last one spoken wins.
-- Clipboard mode sends no keystrokes at all, including `before` and `after`.
-- No trailing space is added when an instruction sends controls, so "send"
-  does not send a space.
-- The overlay result lists the applied instructions, such as Pasted · guild, send.
-
-A wrong match is acted on like any other: "send" presses Enter. Leave out
-instructions you are not sure the recording caught. Instructions need
-correction on; with live typing, the words are typed before they can be
-recognized.
+[Spoken instructions](instructions.md) add Keymasq controls before or after the
+final text in the same request, or choose the insert mode for one dictation.
+After a paste, Voxmasq waits `paste_settle_ms`, 150 by default, before the
+controls that follow, because applications read pasted text asynchronously.
+Raise it if an application sends before the text arrives. Clipboard mode sends
+no keystrokes, including instruction controls.
 
 ## Live typing
 

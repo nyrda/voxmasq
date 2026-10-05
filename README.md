@@ -9,6 +9,11 @@ once. With correction off, words are typed into the app while you talk instead.
 Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or send audio to
 Mistral's Voxtral API, Meta's Muse Voice Transcribe API, or Inworld's STT API.
 
+Tell Voxmasq what to do with the text as you dictate. End with "send" to press
+Enter, or start with your own "in guild chat" to run a saved Keymasq macro
+first. Voxmasq removes these [spoken instructions](#spoken-instructions) from
+the text and acts on them.
+
 Pasting and typing into applications go through
 [Keymasq](https://github.com/nyrda/keymasq). The global hold-to-talk hotkey
 does too. With correction on, Voxmasq copies the final text to the clipboard,
@@ -195,12 +200,8 @@ and most GUI apps. Set `insert = "type"` under `[keymasq]` to have Keymasq type
 the text instead, `insert = "clipboard"` to only copy it, or change
 `paste_shortcut`. See [paste and typing](docs/keymasq.md#paste-and-typing).
 
-Spoken instructions at the start or end of a dictation change its delivery.
-End with "send" to press Enter, start with "type out" to type instead of
-pasting, or with "copy" to only copy. Define your own, such as "guild chat"
-running a saved Keymasq macro before the text, each in its own file under
-`~/.config/voxmasq/instructions/`. See
-[spoken instructions](docs/keymasq.md#spoken-instructions).
+[Spoken instructions](#spoken-instructions) can press Enter after the text or
+choose another mode for one dictation.
 
 With correction off, Keymasq types text into the focused application as it is
 recognized, and the clipboard is not used. See
@@ -214,13 +215,43 @@ the hotkey.
 
 While you record, an overlay at the bottom of the screen shows a waveform and
 the latest draft words, then Correcting, then Pasted. With live typing it ends
-with Typed. It never takes focus, and clicks pass through it. Preview it with `voxmasq overlay`. See
+with Typed. While a local model loads for the first dictation, it shows Loading
+model; your speech is kept and transcribed once the model is ready. It never takes focus, and clicks pass through it. Preview it with `voxmasq overlay`. See
 [the overlay](docs/architecture.md#overlay) for styles and compositor support.
 
 See [Keymasq connection and bindings](docs/keymasq.md) for setup details and
 [CLI and service](docs/cli.md) for recording controls, logs, upgrades, and
 removal. The demo and service cannot run at the same time. Before returning to
 the demo, stop the service with `systemctl --user stop voxmasq.service`.
+
+## Spoken instructions
+
+Say what to do with the text at the start or end of a dictation. Voxmasq
+removes those words and acts on them. The correction pass tells instructions
+apart from ordinary text, so "Send it to Anna." stays text while "Good
+morning, send." presses Enter.
+
+| Say | Where | Effect |
+| --- | --- | --- |
+| "send" | end | Press Enter after the text |
+| "type", "type out" | start | Type instead of pasting |
+| "copy", "to clipboard" | start | Only copy; send nothing to Keymasq |
+
+Add your own as files in `~/.config/voxmasq/instructions/`, named after the
+instruction. This `guild.toml` runs a saved Keymasq macro before the text, so
+"in guild chat, good morning, send" posts to guild chat:
+
+```toml
+say = ["guild chat", "in guild chat"]
+at = "start"
+before = "<macro:Guild chat>"
+```
+
+Saved files apply to the next dictation without a restart. Instructions can
+also add controls after the text, such as Shift+Enter for "new line", or
+choose paste, typing, or clipboard only. See
+[spoken instructions](docs/instructions.md) for every field, changing the
+built-ins, examples, and how instructions are recognized.
 
 ## Limits
 
@@ -233,8 +264,9 @@ the demo, stop the service with `systemctl --user stop voxmasq.service`.
   in whitespace; disable with `trailing_space = false` under `[keymasq]`.
 - Pasting replaces your clipboard and primary selection with the dictation.
   It needs a Wayland session for `wl-copy`.
-- Spoken instructions need correction on. A recognized "send" presses Enter;
-  if correction fails, configured phrases are matched exactly.
+- [Spoken instructions](docs/instructions.md) need correction on. A recognized
+  "send" presses Enter; if correction fails, configured phrases are matched
+  exactly.
 - With live typing, Muse and Inworld revise earlier words through Backspace
   corrections. Keep focus and the cursor at the dictation's end until playback
   finishes, and do not edit mid-dictation.
@@ -457,6 +489,7 @@ NVIDIA Vulkan support has not yet been validated with Voxmasq.
 
 - [CLI and service](docs/cli.md)
 - [Keymasq connection and bindings](docs/keymasq.md)
+- [Spoken instructions](docs/instructions.md)
 - [Backends, access, and privacy](docs/backends.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Vocabulary and training](docs/vocabulary.md)

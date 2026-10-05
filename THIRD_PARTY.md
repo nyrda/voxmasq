@@ -22,11 +22,13 @@ maintained patches: GPU-safe cache access and incremental streaming
 inference. `native/worker.cpp` adds the private pipe protocol. Upstream
 source trees are fetched by Nix rather than vendored.
 
-The optional `#qwen` package pins antirez's qwen-asr and applies two
+The optional `#qwen` package pins antirez's qwen-asr and applies three
 maintained patches: `native/patches/qwen-asr-q8-only-weights.patch` keeps only
-the 8-bit decoder weights on the GPU, and
+the 8-bit decoder weights on the GPU,
 `native/patches/qwen-asr-partial-hypothesis.patch` reports the streaming
-hypothesis after each chunk. `native/qwen-worker.c` adds the
+hypothesis after each chunk, and
+`native/patches/qwen-asr-release-host-weights.patch` frees the host copies of
+the weights once they are on the GPU. `native/qwen-worker.c` adds the
 private pipe protocol. The Qwen3-ASR weights are fetched unchanged from Qwen's
 repository with fixed checksums.
 

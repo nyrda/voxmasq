@@ -35,6 +35,20 @@ class ColdBackend:
         self.cancelled = True
 
 
+class Overlay:
+    def __init__(self):
+        self.loading_states = []
+
+    def loading(self, active):
+        self.loading_states.append(active)
+
+    def audio(self, pcm, sample_rate):
+        pass
+
+    def transcript(self, text):
+        pass
+
+
 def wav(path):
     with wave.open(str(path), "wb") as output:
         output.setparams((1, 2, 16000, 0, "NONE", ""))
@@ -49,6 +63,7 @@ async def test_stop_during_reload_preserves_captured_audio(tmp_path):
     stop = asyncio.Event()
     listening = asyncio.Event()
     states = []
+    overlay = Overlay()
 
     def state(value):
         states.append(value)
@@ -57,16 +72,19 @@ async def test_stop_during_reload_preserves_captured_audio(tmp_path):
 
     task = asyncio.create_task(
         record(
-            Config(output="stdout", correction={"enabled": False}),
+            Config(backend="voxtral-local", output="stdout", correction={"enabled": False}),
             backend,
             stop,
             state,
             sample=path,
             fast=True,
+            indicator=overlay,
         )
     )
     await asyncio.wait_for(listening.wait(), 1)
     assert not backend.ready
+    # The overlay says the model is loading until it is ready.
+    assert overlay.loading_states == [True]
     # The producer can capture the entire sample while inference is unavailable.
     await asyncio.sleep(0.02)
     stop.set()
@@ -76,6 +94,7 @@ async def test_stop_during_reload_preserves_captured_audio(tmp_path):
     assert bytes(backend.audio) == b"\x00\x00\x00\x3f" * 16000
     assert backend.finished and not backend.cancelled
     assert states == ["recording", "flushing", "draining"]
+    assert overlay.loading_states == [True, False]
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,7 @@
 # A spoken instruction; copy to ~/.config/voxmasq/instructions/guild.toml.
 # The file name is its name, and saved changes apply without a restart.
 # "in guild chat good morning send" opens guild chat, types "good morning",
-# and presses Enter through the built-in send.
+# and presses Enter through the built-in send. See docs/instructions.md.
 say = ["guild chat", "in guild chat"]
 at = "start" # or "end"
 before = "<macro:Guild chat>" # Keymasq controls; <macro:NAME> needs Keymasq after 0.20.0

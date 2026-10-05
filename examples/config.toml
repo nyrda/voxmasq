@@ -58,6 +58,7 @@ batch_seconds = 30 # Voxtral only: correct finished sentences while speaking; 0 
 # "type", "type out", "copy", and "to clipboard" at the start choose the insert
 # mode. A copy.toml with say = [] turns that one off; a paste.toml with
 # say = ["paste"] turns on the built-in paste instruction.
+# See docs/instructions.md.
 
 # Recording overlay; needs a compositor with wlr-layer-shell (not GNOME).
 [overlay]

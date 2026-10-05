@@ -108,6 +108,9 @@ class Indicator:
         if values:
             self._post({"type": "levels", "values": values})
 
+    def loading(self, active):
+        self._post({"type": "loading", "loading": active})
+
     def transcript(self, text):
         text = text[-TEXT_LIMIT:]
         if text != self.text:

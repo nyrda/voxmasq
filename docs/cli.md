@@ -236,7 +236,7 @@ voxmasq overlay --style caption --state correcting
 
 `correct TEXT` runs the configured correction pass on one draft, as if it were
 the text of a recording that just stopped. It prints the result on stdout, with
-[spoken instructions](keymasq.md#spoken-instructions) removed, and a
+[spoken instructions](instructions.md) removed, and a
 JSON report on stderr with the engine, model, `warm_seconds` for session
 startup and warm-up, the correction metrics, and `instructions`, the names of
 any instructions it found. Vocabulary replacements apply to the text first,

@@ -59,6 +59,7 @@ class Model:
         self.phase = 0.0
         self.level = 0.0
         self.words = []
+        self.loading = False
 
     def handle(self, message, now):
         kind = message.get("type")
@@ -68,12 +69,15 @@ class Model:
             self.add_levels(message.get("values", ()))
         elif kind == "text":
             self.set_text(message.get("text", ""), now)
+        elif kind == "loading":
+            self.loading = bool(message.get("loading"))
 
     def set_state(self, state, message="", now=None):
         if state != self.state:
             self.changed = time.monotonic() if now is None else now
             if state in {"connecting", "recording"} and self.state in {"hidden", "done", "error"}:
                 self.words = []
+                self.loading = False
                 self.history.extend([0.0] * self.history.maxlen)
                 self.queue.clear()
         self.state = state
@@ -223,7 +227,13 @@ class Style:
     def label(self, model):
         if model.state in {"done", "error"}:
             return model.message
+        if model.loading and model.state in {"connecting", "flushing"}:
+            return "Loading model"
         return LABELS.get(model.state, "")
+
+    @staticmethod
+    def placeholder(model):
+        return "Loading model" if model.loading else "Listening"
 
     def draw_status(self, cr, model, x, y, w, h, now, align="left"):
         text = self.label(model)
@@ -302,7 +312,16 @@ class Pill(Style):
         x, w = 172, self.width - 172 - 18
         if model.state == "recording":
             self.ticker.draw(
-                cr, model, x, 0, w, self.height, dt, (0.95, 0.95, 0.97, 0.95), now, "Listening"
+                cr,
+                model,
+                x,
+                0,
+                w,
+                self.height,
+                dt,
+                (0.95, 0.95, 0.97, 0.95),
+                now,
+                self.placeholder(model),
             )
         else:
             self.draw_status(cr, model, x + 14, 0, w - 14, self.height, now)
@@ -337,7 +356,7 @@ class Wave(Style):
                 dt,
                 (0.96, 0.96, 0.98, 0.95),
                 now,
-                "Listening",
+                self.placeholder(model),
             )
         else:
             self.draw_status(cr, model, 22, top[0], self.width - 44, top[1] - top[0], now, "center")
@@ -410,7 +429,16 @@ class Orb(Style):
         x, w = 52, self.width - 52 - 18
         if model.state == "recording":
             self.ticker.draw(
-                cr, model, x, 0, w, self.height, dt, (0.95, 0.95, 0.97, 0.95), now, "Listening"
+                cr,
+                model,
+                x,
+                0,
+                w,
+                self.height,
+                dt,
+                (0.95, 0.95, 0.97, 0.95),
+                now,
+                self.placeholder(model),
             )
         else:
             self.draw_status(cr, model, x + 14, 0, w - 14, self.height, now)
@@ -448,7 +476,7 @@ class Caption(Style):
                 dt,
                 (0.97, 0.97, 0.98, 0.96),
                 now,
-                "Listening",
+                self.placeholder(model),
             )
         else:
             self.draw_status(cr, model, 34, 6, self.width - 68, 32, now, "center")

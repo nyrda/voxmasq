@@ -143,7 +143,15 @@ async def record(
         if spec.capture_during_begin or (spec.capture_during_prepare and not backend.ready):
             source = capture(buffer_seconds=seconds)
             first_chunk = asyncio.create_task(anext(source, None))
-        await backend.prepare()
+        # The overlay says so while a local model loads, which can take seconds.
+        loading = indicator is not None and spec.capture_during_prepare and not backend.ready
+        if loading:
+            indicator.loading(True)
+        try:
+            await backend.prepare()
+        finally:
+            if loading:
+                indicator.loading(False)
         await output.open()
         if spec.term_hints:
             await backend.begin(emit, terms=hints)
