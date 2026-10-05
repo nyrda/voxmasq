@@ -137,6 +137,19 @@ def configure_fields(config, name, assignments=()):
     return credentials
 
 
+async def check_online(config, name):
+    """Free provider checks before saving, such as a model catalog lookup.
+
+    A rejected setting fails; an unreachable service only warns.
+    """
+    check = getattr(BACKENDS[name].create(config), "check", None)
+    if check:
+        try:
+            await check()
+        except RuntimeError as error:
+            note(f"{error}; saving without checking the model")
+
+
 # Local runtimes report whether their GPU backend is usable without loading a model.
 GPU_CHECKS = {
     "voxtral-local": ("voxtral-live-worker", "--check-vulkan", "vulkan"),
@@ -433,6 +446,7 @@ async def dispatch(args):
             config.backend = args.name
         else:
             credentials = configure_fields(config, args.name, args.set)
+            await check_online(config, args.name)
             return await apply_config(
                 config, args.config, backend_name=args.name, credentials=credentials
             )
@@ -449,6 +463,7 @@ async def dispatch(args):
         config.backend = prompt("Backend", config.backend)
         config.validate()
         credentials = configure_fields(config, config.backend)
+        await check_online(config, config.backend)
         await pick_microphone(config)
         code = await apply_config(config, args.config, credentials=credentials)
         if code == 0:
@@ -484,6 +499,14 @@ async def dispatch(args):
             )
             return 1
         checks["configuration"] = True
+        if hasattr(backend, "check"):
+            try:
+                await backend.check()
+                checks["model"] = True
+            except Exception as exc:
+                checks["model"] = False
+                error = str(exc)
+                note(error)
         settings = config.corrector()
         if settings:
             checks["correction"] = shutil.which(settings["command"]) is not None

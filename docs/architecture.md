@@ -13,7 +13,9 @@ flowchart LR
     Controller --> API[Mistral realtime API]
     Controller --> Muse[Meta Muse realtime API]
     Controller --> Inworld[Inworld STT realtime API]
+    Controller --> Vercel[Vercel AI Gateway streaming transcription]
     Inworld --> Draft
+    Vercel --> Draft
     Muse --> Draft
     Local --> Draft[Draft transcript]
     API --> Draft
@@ -83,7 +85,7 @@ An adapter implements:
 To add a backend, add its adapter and descriptor in `backends/__init__.py`, plus
 protocol and lifecycle tests. CLI syntax remains `backend set NAME` and
 `backend configure NAME`, with settings under `[backends.NAME]`. There is no
-external plugin loader. Built-in backends are `voxtral-local`, `qwen-local`, `voxtral-api`, `muse-api`, and `inworld-api`.
+external plugin loader. Built-in backends are `voxtral-local`, `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`, and `vercel-api`.
 
 ## Local inference
 
@@ -162,7 +164,25 @@ within the same 60-second recording. Stop sends `endTurn` and `closeStream`,
 then waits for the final transcript and stream usage/completion event.
 The client does not force fixed-duration transcript splits.
 
-Muse and Inworld send `Transcript(text, final)` snapshots. Recording recomputes
+Vercel AI Gateway uses the AI SDK's experimental transcription-stream envelope
+at `wss://ai-gateway.vercel.sh/v4/ai/transcription-model?ai-model-id=MODEL`.
+The key goes in the `ai-gateway-auth.KEY` subprotocol and the bearer header,
+as the SDK sends both. The first frame is `transcription-stream.start` with
+the PCM rate, 16 kHz by default or 24 kHz; audio follows in binary frames of
+at most 8 KiB, and stop sends `transcription-stream.audio-done`. Rejected
+upgrades and `error` parts are reported by their error type only. Server parts
+build the draft independently of the model: final segments are joined with a
+space, deltas append to the current segment, and partial text is its
+provisional tail; when a delta confirms the start of the partial text, that
+part moves to the deltas without changing the draft. A partial that a delta
+does not extend is dropped. Leading whitespace is removed. The `finish` part
+is the final snapshot; a close without it is an error. Unknown parts are
+ignored. The gateway leaves TCP open after its closing handshake, so this
+adapter waits at most 0.2 seconds for the close. `check()` looks the model up
+in the public catalog for configuration and `doctor`, without opening a
+session.
+
+Muse, Inworld, and Vercel send `Transcript(text, final)` snapshots. Recording recomputes
 vocabulary replacements from each snapshot and replaces the draft with the
 result. With correction on, revisions only update the draft and the overlay;
 nothing is typed or erased in the focused application.
@@ -266,8 +286,8 @@ For append-only backends, `voxtral-local` and `voxtral-api`, the draft is
 stable. Once `batch_seconds` of audio has passed since the last chunk, the text
 up to the last sentence end is queued while recording continues. At stop only
 the remainder is sent, so long dictations wait about as long as short ones.
-`batch_seconds = 0` sends everything at stop. Muse, Inworld, and `qwen-local`
-can revise any part of the draft, so they are corrected in one pass after stop.
+`batch_seconds = 0` sends everything at stop. Muse, Inworld, `vercel-api`, and
+`qwen-local` can revise any part of the draft, so they are corrected in one pass after stop.
 
 With spoken instructions configured, which includes the built-ins, the system
 prompt also lists each instruction's name, edge, and phrases. After the patch,

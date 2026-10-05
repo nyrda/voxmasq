@@ -51,10 +51,7 @@ class WebSocketBackend:
                 if not isinstance(event, dict):
                     raise RuntimeError(f"Invalid {self.label} event")
                 if event.get("type") == "error":
-                    # Provider errors may contain credentials or request details.
-                    raise RuntimeError(
-                        f"{self.label} transcription failed; check credentials, quota, and connection"
-                    )
+                    raise RuntimeError(self._failed(event))
                 if self._handle(event, emit):
                     self.done.set_result(None)
                     return
@@ -64,6 +61,10 @@ class WebSocketBackend:
                 error = RuntimeError(f"{self.label} disconnected before transcription finished")
             if not self.done.done():
                 self.done.set_exception(error)
+
+    def _failed(self, event):
+        # Provider errors may contain credentials or request details.
+        return f"{self.label} transcription failed; check credentials, quota, and connection"
 
     async def send(self, pcm):
         if self.done.done():

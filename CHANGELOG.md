@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `vercel-api` backend: streaming transcription through Vercel AI Gateway's
+  beta WebSocket protocol with an AI Gateway key (`AI_GATEWAY_API_KEY` or a
+  credential file). `model` defaults to `microsoft/mai-transcribe-2-streaming`;
+  other models tagged for streaming in the gateway catalog also work, at 16 or
+  24 kHz. Configuration and `doctor` look the model up in the catalog and
+  reject batch-only models. Deltas, partial, and final parts build a revisable
+  draft, like Muse and Inworld. Gateway warnings appear in the result metrics
+  as `provider_warnings`.
 - Spoken instructions at the start or end of a dictation, with correction on.
   The correction model reports which configured phrases were addressed to
   Voxmasq; they are removed from the text and add Keymasq controls before or

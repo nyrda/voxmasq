@@ -10,18 +10,19 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from voxmasq import recording
-from voxmasq.backends import BACKENDS, api, muse
+from voxmasq.backends import BACKENDS, api, muse, vercel
 from voxmasq.config import Config
 from voxmasq.training import CaptureText
 
+MODULES = {"voxtral-api": api, "muse-api": muse, "vercel-api": vercel}
 
-@pytest.fixture(params=["voxtral-api", "muse-api"])
+
+@pytest.fixture(params=list(MODULES))
 def hosted(request, monkeypatch):
     name = request.param
     monkeypatch.setenv(BACKENDS[name].api_key_env, "test-only")
     config = Config(backend=name, output="stdout", correction={"enabled": False})
-    module = api if name == "voxtral-api" else muse
-    return config, module
+    return config, MODULES[name]
 
 
 @asynccontextmanager
@@ -41,6 +42,20 @@ async def peer(module, handler, monkeypatch):
 
 
 async def handshake(ws, config, accepted=None, release=None):
+    if config.backend == "vercel-api":
+        # The session needs no acknowledgement; audio follows the start frame.
+        assert ws.request.headers["Authorization"] == "Bearer test-only"
+        assert "ai-gateway-auth.test-only" in ws.request.headers["Sec-WebSocket-Protocol"]
+        assert json.loads(await ws.recv()) == {
+            "type": "transcription-stream.start",
+            "inputAudioFormat": {"type": "audio/pcm", "rate": 16000},
+            "includeRawChunks": False,
+        }
+        if accepted:
+            accepted.set()
+        if release:
+            await release.wait()
+        return
     if config.backend == "voxtral-api":
         assert ws.request.headers["Authorization"] == "Bearer test-only"
         await ws.send(json.dumps({"type": "session.created"}))
@@ -68,10 +83,13 @@ async def collect_audio(ws, name):
     while True:
         message = await ws.recv()
         if isinstance(message, bytes):
-            assert name == "muse-api"
+            assert name in {"muse-api", "vercel-api"}
             audio.extend(message)
             continue
         event = json.loads(message)
+        if name == "vercel-api":
+            assert event == {"type": "transcription-stream.audio-done"}
+            return bytes(audio)
         if name == "muse-api":
             assert event == {"type": "endStream"}
             return bytes(audio)
@@ -84,7 +102,13 @@ async def collect_audio(ws, name):
 
 
 async def transcript(ws, name, text, final=False):
-    if name == "muse-api":
+    if name == "vercel-api":
+        if final:
+            await ws.send(json.dumps({"type": "transcript-final", "text": text}))
+            event = {"type": "finish", "text": text, "segments": []}
+        else:
+            event = {"type": "transcript-partial", "text": text}
+    elif name == "muse-api":
         event = {"type": "transcript", "transcript": text, "final": final}
     else:
         event = {
@@ -183,6 +207,8 @@ async def test_cancel_during_handshake_closes_capture_and_socket(hosted, monkeyp
 
 
 @pytest.mark.asyncio
+# Vercel rejects sessions at the HTTP upgrade instead; see test_vercel.py.
+@pytest.mark.parametrize("hosted", ["voxtral-api", "muse-api"], indirect=True)
 async def test_rejected_handshake_closes_capture_without_exposing_provider_error(
     hosted, monkeypatch
 ):

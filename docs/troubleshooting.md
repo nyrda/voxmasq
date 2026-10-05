@@ -102,9 +102,9 @@ paste_shortcut = "ctrl+v" # or "ctrl+shift+v" for many terminals
 Restart the service after editing. Typing is slower for long dictations and
 sends the text as key events. See [paste and typing](keymasq.md#paste-and-typing).
 
-## Live typing garbles Muse or Inworld revisions
+## Live typing garbles Muse, Inworld, or Vercel revisions
 
-With correction off, Muse and Inworld fix earlier words with Backspaces. Text
+With correction off, Muse, Inworld, and Vercel fix earlier words with Backspaces. Text
 ends up duplicated or cut when focus or the cursor moved during dictation, you
 typed yourself, or the application autocorrected or deleted whole grapheme
 clusters. Keep the cursor at the dictation's end until playback finishes, or

@@ -93,7 +93,7 @@ phrase, and do not cascade into other rules. There is no fuzzy matching.
 Potential phrase prefixes are held until they match or diverge. A complete word
 may wait for the next character to establish its boundary, so the overlay and
 live typing can show it slightly later. Stop flushes pending text; cancel
-discards it. For Muse and Inworld, rules are recomputed on each revised
+discards it. For Muse, Inworld, and Vercel, rules are recomputed on each revised
 snapshot. With live typing of append-only backends, already typed text is never
 edited. Broad or long rules can therefore add visible latency or replace words
 you intended literally.
