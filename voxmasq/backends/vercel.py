@@ -1,0 +1,218 @@
+"""Streaming transcription through Vercel AI Gateway's experimental WebSocket envelope."""
+
+import asyncio
+import json
+import logging
+import re
+import urllib.parse
+import urllib.request
+
+from websockets.asyncio.client import connect
+from websockets.exceptions import InvalidStatus
+
+from . import Transcript
+from .websocket import WebSocketBackend
+
+URL = "wss://ai-gateway.vercel.sh/v4/ai/transcription-model"
+CATALOG = "https://ai-gateway.vercel.sh/v1/models"
+STREAMING_TAG = "websocket-transcription"
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*")
+# The envelope allows 64 KiB frames, but MAI failed on a 64,000-byte one.
+# Capture chunks are at most 7,680 bytes, so only oversized sends are split.
+FRAME_BYTES = 8192
+# websockets logs request headers at DEBUG, and these carry the key twice.
+# A fixed level keeps this connection's handshake out of debug logs.
+LOG = logging.getLogger("voxmasq.vercel.websocket")
+LOG.setLevel(logging.INFO)
+# Error types are a fixed enum; their messages are never shown.
+ERRORS = {
+    "authentication_error": "rejected the API key; check AI_GATEWAY_API_KEY or run "
+    "`voxmasq backend configure vercel-api`",
+    "forbidden": "denied access; check that the key's team can use AI Gateway",
+    "model_not_found": "does not know model {model}",
+    "rate_limit_exceeded": "rate limit or credit limit exceeded; try again later",
+    "failed_dependency": "could not reach the model provider; try again or choose another model",
+    "internal_server_error": "failed internally; try again later",
+}
+
+
+def catalog():
+    """Transcription model IDs in the public catalog, mapped to whether they stream."""
+    with urllib.request.urlopen(CATALOG, timeout=15) as response:
+        models = json.load(response)["data"]
+    return {
+        m["id"]: STREAMING_TAG in (m.get("tags") or [])
+        for m in models
+        if m.get("type") == "transcription"
+    }
+
+
+def join(prefix, text):
+    """Append text, adding a space when neither side brings one."""
+    if prefix and text and not prefix[-1].isspace() and not text[0].isspace():
+        return f"{prefix} {text}"
+    return prefix + text
+
+
+class Backend(WebSocketBackend):
+    name = "vercel-api"
+    label = "Vercel AI Gateway"
+
+    def validate(self):
+        super().validate()
+        if not MODEL.fullmatch(self.options["model"]):
+            raise ValueError("Vercel model must look like creator/model")
+
+    async def check(self):
+        """Look the model up in the public catalog; no session is opened and nothing bills."""
+        model = self.options["model"]
+        try:
+            models = await asyncio.to_thread(catalog)
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            raise RuntimeError("Could not read the Vercel AI Gateway model catalog") from None
+        if not models.get(model):
+            reason = "is batch-only" if model in models else "is not a transcription model"
+            streaming = ", ".join(sorted(m for m, live in models.items() if live))
+            raise ValueError(f"Vercel model {model} {reason}; streaming models: {streaming}")
+
+    async def _connect(self):
+        key, model = self.key(), self.options["model"]
+        try:
+            return await connect(
+                f"{URL}?ai-model-id={urllib.parse.quote(model, safe='')}",
+                # The SDK's required path carries the key as a subprotocol; it
+                # also sends the headers, so both are sent here.
+                subprotocols=["ai-gateway-transcription.v1", f"ai-gateway-auth.{key}"],
+                additional_headers={
+                    "Authorization": f"Bearer {key}",
+                    "ai-gateway-protocol-version": "0.0.1",
+                    "ai-gateway-auth-method": "api-key",
+                    "ai-transcription-model-specification-version": "4",
+                    "ai-model-id": model,
+                },
+                compression=None,
+                max_size=2**22,
+                open_timeout=30,
+                logger=LOG,
+                # The gateway answers the close handshake but leaves the TCP
+                # connection open, which would hold every finish for 10 seconds.
+                close_timeout=0.2,
+            )
+        except InvalidStatus as error:
+            # Only the error type is used; the response may echo request details.
+            try:
+                kind = json.loads(error.response.body)["error"]["type"]
+            except (TypeError, ValueError, KeyError):
+                kind = None
+            if kind == "invalid_request_error":
+                # Rejected at upgrade, before any audio format is known.
+                self.rejection = f"{self.label} cannot stream {model}; choose a streaming model"
+            else:
+                self.rejection = self._message(kind)
+            raise
+
+    def _message(self, kind):
+        if not isinstance(kind, str):
+            return None
+        if kind in ERRORS:
+            return f"{self.label} {ERRORS[kind].format(model=self.options['model'])}"
+        if kind == "invalid_request_error":
+            return f"{self.label} rejected the request; check the model and sample_rate"
+        return None
+
+    async def begin(self, emit):
+        self.rejection = None
+        try:
+            await super().begin(emit)
+        except RuntimeError:
+            if self.rejection:
+                raise RuntimeError(self.rejection) from None
+            raise
+
+    async def _handshake(self):
+        self.committed = self.deltas = self.partial = ""
+        self.warnings = []
+        # The gateway closes sessions without a first message within 30 seconds.
+        await self.ws.send(
+            json.dumps(
+                {
+                    "type": "transcription-stream.start",
+                    "inputAudioFormat": {
+                        "type": "audio/pcm",
+                        "rate": self.options["sample_rate"],
+                    },
+                    "includeRawChunks": False,
+                }
+            )
+        )
+
+    def _failed(self, event):
+        error = event.get("error")
+        kind = error.get("type") if isinstance(error, dict) else None
+        return self._message(kind) or super()._failed(event)
+
+    def _text(self, event, key):
+        value = event.get(key)
+        if not isinstance(value, str):
+            raise RuntimeError(f"Invalid {self.label} transcript")
+        return value
+
+    def _handle(self, event, emit):
+        kind = event.get("type")
+        before = self._draft()
+        if kind == "stream-start":
+            warnings = event.get("warnings")
+            if isinstance(warnings, list):
+                self.warnings = [
+                    f"{w.get('type')}: {w.get('feature') or w.get('setting') or w.get('message')}"
+                    for w in warnings
+                    if isinstance(w, dict)
+                ]
+            return False
+        if kind == "transcript-delta":
+            delta = self._text(event, "delta")
+            self.deltas += delta
+            # Partial text is the provisional tail after the latest delta; the
+            # confirmed part moves into the delta without changing the draft.
+            self.partial = self.partial[len(delta) :] if self.partial.startswith(delta) else ""
+        elif kind == "transcript-partial":
+            self.partial = self._text(event, "text")
+        elif kind == "transcript-final":
+            # A final segment replaces its deltas and partial text.
+            self.committed = join(self.committed, self._text(event, "text"))
+            self.deltas = self.partial = ""
+        elif kind == "finish":
+            if not self.finishing:
+                raise RuntimeError(f"{self.label} ended before recording stopped")
+            # The provider's final text is authoritative, like other final snapshots.
+            emit(Transcript(self._checked(self._text(event, "text").lstrip()), final=True))
+            return True
+        else:
+            return False
+        draft = self._checked(self._draft())
+        if draft != before:
+            emit(Transcript(draft))
+        return False
+
+    def _draft(self):
+        # Some models start deltas with a space their final text lacks; a
+        # leading space would make live typing retype the whole draft.
+        return join(self.committed, self.deltas + self.partial).lstrip()
+
+    def _checked(self, text):
+        if len(text) > 16384:
+            raise RuntimeError(f"{self.label} transcript exceeded the text buffer limit")
+        return text
+
+    async def _send_audio(self, audio):
+        for start in range(0, len(audio), FRAME_BYTES):
+            await self.ws.send(audio[start : start + FRAME_BYTES])
+
+    async def _end_audio(self):
+        await self.ws.send(json.dumps({"type": "transcription-stream.audio-done"}))
+
+    async def finish(self):
+        metrics = await super().finish()
+        if self.warnings:
+            metrics["provider_warnings"] = self.warnings
+        return metrics

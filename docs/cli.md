@@ -132,6 +132,7 @@ voxmasq backend configure voxtral-local
 voxmasq backend configure voxtral-api
 voxmasq backend configure muse-api
 voxmasq backend configure inworld-api
+voxmasq backend configure vercel-api
 voxmasq backend set voxtral-api
 voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
@@ -155,8 +156,8 @@ lookahead, not a guarantee of time from recording start to first text.
 `chunk_ms` controls audio delivery separately and still defaults to 160.
 
 Credentials are entered interactively with hidden input, or read from a private
-file. `MISTRAL_API_KEY`, `META_API_KEY`, and `INWORLD_API_KEY` are read by the daemon process for
-Mistral, Muse, and Inworld respectively; a variable set only in a
+file. `MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`, and `AI_GATEWAY_API_KEY` are read by
+the daemon process for Mistral, Muse, Inworld, and Vercel respectively; a variable set only in a
 separate terminal does not automatically reach an existing systemd service.
 The credential file is usually simpler for service use. Each API has its own
 credential files under `~/.config/voxmasq/credentials/`. Interactive key changes
@@ -175,7 +176,13 @@ Inworld uses 16 kHz audio and defaults to 80 ms chunks; `--set chunk_ms 160`
 is also supported. Enter the Basic / Base64 credential with STT access during
 `backend configure inworld-api`. It uses automatic turn detection
 within recordings of up to 60 seconds; Stop explicitly flushes the last turn.
-With correction on, Muse and Inworld revisions update the draft shown in the
+
+Vercel AI Gateway defaults to `model = "microsoft/mai-transcribe-2-streaming"`,
+`sample_rate = 16000`, and `chunk_ms = 80`. Choose another streaming model with
+`backend configure vercel-api --set model spacexai/grok-stt`; configuration
+looks the model up in the gateway's public catalog and rejects batch-only models.
+
+With correction on, Muse, Inworld, and Vercel revisions update the draft shown in the
 overlay, and only the final text is delivered. With correction off, they apply
 live corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation),
 and their stdout output prints only the final transcript.
@@ -207,7 +214,7 @@ uncorrected draft, as `Draft: ...`, go to stderr; the final text goes to stdout.
 The demo shows the overlay and runs the correction pass when they are enabled.
 `--no-correction` skips correction and prints text live as it is recognized,
 like `output = "stdout"` with correction off: append-only backends stream
-text, and Muse and Inworld print their final transcript once.
+text, and Muse, Inworld, and Vercel print their final transcript once.
 The timing JSON includes the correction metrics. `--seconds` records once immediately.
 WAV replay is paced by sample count unless `--fast` is selected. Use paced
 replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample

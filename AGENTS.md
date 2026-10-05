@@ -25,9 +25,12 @@ recording pipeline.
   Nix package has no local inference dependencies.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
 - `inworld-api`: Inworld STT-1 realtime with separate Basic credentials.
+- `vercel-api`: a streaming model through Vercel AI Gateway's beta WebSocket
+  envelope, `microsoft/mai-transcribe-2-streaming` by default, using an AI
+  Gateway key. Configuration checks the model in the public catalog.
   Hosted backends capture audio while opening their per-recording session.
-  Muse and Inworld emit revisable transcript snapshots that replace the draft,
-  or, when typing live, become ordered Backspace patches.
+  Muse, Inworld, and Vercel emit revisable transcript snapshots that replace the
+  draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
 TOML with backend settings under `[backends.NAME]` and one

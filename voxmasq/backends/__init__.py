@@ -52,6 +52,20 @@ BACKENDS = {
         capture_during_begin=True,
         api_key_env="INWORLD_API_KEY",
     ),
+    "vercel-api": BackendSpec(
+        "vercel-api",
+        "Streaming transcription models through Vercel AI Gateway",
+        "voxmasq.backends.vercel",
+        {
+            "api_key_file": Field("API key", "", secret=True),
+            "model": Field("Streaming model", "microsoft/mai-transcribe-2-streaming"),
+            "chunk_ms": Field("Audio chunk milliseconds", 80, (80, 160)),
+            "sample_rate": Field("Audio sample rate Hz", 16000, (16000, 24000)),
+        },
+        flush_timeout=60,
+        capture_during_begin=True,
+        api_key_env="AI_GATEWAY_API_KEY",
+    ),
     "voxtral-local": BackendSpec(
         "voxtral-local",
         "Voxtral Mini Realtime 4B Q4_K on Vulkan",

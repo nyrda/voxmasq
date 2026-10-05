@@ -7,7 +7,8 @@ and a small overlay shows the live draft. When you release the key, an optional
 correction pass fixes misheard words and names, then the final text is pasted
 once. With correction off, words are typed into the app while you talk instead.
 Run Voxtral Mini Realtime 4B locally on a Vulkan GPU, or send audio to
-Mistral's Voxtral API, Meta's Muse Voice Transcribe API, or Inworld's STT API.
+Mistral's Voxtral API, Meta's Muse Voice Transcribe API, Inworld's STT API, or a
+streaming model through Vercel AI Gateway.
 
 Tell Voxmasq what to do with the text as you dictate. End with "send" to press
 Enter, or start with your own "in guild chat" to run a saved Keymasq macro
@@ -32,6 +33,7 @@ instead of pasting or typing it.
 | `voxtral-api` | Mistral's hosted Voxtral realtime endpoint | A Mistral API key and internet access |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | A Meta API key and internet access |
 | `inworld-api` | Inworld STT-1 realtime endpoint | An Inworld API key with STT access and internet access |
+| `vercel-api` | A streaming transcription model through Vercel AI Gateway, MAI-Transcribe-2-Streaming by default | A Vercel AI Gateway API key and internet access |
 
 Local inference loads the model on first dictation and keeps it in memory between
 recordings by default. The API-only package has no local model or inference
@@ -52,7 +54,7 @@ and Dutch.
 | A Wayland session | Pasting corrected text copies it with the bundled `wl-clipboard` |
 | A compositor with wlr-layer-shell | For the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it. Optional |
 | pi or Claude Code, logged in | For the correction pass. Optional; not packaged |
-| A Mistral, Meta, or Inworld API key | For the corresponding hosted backend |
+| A Mistral, Meta, Inworld, or Vercel AI Gateway API key | For the corresponding hosted backend |
 
 Nix is the installer. There are no deb, AUR, or Flatpak packages: Nix pins
 the Python environment, builds the Vulkan runtime with the maintained
@@ -267,15 +269,15 @@ built-ins, examples, and how instructions are recognized.
 - [Spoken instructions](docs/instructions.md) need correction on. A recognized
   "send" presses Enter; if correction fails, configured phrases are matched
   exactly.
-- With live typing, Muse and Inworld revise earlier words through Backspace
+- With live typing, Muse, Inworld, and Vercel revise earlier words through Backspace
   corrections. Keep focus and the cursor at the dictation's end until playback
   finishes, and do not edit mid-dictation.
 - The overlay needs a compositor with wlr-layer-shell. GNOME does not have it;
   dictation works without the overlay.
 - `cancel` discards the dictation. With correction on nothing is pasted; with
   live typing, already typed text remains.
-- Hosted backends upload audio to Mistral, Meta, or Inworld during dictation
-  and bill that provider account. Local inference keeps audio on your machine.
+- Hosted backends upload audio to Mistral, Meta, Inworld, or Vercel and its
+  model provider during dictation, and bill that provider account. Local inference keeps audio on your machine.
   See [backends](docs/backends.md) for access, pricing, and privacy notes.
 - The correction pass sends the draft text, not audio, to the correction
   engine's provider. Turn it off to keep local transcripts on your machine.
@@ -298,9 +300,13 @@ They keep no idle connection and send no idle silence.
 For Inworld, use `voxmasq backend configure inworld-api`, then
 `voxmasq backend set inworld-api`. It uses 16 kHz audio with 80 ms chunks.
 
-Muse and Inworld revise earlier words while you speak. With correction on,
+For Vercel AI Gateway, use `voxmasq backend configure vercel-api`, then
+`voxmasq backend set vercel-api`. The `model` setting picks a streaming model
+and defaults to `microsoft/mai-transcribe-2-streaming`. Its protocol is beta.
+
+Muse, Inworld, and Vercel revise earlier words while you speak. With correction on,
 revisions update the draft in the overlay, and only the final transcript is
-corrected and pasted. With live typing, Muse and Inworld type partial
+corrected and pasted. With live typing, Muse, Inworld, and Vercel type partial
 transcripts immediately through Keymasq. Revisions send Backspaces followed by
 replacement text in one ordered macro. Keep focus and the cursor at the
 dictation's end, and finish dictation before editing yourself. Voxmasq does not
@@ -358,7 +364,7 @@ The pass runs through a CLI you install and log into yourself:
 The session starts when recording starts, so process startup and login overlap
 your speech. With local Voxtral or the Mistral API, finished sentences are
 corrected about every 30 seconds while you keep talking, and only the rest waits
-for stop. Muse and Inworld are corrected in one pass after stop.
+for stop. Muse, Inworld, and Vercel are corrected in one pass after stop.
 
 In a small synthetic benchmark of six English and German clips, the default pi
 setup took about 1.4 seconds after stop for typical dictations and cut English
@@ -449,7 +455,7 @@ enabled = false
 ## Audio, transcripts, and credentials
 
 Local inference runs on your machine. Hosted backends upload audio to the selected
-provider, Mistral, Meta, or Inworld, during dictation. Voxmasq does not save audio to disk.
+provider, Mistral, Meta, Inworld, or Vercel and its model provider, during dictation. Voxmasq does not save audio to disk.
 See [backends](docs/backends.md) for per-backend access, pricing, and privacy notes.
 
 With correction enabled, the draft transcript and the known terms go to the
@@ -464,7 +470,7 @@ Keymasq output leaves the last dictation on the clipboard and primary selection.
 API key entry uses a hidden prompt and stores the key in a separate credential
 file readable and writable only by your user. Keep keys out of CLI arguments,
 TOML values, and the repository. The `api_key_file` setting stores only the path.
-`MISTRAL_API_KEY`, `META_API_KEY`, or `INWORLD_API_KEY` overrides its backend's file when set in
+`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`, or `AI_GATEWAY_API_KEY` overrides its backend's file when set in
 the daemon's environment. Setting it in a terminal does not update an existing systemd service. The credential file
 is usually simpler for service use.
 

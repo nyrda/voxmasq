@@ -497,3 +497,41 @@ failure without a final result, and cancellation without replay.
 
 [Actual macros, resulting textbox versions, and timings](benchmarks/revision-playback-2026-09-11.json)
 are retained. The installed service and selected backend were not changed.
+
+### Vercel AI Gateway streaming transcription, October 5, 2026
+
+Live checks used the `vercel-api` adapter and the shared recording function
+with the 11-second, 16 kHz JFK sample, an in-memory text sink, and correction
+off. No desktop text was injected, and the installed service and selected
+backend were not changed. A raw-frame probe recorded the parts each model sent.
+
+`microsoft/mai-transcribe-2-streaming` accepted 16 kHz and 24 kHz (the 24 kHz
+file was resampled from the 16 kHz sample). It sent `stream-start` without
+warnings, a whole-text partial until its first delta, then partial text as the
+provisional tail after the confirmed deltas, about every 0.25 seconds. Each
+delta arrived together with the shortened partial. At audio-done it sent the
+last delta, one `transcript-final`, and `finish` with the same text, then
+closed with 1000. Paced replay showed first text at 1.52 s and the final 0.15 s
+after the audio ended. All 22 reference words were correct; the draft revised
+only punctuation, such as `can do.` before `can do for you.`.
+
+The gateway answers the closing handshake but leaves TCP open, which held
+every finish for the 10-second default close timeout; the adapter now waits
+0.2 seconds. Sending two seconds of audio as one 64,000-byte frame ended the
+MAI session with close code 1011 and no `error` part, so the adapter sends
+frames of at most 8 KiB. Invalid keys, batch-only models, and unknown models
+are rejected at the HTTP upgrade with 401 or 400 and a typed error body; an
+unsupported rate (8 kHz) is an `error` part after the start frame, after which
+the gateway keeps the socket open.
+
+One run each of the other streaming models:
+
+| Model | Rate | Parts | Result |
+| --- | --- | --- | --- |
+| `openai/gpt-realtime-whisper` | 24 kHz | Deltas with a leading space, then final | Correct |
+| `spacexai/grok-stt` | 16 kHz | Three utterance partials, then final | Correct; first text at 3.2 s |
+| `google/gemini-3.5-transcribe-live` | 16 kHz | Whole-segment partials, one delta at 7 s | Lost everything after "your country" |
+
+Gemini sent nothing after its first delta, and its `finish` text, three
+seconds after audio-done, matched the truncated draft, so the loss is
+upstream of Voxmasq. These single runs check stream assembly, not accuracy.

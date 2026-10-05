@@ -33,6 +33,7 @@ change them, so confirm before use.
 | `voxtral-api` | Mistral's hosted Voxtral endpoint | 16 kHz, 160 ms chunks | Mistral API key |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | 24 kHz, 80 ms chunks by default | Meta API key |
 | `inworld-api` | Inworld's STT endpoint | 16 kHz, 80 ms chunks | Inworld Basic credentials |
+| `vercel-api` | A streaming model through Vercel AI Gateway | 16 kHz, 80 ms chunks by default | AI Gateway API key |
 
 The API-only (`#api`) package has no local model or inference runtime.
 Switching from local to a hosted backend releases the local worker and its
@@ -42,8 +43,8 @@ API keys are entered with a hidden prompt and stored in a private credential
 file under `~/.config/voxmasq/credentials/`, mode 600. Interactive changes create
 a new `BACKEND-UNIQUE_ID` file and save its path only when configuration succeeds.
 Existing credential paths still work. `MISTRAL_API_KEY`,
-`META_API_KEY`, and `INWORLD_API_KEY` override their backend's file when set
-in the daemon's environment. Keep keys out of CLI arguments, TOML values, and
+`META_API_KEY`, `INWORLD_API_KEY`, and `AI_GATEWAY_API_KEY` override their
+backend's file when set in the daemon's environment. Keep keys out of CLI arguments, TOML values, and
 the repository.
 
 Voxmasq sends no language hint to any hosted backend, so recognition relies
@@ -190,3 +191,58 @@ Stdout prints only the final transcript.
   [language support](https://docs.inworld.ai/stt/languages).
 - Terms: check Inworld's current terms of service and privacy policy before
   dictating sensitive material.
+
+## vercel-api
+
+A streaming transcription model through
+[Vercel AI Gateway](https://vercel.com/docs/ai-gateway), over
+`wss://ai-gateway.vercel.sh/v4/ai/transcription-model`. `model` selects it and
+defaults to `microsoft/mai-transcribe-2-streaming`. One gateway key reaches
+every model; Vercel bills it and forwards audio to that model's provider.
+
+The protocol is the AI SDK's experimental transcription-stream envelope, marked
+beta and rolling out gradually; it may change without notice. Voxmasq sends a
+start frame with the audio format, raw PCM16 in binary frames, and an
+audio-done frame at stop. No language hint, vocabulary, or provider options
+are sent.
+
+Models send a mix of confirmed deltas, provisional partial text, and final
+segments. Voxmasq builds the draft from all of them and emits it as a
+revisable snapshot, like Muse and Inworld: with correction on, it updates the
+draft and correction runs in one pass after stop; with correction off, live
+typing applies revisions with ordered Backspace macros. The gateway's final
+text replaces the draft at stop. Gateway warnings about the session appear in
+the result metrics as `provider_warnings`.
+
+Only streaming models work: the
+[model catalog](https://ai-gateway.vercel.sh/v1/models) tags them
+`websocket-transcription`. `backend configure` and `setup` look the model up
+there and reject batch-only models such as `openai/whisper-1`, listing the
+streaming ones; if the catalog is unreachable they save with a warning.
+`doctor` reports the lookup as `model`. Batch models through the REST
+endpoint are a possible follow-up.
+
+| Model | Rate | Live check, October 5, 2026 |
+| --- | --- | --- |
+| `microsoft/mai-transcribe-2-streaming` (default) | 16 or 24 kHz | Correct; partials about every 0.25 s |
+| `openai/gpt-realtime-whisper` | 24 kHz | Correct; frequent deltas |
+| `spacexai/grok-stt` | 16 kHz | Correct; few, utterance-sized partials |
+| `google/gemini-3.5-transcribe-live` | 16 kHz | Stopped after its first segment and lost the rest |
+
+Set `sample_rate` to a rate the model accepts; the gateway rejects others when
+the session starts. `chunk_ms` is 80 or 160.
+
+- Keys: create an AI Gateway API key in the Vercel dashboard, then run
+  `voxmasq backend configure vercel-api`. `AI_GATEWAY_API_KEY` overrides the
+  credential file.
+- Price: per the catalog, Gemini live is $0.54 per hour, GPT realtime Whisper
+  $1.02 per hour, and Grok STT $0.10 per hour of audio. The catalog lists no
+  price for MAI-Transcribe-2-Streaming; check the
+  [model page](https://vercel.com/ai-gateway/models) before relying on it.
+- Data: the catalog marks the MAI model zero data retention and no training.
+  Audio still reaches Vercel and the model's provider; check both providers'
+  terms before dictating sensitive material.
+- Limits: Vercel documents no limits for streaming transcription. Its realtime
+  limits are a 25-minute session, 5 idle minutes, and 30 seconds to the first
+  client message; Voxmasq sends the start frame right after connecting and
+  records at most 60 seconds.
