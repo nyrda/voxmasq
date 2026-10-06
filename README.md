@@ -161,7 +161,8 @@ at = "start"
 before = "<macro:Guild chat>"
 ```
 
-Saved files apply to the next dictation without a restart. See
+Saved files apply to the next dictation without a restart. Running a saved
+macro with `<macro:NAME>` needs a Keymasq release after 0.20.0. See
 [spoken instructions](docs/instructions.md) for every field.
 
 ## Correct the transcript

@@ -2,9 +2,10 @@
 
 Voxmasq requires **Keymasq 0.20.0 or newer** for pasting or typing into applications.
 It connects to an already-running Keymasq session and uses tracked playback,
-completion events, ordering, cancellation, Unicode typing, and the saved
-macros that [spoken instructions](instructions.md) call with `<macro:NAME>`
-from that release.
+completion events, ordering, cancellation, and Unicode typing from that release.
+[Spoken instructions](instructions.md) that call saved macros with
+`<macro:NAME>` need the next Keymasq release after 0.20.0; older versions type
+the control as text.
 
 Default session socket: `$XDG_RUNTIME_DIR/keymasq/session.sock`. To select another:
 

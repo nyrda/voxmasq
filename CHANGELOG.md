@@ -29,8 +29,8 @@ First public release.
   for revisable backends.
 - Spoken instructions at the start or end of a dictation: "send" presses
   Enter, "type" types, and "copy" only copies. Define more as
-  `instructions/NAME.toml` files, for example to run a saved Keymasq macro.
-  Saved files apply without a restart.
+  `instructions/NAME.toml` files, for example to run a saved Keymasq macro
+  (Keymasq after 0.20.0). Saved files apply without a restart.
 - Click-through layer-shell overlay with a waveform, live draft words, and the
   result, in `pill`, `wave`, `orb`, or `caption` styles. Desktop notifications
   cover the rest.

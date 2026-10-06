@@ -69,10 +69,10 @@ cuda.backendStdenv.mkDerivation {
     # it consistent with the -gencode list that builds every target.
     make cuda -j$NIX_BUILD_CORES \
       CUDA_PATH=${toolkit} NVCC=nvcc CUDA_ARCH=sm_${lowest} \
-      CUDA_CFLAGS="-Wall -Wextra -O3 -march=x86-64-v3 -I${toolkit}/include" \
+      CUDA_CFLAGS="-Wall -Wextra -O3 -I${toolkit}/include" \
       NVCCFLAGS="${nvccFlags}" \
       CUDA_LDFLAGS="-L${toolkit}/lib -lcublas -lm -lpthread"
-    cc -O2 -Wall -Wextra -march=x86-64-v3 -DUSE_CUDA \
+    cc -O2 -Wall -Wextra -DUSE_CUDA \
       -I. -I${toolkit}/include -c qwen_worker.c -o qwen_worker.o
     # The shared CUDA runtime keeps NVIDIA's code out of the worker binary; it
     # and cuBLAS come from nixpkgs, which the nix-community cache provides.

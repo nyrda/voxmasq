@@ -14,7 +14,10 @@ class Backend(LocalBackend):
     worker = "qwen-live-worker"
     model_env = "VOXMASQ_QWEN_MODEL"
     protocol = b"qwen-1"
-    missing = "Qwen inference is not installed; install the default Voxmasq package"
+    missing = (
+        "Qwen inference is not installed; install the default Voxmasq package on AMD "
+        "or the qwen-cuda package on NVIDIA"
+    )
 
     def arguments(self):
         return []
