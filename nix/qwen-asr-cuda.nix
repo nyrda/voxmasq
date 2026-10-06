@@ -51,9 +51,17 @@ cuda.backendStdenv.mkDerivation {
   postFixup = ''
     remove-references-to -t ${toolkit} -t ${cuda.cuda_nvcc} $out/bin/qwen-live-worker
   '';
+  # Cachix uploads a path's whole closure, so the cached worker must not
+  # reference NVIDIA's libraries; the app finds them through libraryPath.
   disallowedReferences = [
     toolkit
     cuda.cuda_nvcc
+    (pkgs.lib.getLib cuda.cuda_cudart)
+    (pkgs.lib.getLib cuda.libcublas)
+  ];
+  passthru.libraryPath = pkgs.lib.makeLibraryPath [
+    cuda.cuda_cudart
+    cuda.libcublas
   ];
   buildPhase = ''
     runHook preBuild
@@ -70,9 +78,7 @@ cuda.backendStdenv.mkDerivation {
     # and cuBLAS come from nixpkgs, which the nix-community cache provides.
     nvcc ${nvccFlags} -arch=sm_${lowest} -cudart shared -o qwen-live-worker qwen_worker.o \
       $(ls build/cuda/sm_${lowest}/*.o | grep -v '/main\.o$') \
-      -L${toolkit}/lib \
-      -Xlinker=-rpath,${pkgs.lib.getLib cuda.cuda_cudart}/lib:${pkgs.lib.getLib cuda.libcublas}/lib \
-      -lcublas -lm -lpthread
+      -L${toolkit}/lib -lcublas -lm -lpthread
     runHook postBuild
   '';
 }

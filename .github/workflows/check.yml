@@ -33,8 +33,9 @@ jobs:
           # The models and sample are checksum-pinned downloads, not builds. The
           # app wrapper builds in a second, and pushing it would drag a model
           # along as part of its closure.
-          # NVIDIA's CUDA toolkit and libraries come from nix-community; only
-          # our CUDA worker, which links them dynamically, is pushed.
+          # NVIDIA's CUDA toolkit and libraries come from nix-community. Cachix
+          # also pushes the closure of every built path regardless of this
+          # filter, so the CUDA worker must not reference them.
           pushFilter: "(voxtral-mini-realtime|qwen3-asr|safetensors|voxmasq-jfk-sample|-voxmasq-[0-9]|cuda12|cuda_|cublas|cuda-toolkit)"
       - run: nix flake check --print-build-logs
       # ggml's shader generator forks many glslc processes and ignores fork
