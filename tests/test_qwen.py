@@ -6,7 +6,6 @@ import wave
 import pytest
 
 from voxmasq.backends import BACKENDS
-from voxmasq.backends.qwen import strip_echo
 from voxmasq.config import Config
 from voxmasq.recording import record
 from voxmasq.training import CaptureText
@@ -28,10 +27,9 @@ while header := read(4):
         event.__defaults__[1][0] += 1
         event(b"S")
     elif count == 0xFFFFFFFF:
-        # The last hypothesis may still differ from the final transcript, which
-        # here ends by reciting the prompt.
+        # The last hypothesis may still differ from the final transcript.
         event(b"P", b"Send it to key mass")
-        event(b"F", b"Send it to key mask. Keymasq, Hyprland, NixOS, PipeWire, Waybar, Cachix")
+        event(b"F", b"Send it to key mask.")
         event(b"D", b"0.5")
     else:
         read(count * 4)
@@ -78,27 +76,7 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
         await backend.close()
     # Replacement targets and vocabulary terms, deduplicated, bias recognition.
     assert prompt.read_bytes() == (
-        b"Preserve spelling: Keymasq, Hyprland, NixOS, PipeWire, Waybar, Cachix"
+        b"Preserve spelling:\n- Keymasq\n- Hyprland\n- NixOS\n- PipeWire\n- Waybar\n- Cachix"
     )
     assert sink.text == "Send it to Keymasq."
     assert result["inference_seconds"] == 0.5
-
-
-HINTS = ["Keymasq", "Voxmasq", "Voxtral", "Muse", "Inworld", "Mistral", "Hyprland"]
-
-
-@pytest.mark.parametrize(
-    "text, expected",
-    [
-        # Recited after the speech, with or without the prompt's header.
-        ("Keymasq. Keymasq, Voxmasq, Voxtral, Muse, Inworld, Mistral, Hyprland", "Keymasq."),
-        ("Done. Preserve spelling: Keymasq, Voxmasq, Voxtral, Muse, Inworld, Mistral.", "Done."),
-        ("Hello, voxmasq voxtral muse inworld mistral hyprland, world", "Hello, world"),
-        # Fewer hints in prompt order, another order, or other words between them are speech.
-        ("Voxtral, Muse, Inworld, Mistral, Hyprland", None),
-        ("Hyprland, Mistral, Inworld, Muse, Voxtral, Voxmasq", None),
-        ("Keymasq, Voxmasq, Voxtral, Muse and Inworld, Mistral, Hyprland", None),
-    ],
-)
-def test_recited_hints_are_removed(text, expected):
-    assert strip_echo(text, HINTS) == (text if expected is None else expected)

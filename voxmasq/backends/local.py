@@ -13,7 +13,7 @@ class Backend:
     worker = "voxtral-live-worker"
     model_env = "VOXMASQ_MODEL"
     protocol = b"1"
-    missing = "Local inference is not installed; install the full Voxmasq Nix package"
+    missing = "Voxtral inference is not installed; install the Voxmasq voxtral package"
 
     def __init__(self, options):
         self.options = options

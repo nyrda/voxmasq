@@ -148,8 +148,8 @@ async def test_pi_fast_tier_loads_priority_extension(tmp_path, capsys, engine):
     command = engine("pi", "<patch></patch>")
     await dictate(tmp_path, capsys, Backend(["Fine."]), {"command": command})
     argv = engine.calls()[0]["argv"]
-    assert argv[argv.index("--model") + 1] == "openai-codex/gpt-6-sol"
-    assert argv[argv.index("--thinking") + 1] == "off"
+    assert argv[argv.index("--model") + 1] == "openai-codex/gpt-6.1-sol"
+    assert argv[argv.index("--thinking") + 1] == "low"
     assert argv[argv.index("--extension") + 1].endswith("pi_fast.ts")
 
 

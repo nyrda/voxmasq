@@ -70,7 +70,7 @@ def api_key(options, backend="voxtral-api"):
 
 ENGINES = {
     # Default model and reasoning level for each correction engine.
-    "pi": ("openai-codex/gpt-6-sol", "off", ("off", "minimal", "low", "medium", "high")),
+    "pi": ("openai-codex/gpt-6.1-sol", "low", ("off", "minimal", "low", "medium", "high")),
     "claude": ("claude-opus-5-5", "low", ("low", "medium", "high", "max")),
 }
 OVERLAY_STYLES = ("pill", "wave", "orb", "caption")
@@ -114,7 +114,7 @@ def check_table(name, table, fields):
 @dataclass
 class Config:
     backend: str = field(
-        default_factory=lambda: os.environ.get("VOXMASQ_DEFAULT_BACKEND", "voxtral-local")
+        default_factory=lambda: os.environ.get("VOXMASQ_DEFAULT_BACKEND", "qwen-local")
     )
     microphone: str = "auto"
     output: str = "keymasq"

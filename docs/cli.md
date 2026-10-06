@@ -43,21 +43,30 @@ an input and enable the service:
 }
 ```
 
-For hosted backends only, set
-`services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.api;`.
+On NVIDIA GPUs, set
+`services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.qwen-cuda;`
+(experimental), on other GPUs without ROCm `.voxtral`, or `.api` for hosted
+backends only.
 The NixOS module defines the user service for every user; the Home Manager
 module covers one. Configuration and credentials stay in `~/.config/voxmasq`
 and are managed with `voxmasq setup` and the configuration commands, not by
 the modules.
 
-To use the prebuilt Vulkan runtime, add the cache to your NixOS configuration
-and leave `inputs.voxmasq.inputs.nixpkgs.follows` unset; a different nixpkgs
-changes the runtime's hash and rebuilds it:
+To use the prebuilt inference runtimes, add the caches to your NixOS
+configuration and leave `inputs.voxmasq.inputs.nixpkgs.follows` unset; a
+different nixpkgs changes the runtime's hash and rebuilds it. The
+nix-community cache provides NVIDIA's CUDA libraries for `qwen-cuda`:
 
 ```nix
 nix.settings = {
-  extra-substituters = [ "https://nyrda.cachix.org" ];
-  extra-trusted-public-keys = [ "nyrda.cachix.org-1:IKefPxDzPCAByUwqWZvj/cjAcH++i/fkImbQexBNQts=" ];
+  extra-substituters = [
+    "https://nyrda.cachix.org"
+    "https://nix-community.cachix.org"
+  ];
+  extra-trusted-public-keys = [
+    "nyrda.cachix.org-1:IKefPxDzPCAByUwqWZvj/cjAcH++i/fkImbQexBNQts="
+    "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+  ];
 };
 ```
 
@@ -128,6 +137,7 @@ configured backend with `backend set` when ready to use it.
 
 ```sh
 voxmasq backend list
+voxmasq backend configure qwen-local
 voxmasq backend configure voxtral-local
 voxmasq backend configure voxtral-api
 voxmasq backend configure muse-api

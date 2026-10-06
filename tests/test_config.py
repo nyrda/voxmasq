@@ -200,7 +200,7 @@ async def test_doctor_reads_actual_keymasq_connection_field(tmp_path, monkeypatc
     "backend,model,worker,flag,check",
     [
         ("voxtral-local", "VOXMASQ_MODEL", "voxtral-live-worker", "--check-vulkan", "vulkan"),
-        ("qwen-local", "VOXMASQ_QWEN_MODEL", "qwen-live-worker", "--check-rocm", "rocm"),
+        ("qwen-local", "VOXMASQ_QWEN_MODEL", "qwen-live-worker", "--check-gpu", "gpu"),
     ],
 )
 async def test_doctor_checks_gpu_for_local_backends(

@@ -16,7 +16,7 @@ in
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
       defaultText = lib.literalExpression "voxmasq.packages.\${system}.default";
-      description = "Voxmasq package; use the flake's `api` package for hosted backends only.";
+      description = "Voxmasq package; use the flake's `qwen-cuda` package on NVIDIA (experimental), `voxtral` on other GPUs without ROCm, or `api` for hosted backends only.";
     };
   };
   config = lib.mkIf cfg.enable {

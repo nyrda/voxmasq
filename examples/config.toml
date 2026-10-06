@@ -1,16 +1,17 @@
-backend = "voxtral-local"
+backend = "qwen-local"
 microphone = "auto"
 output = "keymasq"
 
+# Default package on AMD RDNA 3 or newer, #qwen-cuda on NVIDIA. Vocabulary terms are spelling hints.
+[backends.qwen-local]
+chunk_ms = 160
+idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
+
+# Only with the #voxtral package, for Vulkan GPUs without ROCm.
 [backends.voxtral-local]
 chunk_ms = 160
 threads = 4
 transcription_delay_ms = 480 # lower emits earlier, with possible accuracy loss
-idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
-
-# Only with the #qwen package. Vocabulary terms are spelling hints.
-[backends.qwen-local]
-chunk_ms = 160
 idle_timeout_seconds = 0
 
 # These paths are examples for manually created private files, mode 600.
@@ -53,8 +54,8 @@ enabled = true # the overlay replaces all but error notifications while it runs
 enabled = true # false types text live while you speak instead
 engine = "pi" # or "claude"
 # command = "/absolute/path/to/pi" # default: the engine name on PATH
-# model = "openai-codex/gpt-6-sol" # claude default: "claude-opus-5-5"
-# reasoning = "off" # pi: off, minimal, low, medium, high; claude: low (default), medium, high, max
+# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-opus-5-5"
+# reasoning = "low" # pi: off, minimal, low (default), medium, high; claude: low (default), medium, high, max
 fast = true # pi only: request OpenAI's priority service tier
 timeout_seconds = 20 # 1-300; on timeout the uncorrected draft is delivered
 batch_seconds = 30 # Voxtral only: correct finished sentences while speaking; 0 disables

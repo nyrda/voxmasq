@@ -45,8 +45,8 @@ pkgs.stdenv.mkDerivation {
     # in place of the CLI entry point.
     make rocm -j$NIX_BUILD_CORES \
       ROCM_PATH=${rocm} HIPCC=${rocm}/bin/hipcc GPU_ARCH=${builtins.head gpuTargets} \
-      ROCM_CFLAGS="-Wall -Wextra -O3 -march=x86-64-v3" HIPFLAGS="${hipFlags}"
-    cc -O2 -Wall -Wextra -march=x86-64-v3 -D__HIP_PLATFORM_AMD__ -DUSE_ROCM \
+      ROCM_CFLAGS="-Wall -Wextra -O3" HIPFLAGS="${hipFlags}"
+    cc -O2 -Wall -Wextra -D__HIP_PLATFORM_AMD__ -DUSE_ROCM \
       -I. -I${rocm}/include -c qwen_worker.c -o qwen_worker.o
     ${rocm}/bin/hipcc ${hipFlags} -o qwen-live-worker qwen_worker.o \
       $(ls build/rocm/${builtins.head gpuTargets}/*.o | grep -v '/main\.o$') \
