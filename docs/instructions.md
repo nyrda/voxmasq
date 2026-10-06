@@ -64,10 +64,9 @@ An instruction needs `say`, `at`, and at least one of `before`, `after`, or
 `insert`. `before` and `after` use Keymasq's
 [type macro syntax](https://github.com/nyrda/keymasq/blob/master/docs/macros.md#type-macro-inline-controls),
 such as `<enter>`, `<wait:80>`, `<shortcut:ctrl+l>`, or `<macro:NAME>` for a
-saved macro; other characters in them are typed as written. `<macro:NAME>`
-needs the Keymasq release after 0.20.0; older versions type the control as
-text. You write these controls; the dictated text itself is still pasted or
-escaped, so it can never become keystrokes.
+saved macro; other characters in them are typed as written. You write these
+controls; the dictated text itself is still pasted or escaped, so it can never
+become keystrokes.
 
 - File names use letters, digits, `-`, and `_` before `.toml`. Hidden files
   are ignored.

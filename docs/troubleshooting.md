@@ -36,8 +36,8 @@ see [service](cli.md#service).
 - Hand-edited `~/.config/voxmasq/config.toml` or a file in
   `~/.config/voxmasq/instructions/` with an unknown field or value.
   `voxmasq backend configure BACKEND --set FIELD VALUE` validates each change.
-- Wrong backend selected: `voxmasq backend set voxtral-local` needs the full
-  package, `qwen-local` needs the `#qwen` package; the `#api` package only
+- Wrong backend selected: `qwen-local` needs the default package,
+  `voxtral-local` needs the `#voxtral` package, and the `#api` package only
   supports hosted backends.
 
 Restart the service after hand-editing `config.toml`. Instruction files apply
@@ -52,12 +52,15 @@ Nix package on `PATH`. If you ran `voxmasq` outside the profile (custom
 `ExecStart`, `nix run` without the wrapper, minimal `PATH` in bindings), use
 the installed profile binary, usually `~/.nix-profile/bin/voxmasq`.
 
-## No ROCm GPU
+## No supported GPU for qwen-local
 
-`checks.rocm` is false on `qwen-local`. The worker needs a wave32 AMD GPU
-(RDNA 3 or newer), the `amdgpu` kernel driver with `/dev/kfd`, and about
-2.8 GiB free VRAM. The `#qwen` package builds for gfx1100 through gfx1102,
-gfx1150, gfx1151, gfx1200, and gfx1201. On other GPUs use `voxtral-local`.
+`checks.gpu` is false on `qwen-local`. The default package's worker needs a
+wave32 AMD GPU (RDNA 3 or newer), the `amdgpu` kernel driver with `/dev/kfd`,
+and about 2.8 GiB free VRAM. It builds for gfx1100 through gfx1102, gfx1150,
+gfx1151, gfx1200, and gfx1201. On NVIDIA, install the experimental
+`#qwen-cuda` package, which needs the NVIDIA driver and a Turing or newer GPU
+(compute capability 7.5). On other GPUs, install the `#voxtral` package and
+run `voxmasq backend set voxtral-local`, or use a hosted backend.
 
 ## No Vulkan device
 

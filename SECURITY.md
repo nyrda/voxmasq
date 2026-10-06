@@ -7,10 +7,9 @@ private control socket. Security reports should be handled privately.
 
 Do not open a public issue for security-sensitive bugs.
 
-Report vulnerabilities privately by email to `nyrda@keymasq.tools`.
-
-If GitHub private security advisories are enabled for this repository, you can
-also use that channel.
+Report vulnerabilities privately through
+[GitHub's private vulnerability reporting](https://github.com/nyrda/voxmasq/security/advisories/new)
+or by email to `nyrda@keymasq.tools`.
 
 Include:
 

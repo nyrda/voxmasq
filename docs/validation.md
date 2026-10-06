@@ -3,7 +3,7 @@
 Short version: `nix flake check` is the gate. It runs Ruff and the full
 pytest suite with fake inference and socket peers, so no GPU, microphone,
 Keymasq session, correction engine, or API credentials are needed.
-`nix build . .#api` verifies the API-only package. For host checks, replay the
+`nix build . .#voxtral .#api` verifies the packages. For host checks, replay the
 pinned sample with `voxmasq demo --sample` and run `voxmasq doctor` for tools,
 credentials, Vulkan, the correction engine, the overlay, and Keymasq.
 
@@ -22,7 +22,7 @@ events and timings for inspection.
 
 ```sh
 nix flake check
-nix build . .#api
+nix build . .#voxtral .#api
 ```
 
 The automated tests cover configuration, private credentials, API streaming,
@@ -49,7 +49,7 @@ Paced sample replay includes the time occupied by the speech before the first
 word is recognized. It is not a word-to-screen latency measurement.
 
 To compare local delay settings without changing the daemon's configuration,
-create a temporary config and use paced replay. The demo prepares the model
+create a temporary config and use paced replay with the `#voxtral` package. The demo prepares the model
 before recording, so its first-text metric excludes model loading:
 
 ```sh
@@ -64,7 +64,7 @@ chunk_ms = 160
 threads = 4
 transcription_delay_ms = $delay
 EOF
-  XDG_RUNTIME_DIR="$latency_dir" nix run . -- \
+  XDG_RUNTIME_DIR="$latency_dir" nix run .#voxtral -- \
     --config "$latency_dir/config.toml" demo --sample "$latency_dir/sample.wav"
 done
 ```
@@ -128,6 +128,71 @@ A live API check is an explicit paid operation using the configured account:
 ```sh
 nix run .#api -- demo --sample ./result-sample --fast
 ```
+
+## qwen-local on CUDA
+
+Upstream qwen-asr verifies its CUDA backend on NVIDIA hardware. The
+`#qwen-cuda` package adds our three patches and worker on top, so its checks
+cover those. Without an NVIDIA GPU, they run through ZLUDA on an AMD GPU.
+ZLUDA's cuBLAS rejects the `cublasSetMathMode` precision hint that upstream
+sets at startup, so a preloaded test-only shim accepts that one call:
+
+```sh
+printf 'int cublasSetMathMode(void *h, int m) { return 0; }\n' > shim.c
+nix shell nixpkgs#gcc -c gcc -shared -fPIC -o libshim.so shim.c
+zluda=$(nix build nixpkgs#zluda --no-link --print-out-paths)
+nix build .#qwen-cuda .#sample --out-link result
+LD_PRELOAD=$PWD/libshim.so LD_LIBRARY_PATH=$zluda/lib \
+  ./result/bin/voxmasq demo --sample ./result-1
+```
+
+Use a temporary `XDG_CONFIG_HOME` with `backend = "qwen-local"` and
+correction off, and stop the service first or set a temporary
+`XDG_RUNTIME_DIR`. On October 6, 2026, on an RX 7900 XT with ZLUDA 6, the
+CUDA build produced the same transcript and 13 draft updates as the ROCm build
+for the paced sample. While recording, the worker held 2.9 GiB of VRAM and
+353 MiB of RAM, against 2.9 GiB and 293 MiB for ROCm. Without the Q8 weights
+patch it held 6.1 GiB of VRAM, and before the host weights were released on
+CUDA too it held 5.4 GiB of RAM. Without ZLUDA, `--check-gpu` reports no CUDA
+GPU.
+
+## Accuracy benchmark
+
+On October 5, 2026, every backend transcribed 91 recordings of one speaker,
+the author, in a quiet room on one microphone: 66 English and 25 German, read
+sentences, a few free-form clips, and 19 lines with spoken instructions.
+Much of the text is technical, and 27 clips contain a vocabulary term. Each
+draft was then corrected once by each of 13 correction models. Word error rate
+(WER) ignores case, punctuation, and number words, over the 90 clips with text
+(1,086 reference words). The pass rate counts recordings whose whole text and
+spoken instructions came out right.
+
+| Backend | Draft WER, all / English / German | WER after GPT-6.1 Sol | Pass rate, draft → corrected |
+| --- | --- | --- | --- |
+| `qwen-local` | 6.9 / 8.3 / 3.1% | 2.2% | 67% → 89% |
+| `voxtral-local` | 8.9 / 10.1 / 5.9% | 2.4% | 55% → 88% |
+| `voxtral-api` | 9.9 / 11.8 / 4.5% | 3.2% | 53% → 86% |
+| `muse-api` | 10.1 / 11.7 / 5.9% | 2.8% | 55% → 87% |
+| `inworld-api` | 8.6 / 9.8 / 5.2% | 3.1% | 64% → 85% |
+| `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 1.9% | 68% → 91% |
+
+- `qwen-local` is the most accurate local backend because it receives the
+  vocabulary terms as spelling hints; the other backends only get them through
+  correction. On the 27 clips with a term its draft WER was 7.1% against 12.9%
+  for `voxtral-local`. On the other 64, `voxtral-local` was slightly better,
+  6.4% against 6.8%, while `qwen-local` stayed ahead on German.
+- Correction is the largest gain for every backend. Across backends, GPT-6.1
+  Sol (low reasoning, priority tier, the pi default), Claude Opus 5.5, and GPT-6 Astra reached
+  about 2.6% WER from 8.3% and never broke a correct draft or missed a spoken
+  instruction. Median correction time after stop was 1.85 seconds for GPT-6.1
+  Sol and 1.46 seconds for Opus 5.5.
+- Both local backends ran at about a fifth of real time on an RX 7900 XT.
+  After the audio ended, hosted backends took a median 0.19 seconds for Muse,
+  0.38 for Vercel, 1.35 for Mistral, and 2.28 for Inworld.
+
+Limits: one speaker, one microphone, no noise, one run per condition, so one
+recording moves a pass rate by about a point. The recordings are
+private and are not published.
 
 ## Recorded results
 

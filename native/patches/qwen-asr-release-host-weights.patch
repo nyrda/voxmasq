@@ -1,5 +1,5 @@
 diff --git a/qwen_asr.c b/qwen_asr.c
-index 1294187..e3413d1 100644
+index 1294187..6e67a5a 100644
 --- a/qwen_asr.c
 +++ b/qwen_asr.c
 @@ -23,6 +23,9 @@
@@ -54,12 +54,12 @@ index 1294187..e3413d1 100644
 +    #undef FREE0
 +}
 +
-+#ifdef USE_ROCM
++#if defined(USE_ROCM) || defined(USE_CUDA)
 +static void release_host_weights(qwen_ctx_t *ctx) {
 +    free_host_weights(ctx);
-+    /* ROCm faults file ranges it copied from back in while they stay mapped,
-+     * so unmap the model files and map only the token embeddings again. The
-+     * CPU reads them row by row; the rest of the file is no longer touched. */
++    /* GPU runtimes fault file ranges they copied from back in while they stay
++     * mapped, so unmap the model files and map only the token embeddings again.
++     * The CPU reads them row by row; the rest of the file is no longer touched. */
 +    multi_safetensors_t *ms = (multi_safetensors_t *)ctx->safetensors;
 +    safetensors_file_t *sf = NULL;
 +    const safetensor_t *t = multi_safetensors_find(ms, "thinker.model.embed_tokens.weight", &sf);
@@ -86,15 +86,18 @@ index 1294187..e3413d1 100644
  qwen_ctx_t *qwen_load(const char *model_dir) {
      qwen_ctx_t *ctx = (qwen_ctx_t *)calloc(1, sizeof(qwen_ctx_t));
      if (!ctx) return NULL;
-@@ -243,6 +313,7 @@ qwen_ctx_t *qwen_load(const char *model_dir) {
+@@ -243,8 +313,10 @@ qwen_ctx_t *qwen_load(const char *model_dir) {
  
  #ifdef USE_ROCM
      if (qwen_rocm_init(ctx) != 0) { qwen_free(ctx); return NULL; }
 +    release_host_weights(ctx);
  #elif defined(USE_CUDA)
      if (qwen_cuda_init(ctx) != 0) { qwen_free(ctx); return NULL; }
++    release_host_weights(ctx);
  #endif
-@@ -280,40 +351,7 @@ void qwen_free(qwen_ctx_t *ctx) {
+ #if defined(USE_ROCM) || defined(USE_CUDA)
+     /* Bound GPU attention and workspace for long recordings. */
+@@ -280,40 +352,7 @@ void qwen_free(qwen_ctx_t *ctx) {
      qwen_cuda_free(ctx);
  #endif
  
@@ -136,7 +139,7 @@ index 1294187..e3413d1 100644
  
      /* KV cache */
      free(ctx->kv_cache_k);
-@@ -342,6 +380,8 @@ void qwen_free(qwen_ctx_t *ctx) {
+@@ -342,6 +381,8 @@ void qwen_free(qwen_ctx_t *ctx) {
      free(ctx->prompt_tokens);
      free(ctx->force_prompt_tokens);
  

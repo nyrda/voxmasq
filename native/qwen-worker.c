@@ -1,6 +1,10 @@
 #define _GNU_SOURCE
 #include "qwen_asr.h"
+#ifdef USE_CUDA
+#include <cuda_runtime_api.h>
+#else
 #include <hip/hip_runtime_api.h>
+#endif
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -105,6 +109,27 @@ static void live_finish(qwen_live_audio_t *live) {
     pthread_mutex_unlock(&live->mutex);
 }
 
+#ifdef USE_CUDA
+static int check_gpu(void) {
+    int devices = 0;
+    if (cudaGetDeviceCount(&devices) != cudaSuccess || devices < 1) {
+        fprintf(stderr, "No CUDA GPU available\n");
+        return 1;
+    }
+    struct cudaDeviceProp properties;
+    if (cudaGetDeviceProperties(&properties, 0) != cudaSuccess) {
+        fprintf(stderr, "Cannot query the CUDA GPU\n");
+        return 1;
+    }
+    /* The build targets compute capability 7.5 and newer. */
+    if (properties.major * 10 + properties.minor < 75) {
+        fprintf(stderr, "%s (compute capability %d.%d) is older than 7.5\n", properties.name,
+                properties.major, properties.minor);
+        return 1;
+    }
+    return 0;
+}
+#else
 static int check_gpu(void) {
     int devices = 0;
     if (hipGetDeviceCount(&devices) != hipSuccess || devices < 1) {
@@ -122,16 +147,17 @@ static int check_gpu(void) {
     }
     return 0;
 }
+#endif
 
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "--check-rocm")) return check_gpu();
+    if (argc == 2 && !strcmp(argv[1], "--check-gpu")) return check_gpu();
     if (argc != 2) {
         fprintf(stderr, "Usage: qwen-live-worker MODEL_DIR\n");
         return 2;
     }
     event_text('H', "qwen-1");
     double started = now();
-    if (check_gpu()) fail("No supported ROCm GPU available");
+    if (check_gpu()) fail("No supported GPU available");
     qwen_verbose = 0;
     qwen_ctx_t *ctx = qwen_load(argv[1]);
     if (!ctx) fail("Cannot load model");

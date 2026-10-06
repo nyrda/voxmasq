@@ -28,14 +28,15 @@ change them, so confirm before use.
 
 | Backend | Runs on | Audio | Credentials |
 | --- | --- | --- | --- |
-| `voxtral-local` | Your machine (full package only) | 16 kHz, 160 ms chunks by default | None |
-| `qwen-local` | Your AMD GPU through ROCm (`#qwen` package only) | 16 kHz, 160 ms chunks by default | None |
+| `qwen-local` | Your AMD GPU through ROCm (default package), or NVIDIA through CUDA (`#qwen-cuda`) | 16 kHz, 160 ms chunks by default | None |
+| `voxtral-local` | Your Vulkan GPU (`#voxtral` package) | 16 kHz, 160 ms chunks by default | None |
 | `voxtral-api` | Mistral's hosted Voxtral endpoint | 16 kHz, 160 ms chunks | Mistral API key |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | 24 kHz, 80 ms chunks by default | Meta API key |
 | `inworld-api` | Inworld's STT endpoint | 16 kHz, 80 ms chunks | Inworld Basic credentials |
 | `vercel-api` | A streaming model through Vercel AI Gateway | 16 kHz, 80 ms chunks by default | AI Gateway API key |
 
-The API-only (`#api`) package has no local model or inference runtime.
+Every package includes the hosted backends. The API-only (`#api`) package has
+no local model or inference runtime.
 Switching from local to a hosted backend releases the local worker and its
 GPU memory.
 
@@ -50,10 +51,53 @@ the repository.
 Voxmasq sends no language hint to any hosted backend, so recognition relies
 on each provider's automatic language detection.
 
+## qwen-local
+
+The default local backend: Qwen3-ASR 1.7B through antirez's qwen-asr C
+runtime on ROCm, in the default package. Needs a wave32 AMD GPU (RDNA 3, 3.5,
+or 4), its ROCm driver (`amdgpu` with `/dev/kfd`), and about 2.8 GiB VRAM.
+Tested on an RX 7900 XT. Intel, older AMD, and CPU-only systems are not
+supported; install the `#voxtral` package and use `voxtral-local` there.
+
+On NVIDIA GPUs, the experimental `#qwen-cuda` package builds the same pinned
+qwen-asr with the same patches and worker against its upstream CUDA backend
+instead. It needs the NVIDIA driver and a Turing or newer GPU (compute
+capability 7.5). The prebuilt worker comes from the project's binary cache
+and links NVIDIA's unfree CUDA runtime and cuBLAS dynamically; those come from
+the nix-community cache, so nothing is compiled locally. It has been verified
+through ZLUDA on an RX 7900 XT, with the same transcript and memory use as the
+ROCm build, but not yet on NVIDIA hardware. See
+[validation](validation.md#qwen-local-on-cuda). If it fails, use
+`voxtral-local` from the `#voxtral` package.
+
+The package pins qwen-asr with three maintained patches: one keeps only the
+8-bit decoder weights on the GPU, which halves its memory use; one reports the
+streaming hypothesis for the live draft; and one frees the host copies of the
+weights after upload, so the loaded worker uses about 0.3 GiB of RAM instead of
+5 GiB. The model loads on first dictation, warms up on a second of silence, and
+stays loaded by default; the overlay shows Loading model until it is ready.
+`idle_timeout_seconds` unloads it as for `voxtral-local`. `doctor` checks for a
+supported GPU without loading the model.
+
+Your vocabulary terms and replacement targets are given to the model as
+spelling hints with each recording, entirely on your machine. They bias
+recognition toward those spellings without forcing them. The draft shows the
+model's current hypothesis, updated about once a second from roughly two
+seconds into the recording; its last words may still change. At stop the
+model's final transcript replaces the draft, like Muse and Inworld revisions.
+Streaming uses about a fifth of real time on an RX 7900 XT. In the
+[accuracy benchmark](validation.md#accuracy-benchmark), the spelling hints made
+it the most accurate local backend.
+
+The model detects the language itself and supports 30 languages, including
+English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,
+Chinese, Japanese, and Korean.
+
 ## voxtral-local
 
 Voxtral Mini Realtime 4B (Q4_K) through the Nix-built voxtral.cpp worker on
-Vulkan. Needs a working Vulkan GPU driver and about 2.8 GiB VRAM. Tested on
+Vulkan, in the `#voxtral` package, for GPUs without ROCm support. Needs a
+working Vulkan GPU driver and about 2.8 GiB VRAM. Tested on
 NixOS with AMD RADV; NVIDIA is untested and there is no CPU fallback.
 
 The model loads on first dictation and stays loaded by default; set
@@ -65,38 +109,6 @@ a Vulkan device without loading the model.
 The local model is natively multilingual: English, Chinese, Hindi, Spanish,
 Arabic, French, Portuguese, Russian, German, Japanese, Korean, Italian, and
 Dutch.
-
-## qwen-local
-
-Qwen3-ASR 1.7B through antirez's qwen-asr C runtime on ROCm, in the optional
-`#qwen` package. Needs a wave32 AMD GPU (RDNA 3, 3.5, or 4), its ROCm driver
-(`amdgpu` with `/dev/kfd`), and about 2.8 GiB VRAM. Tested on an RX 7900 XT.
-Vulkan, NVIDIA, and CPU-only systems are not supported; use `voxtral-local`
-there.
-
-The package pins qwen-asr with three maintained patches: one keeps only the
-8-bit decoder weights on the GPU, which halves its memory use; one reports the
-streaming hypothesis for the live draft; and one frees the host copies of the
-weights after upload, so the loaded worker uses about 0.3 GiB of RAM instead of
-5 GiB. The model loads on first dictation, warms up on a second of silence, and
-stays loaded by default; the overlay shows Loading model until it is ready.
-`idle_timeout_seconds` unloads it as for `voxtral-local`. `doctor` checks for a
-ROCm GPU without loading the model.
-
-Your vocabulary terms and replacement targets are given to the model as
-spelling hints with each recording, entirely on your machine. They bias
-recognition toward those spellings without forcing them. The draft shows the
-model's current hypothesis, updated about once a second from roughly two
-seconds into the recording; its last words may still change. At stop the
-model's final transcript replaces the draft, like Muse and Inworld revisions.
-After a short dictation the model sometimes recites the hint list itself;
-Voxmasq removes six or more hints in a row in their prompt order, so a list
-you say yourself is kept.
-Streaming uses about a quarter of real time on an RX 7900 XT.
-
-The model detects the language itself and supports 30 languages, including
-English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,
-Chinese, Japanese, and Korean.
 
 ## voxtral-api
 

@@ -12,12 +12,13 @@ Describe the bug clearly.
 
 - Distro:
 - Desktop/compositor:
-- Install variant: full / `#api`
+- Package: default (Qwen) / `#qwen-cuda` / `#voxtral` / `#api`, or NixOS / Home Manager module
 - Voxmasq version (`voxmasq --version`):
 - Backend:
-- GPU and Vulkan driver (for `voxtral-local`):
+- GPU and driver (ROCm or CUDA for `qwen-local`, Vulkan for `voxtral-local`):
 - Microphone:
-- Keymasq version (for typing issues):
+- Keymasq version (for pasting or typing issues):
+- Correction engine and model, if enabled:
 
 ## Steps To Reproduce
 

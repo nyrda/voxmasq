@@ -4,6 +4,6 @@
 # and presses Enter through the built-in send. See docs/instructions.md.
 say = ["guild chat", "in guild chat"]
 at = "start" # or "end"
-before = "<macro:Guild chat>" # Keymasq controls; <macro:NAME> needs Keymasq after 0.20.0
+before = "<macro:Guild chat>" # Keymasq controls such as <macro:NAME>
 after = "" # e.g. "<enter>"
 insert = "type" # optional: paste, type, or clipboard

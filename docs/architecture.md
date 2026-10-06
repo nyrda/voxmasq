@@ -89,7 +89,7 @@ external plugin loader. Built-in backends are `voxtral-local`, `qwen-local`, `vo
 
 ## Local inference
 
-The Nix package builds pinned voxtral.cpp against its pinned ggml Vulkan backend.
+The `#voxtral` package builds pinned voxtral.cpp against its pinned ggml Vulkan backend.
 The pinned Q4_K GGUF is fetched and hash-checked automatically. Model weights stay
 quantized; small model tensors, activations, and caches retain their normal
 floating-point formats. The worker requires a Vulkan device and has no automatic
@@ -129,16 +129,16 @@ with unrelated clients.
 `qwen-local` reuses this protocol with its own worker, `qwen-live-worker`,
 built from pinned qwen-asr on ROCm. Its handshake is `qwen-1`. A recording
 reset carries a length-prefixed UTF-8 prompt with spelling hints from the
-vocabulary terms and replacement targets. Audio is acknowledged as soon as it is
-appended to qwen-asr's live buffer; a stream thread transcribes in one-second
-chunks with prefix rollback. After each chunk the worker sends the whole
-current hypothesis, committed text plus the unfixed tail, as a `P` event, which
-the adapter emits as a revisable snapshot. Flush sends the final transcript as
-an `F` event before `D`, emitted as the final snapshot. The model sometimes
-recites its prompt after short speech, and prefix rollback then keeps the
-recitation; the adapter removes any run of six or more hints in prompt order,
-with or without the prompt's header, from every snapshot. `--check-rocm`
-verifies a wave32 ROCm GPU without loading the model.
+vocabulary terms and replacement targets, one bulleted hint per line under a
+header; a comma-separated list made the model recite it when speech began with
+the first hint, and English sentences made it translate German speech. Audio
+is acknowledged as soon as it is appended to qwen-asr's live buffer; a stream
+thread transcribes in one-second chunks with prefix rollback. After each chunk
+the worker sends the whole current hypothesis, committed text plus the unfixed
+tail, as a `P` event, which the adapter emits as a revisable snapshot. Flush
+sends the final transcript as an `F` event before `D`, emitted as the final
+snapshot. `--check-gpu` verifies a wave32 ROCm GPU, or in the CUDA build a GPU
+with compute capability 7.5 or newer, without loading the model.
 
 ## Hosted inference
 

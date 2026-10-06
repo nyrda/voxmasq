@@ -152,8 +152,17 @@ async def check_online(config, name):
 
 # Local runtimes report whether their GPU backend is usable without loading a model.
 GPU_CHECKS = {
-    "voxtral-local": ("voxtral-live-worker", "--check-vulkan", "vulkan"),
-    "qwen-local": ("qwen-live-worker", "--check-rocm", "rocm"),
+    "qwen-local": (
+        "qwen-live-worker",
+        "--check-gpu",
+        "gpu",
+        (
+            "qwen-local needs an AMD RDNA 3 or newer GPU with ROCm, or an NVIDIA GPU with the "
+            "qwen-cuda package; on other GPUs, install the voxtral package and run "
+            "`voxmasq backend set voxtral-local`"
+        ),
+    ),
+    "voxtral-local": ("voxtral-live-worker", "--check-vulkan", "vulkan", None),
 }
 
 
@@ -520,7 +529,7 @@ async def dispatch(args):
 
             checks["overlay"] = executable() is not None
         if config.backend in GPU_CHECKS:
-            worker, flag, check = GPU_CHECKS[config.backend]
+            worker, flag, check, hint = GPU_CHECKS[config.backend]
             try:
                 process = await asyncio.create_subprocess_exec(
                     worker,
@@ -539,6 +548,8 @@ async def dispatch(args):
                     detail = stderr.decode(errors="replace").strip()
                     error = error or detail
                     note(detail)
+                if process.returncode and hint:
+                    note(hint)
             except Exception as exc:
                 checks[check] = False
                 error = error or str(exc)
