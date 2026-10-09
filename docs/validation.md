@@ -177,10 +177,13 @@ spoken instructions came out right.
 | `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 1.9% | 68% → 91% |
 
 - `qwen-local` is the most accurate local backend because it receives the
-  vocabulary terms as spelling hints; the other backends only get them through
-  correction. On the 27 clips with a term its draft WER was 7.1% against 12.9%
-  for `voxtral-local`. On the other 64, `voxtral-local` was slightly better,
-  6.4% against 6.8%, while `qwen-local` stayed ahead on German.
+  vocabulary terms as spelling hints; at the time, the other backends only got
+  them through correction. On the 27 clips with a term its draft WER was 7.1%
+  against 12.9% for `voxtral-local`. On the other 64, `voxtral-local` was
+  slightly better, 6.4% against 6.8%, while `qwen-local` stayed ahead on
+  German. `inworld-api` has since received the hints too, which brought its
+  draft WER to 6.2%; see
+  [Inworld vocabulary hints](#inworld-vocabulary-hints-and-shutdown-october-9-2026).
 - Correction is the largest gain for every backend. Across backends, GPT-6.1
   Sol (low reasoning, priority tier, the pi default), Claude Opus 5.5, and GPT-6 Astra reached
   about 2.6% WER from 8.3% and never broke a correct draft or missed a spoken

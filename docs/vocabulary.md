@@ -106,8 +106,11 @@ is bounded to 4096 characters.
 
 ## Recognition hints
 
-`qwen-local` receives every term and replacement target as a spelling hint.
-`inworld-api` accepts at most 100 hints, made of letters, digits, spaces, and
+`qwen-local` receives every term and replacement target as a spelling hint,
+entirely on your machine. `inworld-api` sends them to Inworld with each
+recording.
+
+Inworld accepts at most 100 hints, made of letters, digits, spaces, and
 `. , ' ( ) : ! ? ; -`. Voxmasq sends terms before replacement targets, skips
 hints with other characters, such as `&` or `_`, and drops hints beyond the
 first 100. The daemon log notes each skipped list or dropped count once.

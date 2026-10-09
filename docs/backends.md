@@ -210,7 +210,7 @@ spelling. Inworld accepts up to 100 terms with a limited character set; see
   auto-detection has little context. Per
   [language support](https://docs.inworld.ai/stt/languages).
 - Terms: check Inworld's current terms of service and privacy policy before
-  dictating sensitive material.
+  dictating sensitive material. Your vocabulary is sent along with the audio.
 
 ## vercel-api
 

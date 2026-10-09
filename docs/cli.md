@@ -186,6 +186,8 @@ Inworld uses 16 kHz audio and defaults to 80 ms chunks; `--set chunk_ms 160`
 is also supported. Enter the Basic / Base64 credential with STT access during
 `backend configure inworld-api`. It uses automatic turn detection
 within recordings of up to 60 seconds; Stop explicitly flushes the last turn.
+Vocabulary terms are sent as key-term hints; see
+[vocabulary](vocabulary.md#recognition-hints).
 
 Vercel AI Gateway defaults to `model = "microsoft/mai-transcribe-2-streaming"`,
 `sample_rate = 16000`, and `chunk_ms = 80`. Choose another streaming model with
