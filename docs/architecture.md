@@ -51,7 +51,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `notifications.py` sends optional desktop state notifications asynchronously.
 - `correction.py` runs the warm pi or Claude Code session and applies its patches.
 - `instructions.py` holds the built-in spoken instructions, their prompt section, and the edge matching that removes them from the text.
-- `pi_fast.ts` is a pi extension that requests OpenAI's priority service tier.
+- `pi_fast.ts` is a pi extension that requests OpenAI's priority service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
 - `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
@@ -269,8 +269,9 @@ recording, in parallel with capture:
   with the configured model and thinking level. pi keys the provider's prompt
   cache by session ID, so the fixed ID lets every recording reuse the cached
   prompt; `--no-session` still keeps no history on disk. With `fast = true` it
-  loads `pi_fast.ts`, which adds `service_tier: "priority"` to each provider
-  request.
+  loads `pi_fast.ts`, which adds `service_tier: "priority"` to requests for
+  pi's `openai` and `openai-codex` providers. Other providers, such as
+  Anthropic, reject that value, so their requests pass unchanged.
 - Claude Code: `claude -p --input-format stream-json --output-format stream-json`
   with no tools, no session persistence, and the configured model and effort.
 

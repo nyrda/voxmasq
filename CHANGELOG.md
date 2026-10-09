@@ -8,6 +8,8 @@
   pi uses a fixed session ID, so recordings share the provider's prompt cache.
   With GPT-6.1 Sol, a recording that hits the cache costs about 60% less; one
   after the cache expires costs about 15% more. Latency is unchanged.
+- `fast = true` now adds the priority service tier only for pi's OpenAI
+  providers. Anthropic models through pi rejected every correction with it.
 
 ## 0.1.0 - 2026-10-06
 

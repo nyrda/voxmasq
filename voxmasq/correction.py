@@ -194,7 +194,7 @@ async def spawn(argv):
 
 
 class PiSession(Session):
-    """pi in RPC mode; `fast` requests the priority service tier."""
+    """pi in RPC mode; `fast` requests the priority service tier for OpenAI models."""
 
     def __init__(self, settings, system):
         self.argv = [
