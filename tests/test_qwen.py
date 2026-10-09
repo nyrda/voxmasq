@@ -74,9 +74,9 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
         )
     finally:
         await backend.close()
-    # Replacement targets and vocabulary terms, deduplicated, bias recognition.
+    # Vocabulary terms and replacement targets, deduplicated, bias recognition.
     assert prompt.read_bytes() == (
-        b"Preserve spelling:\n- Keymasq\n- Hyprland\n- NixOS\n- PipeWire\n- Waybar\n- Cachix"
+        b"Preserve spelling:\n- Hyprland\n- Keymasq\n- NixOS\n- PipeWire\n- Waybar\n- Cachix"
     )
     assert sink.text == "Send it to Keymasq."
     assert result["inference_seconds"] == 0.5

@@ -34,8 +34,9 @@ async def record(
     seconds = min(seconds, spec.max_seconds)
     mappings = mappings or {}
     replacer = Replacer(mappings)
-    # Spelling hints for recognition and correction.
-    hints = [*mappings.values(), *terms]
+    # Spelling hints for recognition and correction. Terms come first because
+    # backends may cap the list, and replacements apply regardless.
+    hints = [*terms, *mappings.values()]
     started = time.monotonic()
     first_text = None
     audio_seconds = 0.0

@@ -50,6 +50,7 @@ BACKENDS = {
         },
         flush_timeout=60,
         capture_during_begin=True,
+        term_hints=True,
         api_key_env="INWORLD_API_KEY",
     ),
     "vercel-api": BackendSpec(

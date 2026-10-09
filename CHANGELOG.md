@@ -10,6 +10,12 @@
   after the cache expires costs about 15% more. Latency is unchanged.
 - `fast = true` now adds the priority service tier only for pi's OpenAI
   providers. Anthropic models through pi rejected every correction with it.
+- `inworld-api` sends vocabulary terms and replacement targets as key-term
+  hints, skipping terms with characters Inworld rejects and capping the list
+  at 100.
+- `inworld-api` stops with `closeStream` alone. The extra `endTurn` before it
+  could finalize an empty turn that Inworld filled with invented text, or with
+  the hints.
 
 ## 0.1.0 - 2026-10-06
 

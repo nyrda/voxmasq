@@ -600,3 +600,44 @@ One run each of the other streaming models:
 Gemini sent nothing after its first delta, and its `finish` text, three
 seconds after audio-done, matched the truncated draft, so the loss is
 upstream of Voxmasq. These single runs check stream assembly, not accuracy.
+
+### Inworld vocabulary hints and shutdown, October 9, 2026
+
+Live checks streamed the 11-second sample at real-time pacing through
+`record()` against `inworld/inworld-stt-1`, with the 17 vocabulary terms of a
+real configuration sent as `prompts`. Inworld accepted the hints and rejected
+none; `AT&T` was skipped by the client as documented.
+
+Stop used to send `endTurn` and then `closeStream`. On the bare sample, which
+begins and ends in speech, every hinted run then ended with an extra final
+segment echoing the hints, such as `Expected terms: Keymasq.` even for a single
+term, and every unhinted run ended with an invented `Yeah.`. Inworld documents
+that finalizing an empty turn can produce unwanted transcripts and that
+`closeStream` must not follow an `endTurn`. With 1 second of leading silence,
+2 seconds of trailing silence, or a 3-second pause between two copies, runs
+were already clean.
+
+Stop now sends only `closeStream`. Eight runs of the bare sample, four with
+hints and four without, and one run of each padded variant with and without
+hints were all clean.
+
+The 91 recordings of the [accuracy benchmark](#accuracy-benchmark) were then
+transcribed again at speaking pace with the benchmark's 16 terms and its
+replacement targets. Inworld returned exactly the October 5 drafts for the
+old client, so the differences below come from the client alone. WER is
+measured as in the accuracy benchmark; MAI-Transcribe-2 and `qwen-local` are
+their October 5 drafts.
+
+| Backend | Draft WER, all / English / German | Clips with / without a term | Draft pass rate | Terms spelled exactly |
+| --- | --- | --- | --- | --- |
+| `inworld-api`, before | 8.6 / 9.8 / 5.2% | 10.8 / 7.1% | 58/91 | 15/37 |
+| `inworld-api`, `closeStream` only | 8.0 / 9.0 / 5.2% | 11.1 / 6.1% | 57/91 | 13/37 |
+| `inworld-api`, with hints | 6.2 / 7.4 / 2.8% | 7.5 / 5.3% | 66/91 | 27/37 |
+| `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 7.3 / 4.4% | 62/91 | 19/37 |
+| `qwen-local` | 6.9 / 8.3 / 3.1% | 7.1 / 6.8% | 61/91 | 31/37 |
+
+The shutdown change alone altered 3 drafts. The hints changed 23: 18 had
+fewer errors and 3 more. Besides the spelled terms, they removed an invented
+`Yeah.`, `E.`, or `T.` at the start of six clips without a term. They also
+spelled out `dot py` in two file names and turned `raid` into `rate` once.
+No draft echoed the hints.

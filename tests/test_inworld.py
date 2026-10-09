@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import wave
 
 import pytest
 from websockets.asyncio.client import connect
@@ -8,6 +9,8 @@ from websockets.asyncio.server import serve
 
 from voxmasq.backends import Transcript, inworld, muse
 from voxmasq.config import Config
+from voxmasq.recording import record
+from voxmasq.training import CaptureText
 
 
 @pytest.mark.asyncio
@@ -42,7 +45,10 @@ async def test_inworld_natural_turns_revisions_and_stop_at_boundary(monkeypatch,
                             }
                         )
                     )
-            elif "endTurn" in request:
+            else:
+                # closeStream alone finalizes pending audio; an endTurn before it
+                # would finalize an empty turn that Inworld may fill with text.
+                assert request == {"closeStream": {}}
                 text = "" if len(audio) == 1 else "Tomorrow."
                 await ws.send(
                     json.dumps(
@@ -56,7 +62,6 @@ async def test_inworld_natural_turns_revisions_and_stop_at_boundary(monkeypatch,
                         }
                     )
                 )
-            elif "closeStream" in request:
                 await ws.send(json.dumps({"result": {"usage": {"transcribedAudioMs": 21000}}}))
                 break
         await ws.wait_closed()
@@ -87,6 +92,59 @@ async def test_inworld_natural_turns_revisions_and_stop_at_boundary(monkeypatch,
     expected = "Send it to Martin. Tomorrow." if tail else "Send it to Martin."
     assert received[-1].text == expected
     assert sum(map(len, audio)) == (21 if tail else 20) * 32000
+
+
+@pytest.mark.asyncio
+async def test_vocabulary_reaches_inworld_as_usable_capped_prompts(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("INWORLD_API_KEY", "test-only")
+    sample = tmp_path / "sample.wav"
+    with wave.open(str(sample), "wb") as output:
+        output.setparams((1, 2, 16000, 0, "NONE", ""))
+        output.writeframes(b"\x00\x40" * 8000)
+    configs = []
+
+    async def peer(ws):
+        configs.append(json.loads(await ws.recv())["transcribeConfig"])
+        while "closeStream" not in json.loads(await ws.recv()):
+            pass
+        final = {"transcript": "Send it to Hyprland.", "isFinal": True}
+        await ws.send(json.dumps({"result": {"transcription": final}}))
+        await ws.send(json.dumps({"result": {"usage": {"transcribedAudioMs": 500}}}))
+        await ws.wait_closed()
+
+    terms = ["Hyprland", "AT&T", "snake_case", *(f"Term {i}" for i in range(100))]
+    config = Config(backend="inworld-api", output="stdout", correction={"enabled": False})
+    async with serve(peer, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        monkeypatch.setattr(
+            inworld, "connect", lambda url, **kw: connect(f"ws://127.0.0.1:{port}", **kw)
+        )
+        backend = inworld.Backend(config.options())
+        try:
+            for _ in range(2):
+                sink = CaptureText()
+                await record(
+                    config,
+                    backend,
+                    asyncio.Event(),
+                    lambda _: None,
+                    sample=sample,
+                    fast=True,
+                    sink=sink,
+                    mappings={"key mask": "Keymasq"},
+                    terms=terms,
+                )
+                assert sink.text == "Send it to Hyprland."
+        finally:
+            await backend.close()
+    # Terms come before replacement targets, so the cap drops Keymasq.
+    expected = ["Hyprland", *(f"Term {i}" for i in range(99))]
+    assert [c["prompts"] for c in configs] == [expected, expected]
+    # Unusable terms would fail the whole request; each warning is shown once.
+    assert capsys.readouterr().err.splitlines() == [
+        "Voxmasq: Inworld skips vocabulary hints with unsupported characters: AT&T, snake_case",
+        "Voxmasq: Inworld uses the first 100 of 102 vocabulary hints",
+    ]
 
 
 def test_muse_accepts_word_corrections_and_empty_final():

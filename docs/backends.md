@@ -177,13 +177,19 @@ Inworld STT-1 realtime at
 `wss://api.inworld.ai/stt/v1/transcribe:streamBidirectional` using model
 `inworld/inworld-stt-1`. Audio is 16 kHz mono with 80 ms chunks by default
 (160 ms also supported). The client uses automatic turn detection within the
-60-second recording limit; Stop sends `endTurn` and `closeStream`. See the
+60-second recording limit; Stop sends only `closeStream`, which finalizes
+pending audio. See the
 [streaming endpoint reference](https://docs.inworld.ai/api-reference/sttAPI/speechtotext/transcribe-stream-websocket).
 
 Inworld emits revisable snapshots with punctuation and segment revisions.
 As with Muse, they update the draft with correction on, and correction runs
 after stop. With correction off, the same focus/cursor rule as Muse applies.
 Stdout prints only the final transcript.
+
+Your vocabulary terms and replacement targets are sent as Inworld key terms
+(`prompts`) with each recording. They bias recognition without forcing the
+spelling. Inworld accepts up to 100 terms with a limited character set; see
+[vocabulary](vocabulary.md#recognition-hints) for what Voxmasq skips.
 
 - Signup and keys: create an API key in the Inworld portal (see
   [API key docs](https://docs.inworld.ai/administration/api-keys)), then run

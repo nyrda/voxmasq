@@ -28,6 +28,7 @@ recording pipeline.
   Nix package has no local inference dependencies.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
 - `inworld-api`: Inworld STT-1 realtime with separate Basic credentials.
+  Vocabulary terms are key-term hints.
 - `vercel-api`: a streaming model through Vercel AI Gateway's beta WebSocket
   envelope, `microsoft/mai-transcribe-2-streaming` by default, using an AI
   Gateway key. Configuration checks the model in the public catalog.

@@ -4,9 +4,9 @@ The vocabulary holds two kinds of entries. Both work with every backend and the
 terminal demo, and neither retrains the speech model.
 
 - **Terms** are names and words you often say, spelled the way you want them.
-  They are hints: `qwen-local` biases recognition toward them, and the
-  [correction pass](../README.md#correct-the-transcript) uses them to fix
-  mangled names. Nothing is rewritten unless the model decides so.
+  They are hints: `qwen-local` and `inworld-api` bias recognition toward them,
+  and the [correction pass](../README.md#correct-the-transcript) uses them to
+  fix mangled names. Nothing is rewritten unless the model decides so.
 - **Replacements** always rewrite a recognized phrase to its target, before
   the correction pass, or before Voxmasq types it when correction is off.
   Their targets count as terms too.
@@ -103,3 +103,12 @@ nonempty strings of at most 200 characters, and terms of at most 100, without
 control characters. Equivalent sources that
 differ only in capitalization or whitespace cannot appear twice. A pending match
 is bounded to 4096 characters.
+
+## Recognition hints
+
+`qwen-local` receives every term and replacement target as a spelling hint.
+`inworld-api` accepts at most 100 hints, made of letters, digits, spaces, and
+`. , ' ( ) : ! ? ; -`. Voxmasq sends terms before replacement targets, skips
+hints with other characters, such as `&` or `_`, and drops hints beyond the
+first 100. The daemon log notes each skipped list or dropped count once.
+Inworld notes that a short list biases each term more strongly.
