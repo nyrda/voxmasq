@@ -1,0 +1,274 @@
+# The correction pass
+
+Speech recognizers get the sound right and the words wrong. They write "pie
+test" for `pytest`, "Nixx OS" for NixOS, and "agents MD" for `AGENTS.md`. Any
+dictation full of names, commands, or technical terms has a few of these, and
+fixing them by hand takes longer than typing would have.
+
+While you speak and after you stop, Voxmasq sends the draft to a language
+model that fixes exactly those mistakes and nothing else. In the [benchmark](benchmarks.md), it
+cut the word error rate of every backend to 2 to 3%, raised the share of
+dictations that came out fully right from 62% to 87%, and with the default
+model acted on every spoken instruction correctly. It usually takes 1 to 2.5
+seconds after you stop.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+</picture>
+
+## What it fixes
+
+Real drafts from the benchmark and what Voxmasq pasted:
+
+| Draft | Pasted |
+| --- | --- |
+| Bump the version to zero dot two dot zero in PipeProject dot toml and add a changelog entry. | Bump the version to 0.2.0 in pyproject.toml and add a changelog entry. |
+| Rhetapite is the Stubs WL copy and checks the clipboard gets the same text as the paste. | Write a pytest that stubs wl-copy and checks the clipboard gets the same text as the paste. |
+| Can you make open code use the same agents MD as codex? | Can you make OpenCode use the same AGENTS.md as Codex? |
+| The RX7900 XT uses RAD-V, so check that the Vulcan loader finds the right ICD. | The RX 7900 XT uses RADV, so check that the Vulkan loader finds the right ICD. |
+| Stell die Korrektur in Vox Mask auf Cloud Code um und teste es mit dem Mikrofon. | Stell die Korrektur in Voxmasq auf Claude Code um und teste es mit dem Mikrofon. |
+| I en guildchat guildchat, anyone up for a raid tonight? Send. | Runs the Guild chat macro, pastes "anyone up for a raid tonight?", and presses Enter |
+
+It corrects:
+
+- Misheard words, names, and technical terms, guided by your
+  [vocabulary](vocabulary.md) and a built-in list of common developer terms.
+- Spoken paths and commands, so "docs slash architecture dot md" becomes
+  `docs/architecture.md`.
+- Wrong word boundaries, and punctuation or capitalization that is clearly
+  wrong.
+- [Spoken instructions](instructions.md) such as "send" at the end. The model
+  decides whether "send" was meant for Voxmasq or is part of the text, so
+  "Send it to Anna." stays text.
+
+It leaves alone what the draft got right. It does not rephrase, polish
+grammar, summarize, translate, or answer the dictation.
+
+## Choose a model
+
+The pass runs through a command-line agent you install and log into yourself:
+[pi](https://github.com/badlogic/pi-mono) or
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code). Use the access you
+already have. The top models are within noise of each other on accuracy, so
+speed and price decide.
+
+| You have | Engine | Model | Fully right | Median wait | Per 1,000 dictations |
+| --- | --- | --- | --- | --- | --- |
+| A ChatGPT subscription | `pi` (default) | `openai-codex/gpt-6.1-sol` (default) | 87% | 2.3 s | In your plan |
+| A Claude subscription | `claude` | `claude-sonnet-5-5` | 87% | 1.5 s | In your plan |
+| An OpenRouter API key | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84 to 86% | 0.8 to 1.1 s | About $0.30 |
+| An Anthropic API key | `pi` | `anthropic/claude-sonnet-5-5` | 85% | 1.6 s | $1.24 |
+| An xAI subscription | `pi` | `xai/grok-4.5` | 85% | 2.1 s | In your plan |
+
+Subscriptions bill no tokens; corrections count toward your plan's usage
+limits. API prices are what the provider reported with a warm prompt cache.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/correction-models-dark.svg">
+  <img alt="Correction models compared. Share of dictations fully right, then median seconds after stop: Sonnet 5.5 through Claude subscription 87%, 1.5 s; Opus 5.5 through Claude subscription 87%, 2.0 s; GPT-6.1 Sol through ChatGPT subscription 87%, 2.3 s; DeepSeek V4.1 Flash through OpenRouter, CoreWeave 86%, 1.1 s; Opus 5.5 through Anthropic API 86%, 1.9 s; Sonnet 5.5 through Anthropic API 85%, 1.6 s; Grok 4.5 85%, 2.1 s; Grok 4.7 85%, 3.0 s; DeepSeek V4.1 Flash through OpenRouter, Together 84%, 0.8 s; GPT-6 Luna 82%, 3.6 s; Haiku 5.5 77%, 1.2 s; no correction 62%." src="images/correction-models-light.svg">
+</picture>
+
+### Tiers
+
+Every model that was benchmarked, ranked by accuracy, spoken instructions,
+reliability, and speed. Models marked † were measured on October 5 to 8 with
+the previous prompt, on six backends' drafts; the current prompt scored up
+to 3 points lower on the models tested with both, within noise.
+
+| Tier | Model | Fully right | Why |
+| --- | --- | --- | --- |
+| **S** | GPT-6.1 Sol | 87% | Every instruction right, never broke a right draft, no errors. The default |
+| **S** | Sonnet 5.5 | 85 to 87% | As accurate, and faster than Opus. Slightly better through Claude Code than pi |
+| **S** | Opus 5.5 | 86 to 87% | As accurate as Sonnet, but slower and dearer; fine if you have it |
+| **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers |
+| **A** | Grok 4.5 | 85% | Accurate, but 2.1 s; for xAI subscribers |
+| **A** | GPT-6 Astra † | 88% | As accurate as Sol, but slower; Sol covers the same subscription |
+| **A** | Gemini 3.8 Flash | 87% | Tested on `qwen-local` drafts only. Through Vercel nothing was cached, which made it $2.64 per 1,000 dictations |
+| **B** | GPT-6 Luna, medium | 82% | Clearly behind, and the slowest at 3.6 s. At low reasoning, 77% † |
+| **B** | Grok 4.7 | 85% | Accurate, but 27 timeouts when corrections ran at once, and a slow tail |
+| **B** | Muse Spark 1.3 † | 84% | Accurate enough, but a slow tail: a tenth of corrections took over 7 s |
+| **C** | DeepSeek V4 Pro † | 84% | 27 errors and timeouts; a tenth took over 14 s |
+| **C** | MiMo V2.6 Pro † | 82% | 20 errors and timeouts, 5 s median |
+| **C** | GLM 5.3 † | 81% | Broke 8 drafts that were right, and acted on 6 instructions nobody said |
+| **C** | GLM 5.3 Flash † | 81% | Broke 5 drafts that were right, 10 errors |
+| **D** | Haiku 5.5 | 77% | Acted on 10 instructions nobody said, and more reasoning did not help |
+| **D** | Mistral Large 4 † | 77% | Acted on 12 instructions nobody said |
+| **D** | Space Bunny † | 74% | Broke 12 drafts that were right, missed a quarter of the instructions |
+| **D** | Step 5 Preview † | 77% | 95 errors and timeouts |
+
+An instruction acted on but never said runs its action anyway: a false "send"
+presses Enter. That is why Haiku 5.5 and Mistral Large 4 rank D despite their
+speed. More reasoning than `low` did not help any model except GPT-6 Luna.
+
+See [benchmarks](benchmarks.md) for every number and how they were measured.
+
+## Set it up
+
+Install the engine, log in, and check it with `voxmasq correct`, which runs
+one correction outside a recording:
+
+```sh
+voxmasq correct "open the read me and run pie test on the pipe wire module"
+```
+
+It prints the corrected text, and a JSON report with timings on stderr. Then
+restart the service so it picks up configuration changes:
+`systemctl --user restart voxmasq.service`. The service must find the engine
+on its `PATH`; set `command` to an absolute path if it does not.
+
+### ChatGPT subscription, the default
+
+Install pi, run `pi`, and log in with the `openai-codex` provider. Nothing
+else is needed. The default configuration is:
+
+```toml
+[correction]
+engine = "pi"
+model = "openai-codex/gpt-6.1-sol"
+reasoning = "low"
+fast = true # the priority service tier, for OpenAI models only
+```
+
+### Claude subscription
+
+Install Claude Code, run `claude`, and log in. Then select it. Its default
+model, Sonnet 5.5, is as accurate as Opus and faster:
+
+```toml
+[correction]
+engine = "claude"
+```
+
+### OpenRouter, DeepSeek V4.1 Flash
+
+The fastest and cheapest choice. DeepSeek is an open-weight model that many
+providers serve, at different speeds and with different data policies. Pin it
+to fast providers with zero data retention (ZDR) in `~/.pi/agent/models.json`:
+
+```json
+{
+  "providers": {
+    "openrouter": {
+      "modelOverrides": {
+        "deepseek/deepseek-v4.1-flash": {
+          "compat": {
+            "openRouterRouting": {
+              "order": ["together", "coreweave", "parasail", "digitalocean"],
+              "only": ["together", "coreweave", "parasail", "digitalocean"],
+              "allow_fallbacks": true,
+              "zdr": true,
+              "data_collection": "deny"
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+OpenRouter tries Together first and falls back only within that list. Also turn
+on **ZDR endpoints only** in your OpenRouter privacy settings: if pi ever stops
+applying the routing, OpenRouter would route freely. Log into pi with your
+OpenRouter key, or set `OPENROUTER_API_KEY` in the service's environment, then:
+
+```toml
+[correction]
+engine = "pi"
+model = "openrouter/deepseek/deepseek-v4.1-flash"
+reasoning = "low"
+```
+
+### Anthropic API
+
+Log into pi with your Anthropic API key, then set
+`model = "anthropic/claude-sonnet-5-5"` with `engine = "pi"`. `fast = true`
+only affects OpenAI models, so it can stay.
+
+## Speed
+
+Recognition adds almost nothing: the speech backends
+[transcribe while you speak](benchmarks.md#transcribing-while-you-speak), so
+the draft is done within a fraction of a second of stop. The engine starts
+with the recording, together with a short warm-up request.
+Process startup, login, and the connection happen while you speak, so they
+only add to the wait for dictations shorter than that startup, about 1 to 3
+seconds. What is
+left after you stop is one request: the median times above.
+
+Correction also runs while you speak, with every backend. Once the draft up
+to a sentence end has stood unchanged for 2.5 seconds of audio, the finished
+sentences are sent whenever no correction is running, and at stop only the
+rest follows, so long dictations wait about as long as short ones. If the
+recognizer later changes text that was already sent, that part is corrected
+again. The median times above were measured with one correction of the whole
+draft; see [validation](validation.md#correction-while-speaking-october-13-2026)
+for how chunks compare.
+
+If the model fails, or takes longer than `timeout_seconds` (20 by default),
+Voxmasq pastes the uncorrected draft and the overlay says Pasted uncorrected.
+
+## Cost and caching
+
+Each dictation makes a warm-up request and one correction request per chunk
+of finished sentences.
+Most of each request is a fixed prompt of about 1,100 tokens, with rules, common
+developer terms, and examples, that providers cache for a few minutes. Your
+vocabulary and instructions come after it, so editing them keeps the cache.
+Dictations a few minutes apart therefore cost much less than the first one
+after a pause: with GPT-6.1 Sol at API prices, about $0.0015 against $0.0042.
+
+## Safety rails
+
+The model never rewrites your text. It replies with a patch, a list of
+`old -> new` edits, and Voxmasq applies an edit only when its old text occurs
+exactly once in the chunk. Other edits are skipped. A reply that would shrink
+the chunk below half its length or grow it past 1.6 times is rejected, and
+that chunk is pasted as drafted. In the benchmark, GPT-6.1 Sol, Sonnet 5.5, and Opus 5.5
+never broke a dictation that the recognizer already had right; DeepSeek broke
+one of 455.
+
+The model only chooses among the spoken instructions you configured. Their
+keystrokes come from your configuration, and the dictated text is pasted or
+typed as literal text, so a dictation can never turn into keystrokes.
+
+## Privacy
+
+The pass sends the draft text, your vocabulary terms, and the phrases of your
+spoken instructions to the engine's provider, through your own login. It
+sends no audio. This happens with every backend, including the local ones; to
+keep transcripts on your machine, turn correction off. The provider's terms
+and data retention apply; with OpenRouter, the ZDR routing above keeps
+providers from retaining or training on your text.
+
+## Configuration
+
+```toml
+[correction]
+enabled = true # false types text live while you speak instead
+engine = "pi" # or "claude"
+# command = "/absolute/path/to/pi"
+# model = "openai-codex/gpt-6.1-sol"
+# reasoning = "low"
+fast = true # pi with OpenAI models only: priority tier
+timeout_seconds = 20
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Correct the draft while you speak and after stop; `false` types text live through Keymasq instead |
+| `engine` | `"pi"` | `pi` or `claude`. Neither is packaged; install and log in yourself |
+| `command` | engine name | Executable to run; set an absolute path if the service cannot find it |
+| `model` | `openai-codex/gpt-6.1-sol` for pi, `claude-sonnet-5-5` for Claude | Any model the engine accepts |
+| `reasoning` | `low` | pi: `off`, `minimal`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `max` |
+| `fast` | `true` | pi with OpenAI models only: request the priority service tier; other providers are unaffected |
+| `timeout_seconds` | `20` | 1 to 300. On timeout the uncorrected draft is delivered |
+
+Turning correction off switches to live typing: text is typed while you speak,
+without corrections or spoken instructions. See
+[live typing](keymasq.md#live-typing).
+
+When the overlay shows Pasted uncorrected, see
+[troubleshooting](troubleshooting.md#correction-skipped-or-uncorrected). For
+the protocol, see [architecture](architecture.md#correction-pass).

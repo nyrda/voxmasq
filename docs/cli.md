@@ -12,20 +12,19 @@ in the foreground, owns the selected backend, and listens on
 The demo and daemon share a single-instance lock.
 
 ```sh
-systemctl --user link ~/.nix-profile/share/systemd/user/voxmasq.service
+install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service
 systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
 systemctl --user status voxmasq.service
 journalctl --user -u voxmasq.service
 ```
 
-The `link` step is needed because the user manager does not always search the
-Nix profile's unit directory. Relink and daemon-reload after reinstalling or
-upgrading the profile before restarting the service.
-
-Custom Nix profiles need an `ExecStart` override pointing at their `voxmasq` binary.
-The standard unit uses the profile path so profile upgrades select the new binary
-on restart. After upgrading, run `systemctl --user restart voxmasq.service`.
+The unit is copied because the user manager does not search the Nix profile's
+unit directory, and `systemctl --user link` refuses the profile's file, which
+is a symlink into the Nix store. The copy runs `~/.nix-profile/bin/voxmasq`, so
+it stays valid across upgrades: after upgrading, run
+`systemctl --user restart voxmasq.service`. Custom Nix profiles need an
+`ExecStart` override pointing at their `voxmasq` binary.
 
 ## NixOS and Home Manager
 
@@ -82,7 +81,6 @@ then `nix profile remove NAME` using that entry's name. Run
 `~/.config/voxmasq` and can be removed separately if no longer needed.
 
 ## Foreground operation
-
 
 ```sh
 voxmasq daemon
@@ -194,7 +192,7 @@ Vercel AI Gateway defaults to `model = "microsoft/mai-transcribe-2-streaming"`,
 `backend configure vercel-api --set model spacexai/grok-stt`; configuration
 looks the model up in the gateway's public catalog and rejects batch-only models.
 
-With correction on, Muse, Inworld, and Vercel revisions update the draft shown in the
+With correction on, `qwen-local`, Muse, Inworld, and Vercel revisions update the draft shown in the
 overlay, and only the final text is delivered. With correction off, they apply
 live corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation),
 and their stdout output prints only the final transcript.
@@ -226,14 +224,17 @@ uncorrected draft, as `Draft: ...`, go to stderr; the final text goes to stdout.
 The demo shows the overlay and runs the correction pass when they are enabled.
 `--no-correction` skips correction and prints text live as it is recognized,
 like `output = "stdout"` with correction off: append-only backends stream
-text, and Muse, Inworld, and Vercel print their final transcript once.
+text, and `qwen-local`, Muse, Inworld, and Vercel print their final transcript once.
 The timing JSON includes the correction metrics. `--seconds` records once immediately.
 WAV replay is paced by sample count unless `--fast` is selected. Use paced
 replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample
-rate: 16 kHz for Voxtral and Inworld, 24 kHz for Muse by default. Select Muse's 16 kHz setting
+rate: 16 kHz for Qwen, Voxtral, and Inworld, 24 kHz for Muse by default, and Vercel's
+configured `sample_rate`. Select Muse's 16 kHz setting
 to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
 the selected backend's configuration, including credentials, then checks
-configured tools, a Vulkan device when `voxtral-local` is selected, and the
+configured tools, a supported GPU (`gpu`) when `qwen-local` is selected or a Vulkan
+device (`vulkan`) when `voxtral-local` is, the streaming model (`model`) for
+`vercel-api`, and the
 Keymasq connection when that output is selected. It also checks that the
 correction engine's command is on `PATH` (`correction`) and the overlay
 executable exists (`overlay`) when those are enabled, and that `wl-copy` is on

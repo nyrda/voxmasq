@@ -130,19 +130,19 @@ This mode applies when correction is off, including `voxmasq demo
 literal text; inline macro controls are not interpreted. The clipboard is not
 used, and `insert` and `paste_shortcut` have no effect.
 
-Ordering follows the `ordered` setting for append-only backends. Muse,
+Ordering follows the `ordered` setting for append-only backends. `qwen-local`, Muse,
 Inworld, and Vercel always use ordered requests because corrections depend on previous
 playback. Voxmasq sends at most one tracked request at a time and merges text
 arriving during playback into the next request. Pending text is bounded to
 16,384 characters.
 
-With `output = "stdout"`, local and Mistral output streams append-only text.
-Muse, Inworld, and Vercel print only the final transcript, since stdout cannot patch
+With `output = "stdout"`, `voxtral-local` and `voxtral-api` stream append-only text.
+`qwen-local`, Muse, Inworld, and Vercel print only the final transcript, since stdout cannot patch
 previously written bytes. A newline follows each recording.
 
 ### Revisable dictation
 
-Muse, Inworld, and Vercel can revise earlier words or punctuation. Voxmasq compares the
+`qwen-local`, Muse, Inworld, and Vercel can revise earlier words or punctuation. Voxmasq compares the
 latest transcript to the last completed playback, preserves the common prefix,
 and sends `<backspace:N>` followed by literal replacement text. For example,
 `And so.` becoming `And so, my fellow Americans.` produces

@@ -71,7 +71,7 @@ def api_key(options, backend="voxtral-api"):
 ENGINES = {
     # Default model and reasoning level for each correction engine.
     "pi": ("openai-codex/gpt-6.1-sol", "low", ("off", "minimal", "low", "medium", "high")),
-    "claude": ("claude-opus-5-5", "low", ("low", "medium", "high", "max")),
+    "claude": ("claude-sonnet-5-5", "low", ("low", "medium", "high", "max")),
 }
 OVERLAY_STYLES = ("pill", "wave", "orb", "caption")
 INSERT_MODES = ("paste", "type", "clipboard")

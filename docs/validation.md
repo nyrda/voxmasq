@@ -3,7 +3,7 @@
 Short version: `nix flake check` is the gate. It runs Ruff and the full
 pytest suite with fake inference and socket peers, so no GPU, microphone,
 Keymasq session, correction engine, or API credentials are needed.
-`nix build . .#voxtral .#api` verifies the packages. For host checks, replay the
+`nix build . .#voxtral .#api .#qwen-cuda` verifies the packages. For host checks, replay the
 pinned sample with `voxmasq demo --sample` and run `voxmasq doctor` for tools,
 credentials, Vulkan, the correction engine, the overlay, and Keymasq.
 
@@ -16,13 +16,14 @@ networks, or speech.
 
 The [recorded results](#recorded-results) are historical measurements on the
 stated host and dates. The per-run [benchmark files](benchmarks) retain raw
-events and timings for inspection.
+events and timings for inspection. Accuracy of the speech backends and the
+correction pass is in [benchmarks](benchmarks.md).
 
 ## Automated checks
 
 ```sh
 nix flake check
-nix build . .#voxtral .#api
+nix build . .#voxtral .#api .#qwen-cuda
 ```
 
 The automated tests cover configuration, private credentials, API streaming,
@@ -120,7 +121,7 @@ should still paste manually. Focus is user-controlled.
 For live typing, set `enabled = false` under `[correction]` and restart the
 service. Use a dedicated focused text field and check that Keymasq emitted text
 matches what the field consumed, that text arrives while speaking, and that the
-overlay ends with Typed. With Muse or Inworld, check that Backspace revisions
+overlay ends with Typed. With `qwen-local`, Muse, Inworld, or Vercel, check that Backspace revisions
 leave the same text as the final transcript. The clipboard should be unchanged.
 
 A live API check is an explicit paid operation using the configured account:
@@ -155,47 +156,6 @@ for the paced sample. While recording, the worker held 2.9 GiB of VRAM and
 patch it held 6.1 GiB of VRAM, and before the host weights were released on
 CUDA too it held 5.4 GiB of RAM. Without ZLUDA, `--check-gpu` reports no CUDA
 GPU.
-
-## Accuracy benchmark
-
-On October 5, 2026, every backend transcribed 91 recordings of one speaker,
-the author, in a quiet room on one microphone: 66 English and 25 German, read
-sentences, a few free-form clips, and 19 lines with spoken instructions.
-Much of the text is technical, and 27 clips contain a vocabulary term. Each
-draft was then corrected once by each of 13 correction models. Word error rate
-(WER) ignores case, punctuation, and number words, over the 90 clips with text
-(1,086 reference words). The pass rate counts recordings whose whole text and
-spoken instructions came out right.
-
-| Backend | Draft WER, all / English / German | WER after GPT-6.1 Sol | Pass rate, draft → corrected |
-| --- | --- | --- | --- |
-| `qwen-local` | 6.9 / 8.3 / 3.1% | 2.2% | 67% → 89% |
-| `voxtral-local` | 8.9 / 10.1 / 5.9% | 2.4% | 55% → 88% |
-| `voxtral-api` | 9.9 / 11.8 / 4.5% | 3.2% | 53% → 86% |
-| `muse-api` | 10.1 / 11.7 / 5.9% | 2.8% | 55% → 87% |
-| `inworld-api` | 8.6 / 9.8 / 5.2% | 3.1% | 64% → 85% |
-| `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 1.9% | 68% → 91% |
-
-- `qwen-local` is the most accurate local backend because it receives the
-  vocabulary terms as spelling hints; at the time, the other backends only got
-  them through correction. On the 27 clips with a term its draft WER was 7.1%
-  against 12.9% for `voxtral-local`. On the other 64, `voxtral-local` was
-  slightly better, 6.4% against 6.8%, while `qwen-local` stayed ahead on
-  German. `inworld-api` has since received the hints too, which brought its
-  draft WER to 6.2%; see
-  [Inworld vocabulary hints](#inworld-vocabulary-hints-and-shutdown-october-9-2026).
-- Correction is the largest gain for every backend. Across backends, GPT-6.1
-  Sol (low reasoning, priority tier, the pi default), Claude Opus 5.5, and GPT-6 Astra reached
-  about 2.6% WER from 8.3% and never broke a correct draft or missed a spoken
-  instruction. Median correction time after stop was 1.85 seconds for GPT-6.1
-  Sol and 1.46 seconds for Opus 5.5.
-- Both local backends ran at about a fifth of real time on an RX 7900 XT.
-  After the audio ended, hosted backends took a median 0.19 seconds for Muse,
-  0.38 for Vercel, 1.35 for Mistral, and 2.28 for Inworld.
-
-Limits: one speaker, one microphone, no noise, one run per condition, so one
-recording moves a pass rate by about a point. The recordings are
-private and are not published.
 
 ## Recorded results
 
@@ -450,7 +410,7 @@ Its default capture format is 24 kHz in 80 ms chunks. Mistral keeps 16 kHz and
 160 ms chunks. Shared WebSocket code owns connection cleanup and PCM conversion;
 provider adapters retain their different authentication and message protocols.
 
-The automated suite has 143 passing tests. Local WebSocket peers exercise all
+The automated suite then had 143 passing tests. Local WebSocket peers exercise all
 three provider protocols, capture before session readiness even after backend preparation,
 stop before the handshake completes with all captured audio preserved,
 cancellation and rejected handshakes closing capture and sockets, and premature
@@ -538,7 +498,8 @@ snapshot. Stdout prints the final snapshot once, and the training sink updates
 its in-memory text.
 
 Inworld uses automatic turn detection so the client does not impose fixed-time
-cuts through speech. Stop still sends endTurn and closeStream. Completed segments
+cuts through speech. Stop then sent endTurn and closeStream; it now sends only
+closeStream. Completed segments
 become the prefix of subsequent partials. The recording limit remains 60 seconds.
 
 Live checks used the real Muse and Inworld APIs, paced WAV capture, the actual
@@ -624,7 +585,7 @@ Stop now sends only `closeStream`. Eight runs of the bare sample, four with
 hints and four without, and one run of each padded variant with and without
 hints were all clean.
 
-The 91 recordings of the [accuracy benchmark](#accuracy-benchmark) were then
+The 91 recordings of the [accuracy benchmark](benchmarks.md#method) were then
 transcribed again at speaking pace with the benchmark's 16 terms and its
 replacement targets. Inworld returned exactly the October 5 drafts for the
 old client, so the differences below come from the client alone. WER is
