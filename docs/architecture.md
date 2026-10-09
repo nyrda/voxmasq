@@ -265,16 +265,23 @@ packaged; the configured `command`, by default the engine name, must be on the
 daemon's `PATH` and already logged in. Recording starts one session per
 recording, in parallel with capture:
 
-- pi: `pi --mode rpc --no-session --no-tools ...` with the configured model and
-  thinking level. With `fast = true` it loads `pi_fast.ts`, which adds
-  `service_tier: "priority"` to each provider request.
+- pi: `pi --mode rpc --no-session --session-id voxmasq-correction --no-tools ...`
+  with the configured model and thinking level. pi keys the provider's prompt
+  cache by session ID, so the fixed ID lets every recording reuse the cached
+  prompt; `--no-session` still keeps no history on disk. With `fast = true` it
+  loads `pi_fast.ts`, which adds `service_tier: "priority"` to each provider
+  request.
 - Claude Code: `claude -p --input-format stream-json --output-format stream-json`
   with no tools, no session persistence, and the configured model and effort.
 
-Both receive a fixed system prompt listing known terms: vocabulary replacement
-targets and terms. A short warm-up turn follows, so process startup, login,
-and connection setup overlap speaking. The process runs in a new session with
-`XDG_RUNTIME_DIR` as its working directory and stderr discarded.
+Both receive a system prompt that starts with fixed text: the rules, common
+developer terms, and example patches. It is over 1024 tokens, the minimum
+providers cache, and ends with the parts users change: known terms, which are
+vocabulary replacement targets and terms, and the spoken instructions. A
+short warm-up turn follows, so process startup, login, and connection setup
+overlap speaking. While the provider's cache is warm, for a few minutes after
+a request, both turns read the fixed prefix from it. The process runs in a new
+session with `XDG_RUNTIME_DIR` as its working directory and stderr discarded.
 
 Only text is sent. Each request holds one draft chunk in `<draft></draft>`; the
 model replies with `old -> new` lines inside `<patch></patch>`. An edit applies

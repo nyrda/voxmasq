@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The correction prompt is now cacheable. Its fixed part, with common
+  developer terms and example patches, comes first and is over the providers'
+  1024-token caching minimum; the user's terms and spoken instructions follow.
+  pi uses a fixed session ID, so recordings share the provider's prompt cache.
+  With GPT-6.1 Sol, a recording that hits the cache costs about 60% less; one
+  after the cache expires costs about 15% more. Latency is unchanged.
+
 ## 0.1.0 - 2026-10-06
 
 First public release.

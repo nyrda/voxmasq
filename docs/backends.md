@@ -18,8 +18,10 @@ the default, the draft transcript text and the known terms go to the
 correction engine's provider through your own pi or Claude Code login, with
 any backend, including `voxtral-local`. No audio is sent. That provider's terms
 and your plan's usage limits apply; each recording makes a short warm-up
-request plus one request per corrected chunk. Set `enabled = false` under
-`[correction]` to keep local transcripts on your machine.
+request plus one request per corrected chunk. Most of each request is a fixed
+prompt that providers cache, so recordings a few minutes apart cost less. Set
+`enabled = false` under `[correction]` to keep local transcripts on your
+machine.
 
 Prices below were correct at the linked pages when this was written; providers
 change them, so confirm before use.
