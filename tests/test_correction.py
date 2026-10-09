@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import sys
 import textwrap
 import wave
@@ -8,7 +9,8 @@ import pytest
 
 from voxmasq.cli import correct
 from voxmasq.config import Config
-from voxmasq.correction import apply_patch
+from voxmasq.correction import apply_patch, system_prompt
+from voxmasq.instructions import BUILTIN
 from voxmasq.recording import record
 
 # Stand-ins for the pi and Claude Code CLIs. Each speaks its tool's line protocol,
@@ -144,13 +146,28 @@ async def test_warm_session_corrects_final_draft(tmp_path, capsys, engine, name)
 
 
 @pytest.mark.asyncio
-async def test_pi_fast_tier_loads_priority_extension(tmp_path, capsys, engine):
+async def test_pi_sessions_share_a_session_id_and_load_the_priority_extension(
+    tmp_path, capsys, engine
+):
     command = engine("pi", "<patch></patch>")
-    await dictate(tmp_path, capsys, Backend(["Fine."]), {"command": command})
-    argv = engine.calls()[0]["argv"]
-    assert argv[argv.index("--model") + 1] == "openai-codex/gpt-6.1-sol"
-    assert argv[argv.index("--thinking") + 1] == "low"
-    assert argv[argv.index("--extension") + 1].endswith("pi_fast.ts")
+    for _ in range(2):
+        await dictate(tmp_path, capsys, Backend(["Fine."]), {"command": command})
+    first, second = (call["argv"] for call in engine.calls()[::2])
+    assert first[first.index("--model") + 1] == "openai-codex/gpt-6.1-sol"
+    assert first[first.index("--thinking") + 1] == "low"
+    assert first[first.index("--extension") + 1].endswith("pi_fast.ts")
+    # pi keys the provider's prompt cache by session ID, so recordings must reuse it.
+    assert "--no-session" in first
+    assert first[first.index("--session-id") + 1] == second[second.index("--session-id") + 1]
+
+
+def test_terms_and_instructions_follow_a_cacheable_prefix():
+    guild = {"guild": {"say": ["guild chat"], "at": "start"}}
+    prefix = os.path.commonprefix(
+        [system_prompt(["Hyprland"], BUILTIN), system_prompt(["Keymasq", "NixOS"], guild)]
+    )
+    # Providers cache prompt prefixes from 1024 tokens, roughly 4 characters each.
+    assert len(prefix) > 4400
 
 
 @pytest.mark.asyncio

@@ -62,7 +62,7 @@ engine = "pi" # or "claude"
 # command = "/absolute/path/to/pi"
 # model = "openai-codex/gpt-6.1-sol"
 # reasoning = "low"
-fast = true # pi only: OpenAI's priority tier
+fast = true # pi with OpenAI models only: priority tier
 timeout_seconds = 20
 batch_seconds = 30
 ```
@@ -74,7 +74,7 @@ batch_seconds = 30
 | `command` | engine name | Executable to run; set an absolute path if the service cannot find it |
 | `model` | `openai-codex/gpt-6.1-sol` for pi, `claude-opus-5-5` for Claude | Any model the engine accepts |
 | `reasoning` | `low` | pi: `off`, `minimal`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `max` |
-| `fast` | `true` | pi only: request the priority service tier |
+| `fast` | `true` | pi with OpenAI models only: request the priority service tier; other providers are unaffected |
 | `timeout_seconds` | `20` | 1 to 300. On timeout the uncorrected draft is delivered |
 | `batch_seconds` | `30` | Voxtral backends only: correct finished sentences while you keep talking; `0` waits for stop |
 
