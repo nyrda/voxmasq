@@ -195,7 +195,8 @@ Test it with `voxmasq correct "the draft I want to check"`. See
 ### Correct names and spellings
 
 List names you often say in `~/.config/voxmasq/vocabulary.toml`. They guide the
-correction pass, and `qwen-local` also uses them as spelling hints:
+correction pass, and `qwen-local` and `inworld-api` also use them as spelling
+hints:
 
 ```toml
 terms = ["Voxmasq", "PipeWire", "Hyprland"]

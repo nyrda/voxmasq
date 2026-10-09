@@ -1,5 +1,6 @@
 import base64
 import json
+import sys
 
 from websockets.asyncio.client import connect
 
@@ -8,11 +9,41 @@ from .websocket import WebSocketBackend
 
 URL = "wss://api.inworld.ai/stt/v1/transcribe:streamBidirectional"
 MODEL = "inworld/inworld-stt-1"
+MAX_PROMPTS = 100
+# Besides letters and digits, Inworld rejects the whole request for any other character.
+PUNCTUATION = frozenset(" .,'():!?;-")
+
+
+def usable(term):
+    return all(c.isalpha() or c.isdecimal() or c in PUNCTUATION for c in term)
 
 
 class Backend(WebSocketBackend):
     name = "inworld-api"
     label = "Inworld"
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.prompts = []
+        self.warned = set()
+
+    async def begin(self, emit, terms=()):
+        # Key terms are a soft recognition bias; a short list biases each term more.
+        hints = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
+        if skipped := [h for h in hints if not usable(h)]:
+            self._warn(
+                "Inworld skips vocabulary hints with unsupported characters: " + ", ".join(skipped)
+            )
+        hints = [h for h in hints if usable(h)]
+        if len(hints) > MAX_PROMPTS:
+            self._warn(f"Inworld uses the first {MAX_PROMPTS} of {len(hints)} vocabulary hints")
+        self.prompts = hints[:MAX_PROMPTS]
+        await super().begin(emit)
+
+    def _warn(self, message):
+        if message not in self.warned:
+            self.warned.add(message)
+            print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
 
     async def _connect(self):
         return await connect(
@@ -26,18 +57,15 @@ class Backend(WebSocketBackend):
     async def _handshake(self):
         self.completed = ""
         self.partial = False
-        await self.ws.send(
-            json.dumps(
-                {
-                    "transcribeConfig": {
-                        "modelId": MODEL,
-                        "audioEncoding": "LINEAR16",
-                        "sampleRateHertz": 16000,
-                        "numberOfChannels": 1,
-                    }
-                }
-            )
-        )
+        config = {
+            "modelId": MODEL,
+            "audioEncoding": "LINEAR16",
+            "sampleRateHertz": 16000,
+            "numberOfChannels": 1,
+        }
+        if self.prompts:
+            config["prompts"] = self.prompts
+        await self.ws.send(json.dumps({"transcribeConfig": config}))
 
     def _handle(self, event, emit):
         result = event.get("result", {})
@@ -89,5 +117,6 @@ class Backend(WebSocketBackend):
         )
 
     async def _end_audio(self):
-        await self.ws.send(json.dumps({"endTurn": {}}))
+        # closeStream finalizes pending audio. An endTurn before it finalizes an
+        # empty turn, which Inworld may fill with invented text or the prompts.
         await self.ws.send(json.dumps({"closeStream": {}}))

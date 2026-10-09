@@ -178,3 +178,7 @@ When the overlay fails to start once, the daemon stops trying until it restarts.
   and remember terminal env vars do not reach the existing systemd service.
 - Invalid `~/.config/voxmasq/vocabulary.toml` blocks dictation until fixed.
   Check it with `voxmasq vocabulary list` and `voxmasq vocabulary test TEXT`.
+- `inworld-api` does not send hints containing characters Inworld rejects,
+  such as `&` or `_`, or beyond its first 100. `journalctl --user -u voxmasq`
+  shows `Inworld skips vocabulary hints` or `Inworld uses the first 100`.
+  The correction pass still uses every term.

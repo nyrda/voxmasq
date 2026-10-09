@@ -159,9 +159,13 @@ Finish sends `endStream` and waits for the final transcript.
 
 Inworld uses `inworld/inworld-stt-1` with Basic authentication and JSON/base64
 PCM16 at 16 kHz. Chunk size defaults to 80 ms and also accepts 160 ms. It uses
-automatic turn detection. Finalized segments become the prefix for later partials,
-within the same 60-second recording. Stop sends `endTurn` and `closeStream`,
-then waits for the final transcript and stream usage/completion event.
+automatic turn detection. Vocabulary terms, then replacement targets, are sent
+as `prompts` in `transcribeConfig`, skipping characters Inworld rejects and
+capped at 100. Finalized segments become the prefix for later partials,
+within the same 60-second recording. Stop sends only `closeStream`, which
+finalizes pending audio; an `endTurn` before it would finalize an empty turn
+that Inworld may fill with invented text or the prompts. It then waits for the
+final transcript and stream usage/completion event.
 The client does not force fixed-duration transcript splits.
 
 Vercel AI Gateway uses the AI SDK's experimental transcription-stream envelope
