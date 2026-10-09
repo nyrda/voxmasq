@@ -22,7 +22,8 @@ journalctl --user -u voxmasq.service
 The unit is copied because the user manager does not search the Nix profile's
 unit directory, and `systemctl --user link` refuses the profile's file, which
 is a symlink into the Nix store. The copy runs `~/.nix-profile/bin/voxmasq`, so
-it stays valid across upgrades: after upgrading, run
+it stays valid across upgrades. After upgrading, rerun the `install` command and
+`systemctl --user daemon-reload` in case the unit changed, then run
 `systemctl --user restart voxmasq.service`. Custom Nix profiles need an
 `ExecStart` override pointing at their `voxmasq` binary.
 
@@ -73,7 +74,9 @@ nix.settings = {
 
 Use `nix profile list` to find the installed Voxmasq entry. Its name depends on
 where it was installed from. Upgrade that entry with `nix profile upgrade NAME`,
-then run `systemctl --user restart voxmasq.service` when dictation is idle.
+copy the unit again as in [Service](#service) and run
+`systemctl --user daemon-reload`, then run
+`systemctl --user restart voxmasq.service` when dictation is idle.
 
 To remove Voxmasq, first run `systemctl --user disable --now voxmasq.service`,
 then `nix profile remove NAME` using that entry's name. Run

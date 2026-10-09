@@ -59,7 +59,7 @@ simpler. Keep keys out of CLI arguments, TOML values, and repositories.
 [correction]
 enabled = true # false types text live while you speak instead
 engine = "pi" # or "claude"
-model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5"
+# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5"
 reasoning = "low"
 ```
 

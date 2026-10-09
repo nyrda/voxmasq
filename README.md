@@ -224,9 +224,10 @@ systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
 ```
 
-The unit runs `~/.nix-profile/bin/voxmasq`, so profile upgrades only need a
-`systemctl --user restart voxmasq.service`. The NixOS and Home Manager
-modules set up the service for you.
+The unit runs `~/.nix-profile/bin/voxmasq`, so it keeps working across profile
+upgrades. After upgrading, rerun the `install` command and `daemon-reload` in
+case the unit changed, then `systemctl --user restart voxmasq.service`. The
+NixOS and Home Manager modules set up and update the service for you.
 
 `voxmasq setup` installs a Voxmasq superkey in Keymasq. In your Keymasq
 profile, pick a key or button, choose Super Keys in the action picker, and

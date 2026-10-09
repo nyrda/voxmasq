@@ -221,22 +221,26 @@ after a pause: with GPT-6.1 Sol at API prices, about $0.0015 against $0.0042.
 
 ## Safety rails
 
-The model never rewrites your text. It replies with a patch, a list of
+The model does not send back a new text. It replies with a patch, a list of
 `old -> new` edits, and Voxmasq applies an edit only when its old text occurs
 exactly once in the chunk. Other edits are skipped. A reply that would shrink
 the chunk below half its length or grow it past 1.6 times is rejected, and
-that chunk is pasted as drafted. In the benchmark, GPT-6.1 Sol, Sonnet 5.5, and Opus 5.5
+that chunk is pasted as drafted. These rails stop a model that answers or
+summarizes your dictation; they cannot stop an edit that replaces a sentence
+with different text of similar length. In the benchmark, GPT-6.1 Sol, Sonnet 5.5, and Opus 5.5
 never broke a dictation that the recognizer already had right; DeepSeek broke
 one of 455.
 
 The model only chooses among the spoken instructions you configured. Their
 keystrokes come from your configuration, and the dictated text is pasted or
-typed as literal text, so a dictation can never turn into keystrokes.
+typed as literal text, so dictated words cannot inject other keystrokes or
+macros. A misheard instruction still runs, though: if the model wrongly finds
+"send", Enter is pressed. The benchmark counts these as invented instructions.
 
 ## Privacy
 
-The pass sends the draft text, your vocabulary terms, and the phrases of your
-spoken instructions to the engine's provider, through your own login. It
+The pass sends the draft text, your vocabulary terms and replacement targets,
+and the phrases of your spoken instructions to the engine's provider, through your own login. It
 sends no audio. This happens with every backend, including the local ones; to
 keep transcripts on your machine, turn correction off. The provider's terms
 and data retention apply; with OpenRouter, the ZDR routing above keeps
