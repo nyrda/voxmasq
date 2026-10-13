@@ -1,20 +1,22 @@
-"""Post-recording transcript correction through a warm pi or Claude Code session.
+"""Transcript correction through a warm pi or Claude Code session.
 
 The session starts with the recording and sends a short warm-up turn, so the
 process, login, and connection are ready when dictation stops. The system
 prompt starts with fixed rules and examples long enough for providers to cache,
 so later recordings and the warm-up itself read them cheaply. Drafts arrive as
-chunks: about every `batch_seconds` of audio for append-only backends, and the
-remainder at stop. The model replies with a patch instead of rewritten text,
-and lists the spoken instructions it heard, such as "send".
+chunks: finished sentences while the user speaks, and the remainder at stop.
+The model replies with a patch instead of rewritten text, and lists the spoken
+instructions it heard, such as "send".
 """
 
 import asyncio
+import bisect
 import contextlib
 import json
 import os
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import instructions
@@ -23,6 +25,12 @@ from .process import terminate
 FAST_EXTENSION = Path(__file__).with_name("pi_fast.ts")
 # pi keys the provider's prompt cache by session ID; a fixed one lets recordings share it.
 PI_SESSION_ID = "voxmasq-correction"
+# A sentence end is cut once the draft up to it has stood unchanged this many seconds
+# of audio. In cccbench's live MAI-Transcribe-2 traces no text older than 2.1 s was
+# revised. Other recognizers are unmeasured; a cut their revisions change is dropped.
+HOLD_SECONDS = 2.5
+# A sentence mark followed by whitespace or the end of the draft.
+SENTENCE_END = re.compile(r"[.?!…](?!\S)")
 WARMUP = "Setup check: the next message will contain a draft. Reply with only the word ready."
 
 # Fixed text first: providers cache the longest prompt prefix seen before, over
@@ -150,13 +158,33 @@ def apply_patch(chunk, reply):
     return text, applied, skipped
 
 
-def split_ready(text):
-    """Split text after its last sentence end, keeping the tail for a later chunk."""
-    ends = [m.end() for m in re.finditer(r"[.?!…](?=\s)", text)]
-    if not ends:
-        return "", text
-    cut = ends[-1]
-    return text[:cut].strip(), text[cut:].lstrip()
+class Cutter:
+    """The live draft, with the audio time each character last changed."""
+
+    def __init__(self):
+        self.text = ""
+        self.at = 0.0
+        # When each character appeared with everything before it unchanged; never
+        # decreasing along the text.
+        self.born = []
+
+    def update(self, text, at):
+        """Take the draft at `at` seconds of audio; return the length left unchanged."""
+        if text.startswith(self.text):
+            kept = len(self.text)
+        else:
+            kept = len(os.path.commonprefix([self.text, text]))
+        self.at = max(self.at, at)
+        del self.born[kept:]
+        self.born.extend([self.at] * (len(text) - kept))
+        self.text = text
+        return kept
+
+    def ready(self, start):
+        """The end of the last sentence after `start` that has stood for the hold."""
+        stable = bisect.bisect_right(self.born, self.at - HOLD_SECONDS)
+        ends = [m.end() for m in SENTENCE_END.finditer(self.text, start) if m.end() <= stable]
+        return ends[-1] if ends else None
 
 
 class Session:
@@ -308,6 +336,21 @@ class ClaudeSession(Session):
 SESSIONS = {"pi": PiSession, "claude": ClaudeSession}
 
 
+@dataclass
+class Chunk:
+    """A span of the draft, sent as one turn; `text` is its correction once it arrives."""
+
+    start: int
+    end: int
+    draft: str
+    early: bool
+    text: str | None = None
+    applied: int = 0
+    skipped: int = 0
+    spoken: list | None = None
+    error: str | None = None
+
+
 class Corrector:
     """Chunked correction for one recording. Failures fall back to the draft."""
 
@@ -315,77 +358,122 @@ class Corrector:
         self.settings = settings
         self.catalog = settings.get("instructions") or {}
         self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
+        self.cutter = Cutter()
         self.starting = None
+        # The chunks of the current draft, in order.
         self.chunks = []
-        self.results = {}
-        self.spoken = {}
-        self.queue = None
-        self.worker = None
+        # The newest turn; the session answers one at a time.
+        self.turn = None
+        self.stopped = False
+        self.discarded = 0
         self.error = None
-        self.metrics = {
-            "correction_chunks": 0,
-            "correction_edits": 0,
-            "correction_skipped_edits": 0,
-        }
+        self.metrics = {}
 
     def start(self):
         self.starting = asyncio.create_task(self.session.start())
-        self.queue = asyncio.Queue()
-        self.worker = asyncio.create_task(self._work())
 
-    def add(self, chunk):
-        """Queue a stable chunk for correction while recording continues."""
-        if chunk:
-            self.chunks.append(chunk)
-            self.queue.put_nowait(len(self.chunks) - 1)
+    def update(self, text, at):
+        """Take the live draft at `at` seconds of audio. While no turn is running, the
+        stable text up to its last sentence end is sent as the next chunk."""
+        self._revise(text, at)
+        if self.stopped or self.error or (self.turn and not self.turn.done()):
+            return
+        end = self.cutter.ready(self._queued())
+        if end:
+            self._cut(end, early=True)
 
-    async def _work(self):
-        await self.starting
-        while True:
-            index = await self.queue.get()
-            if index is None:
+    def _queued(self):
+        return self.chunks[-1].end if self.chunks else 0
+
+    def _revise(self, text, at):
+        kept = self.cutter.update(text, at)
+        for index, chunk in enumerate(self.chunks):
+            if chunk.end > kept:
+                # The recognizer changed sent text; it is cut again from here. A turn
+                # already running finishes, and its reply is ignored.
+                self.discarded += len(self.chunks) - index
+                del self.chunks[index:]
                 return
-            chunk = self.chunks[index]
-            reply = await self.session.ask(f"<draft>{chunk}</draft>")
-            text, applied, skipped = apply_patch(chunk, reply)
-            self.results[index] = text
-            if self.catalog:
-                # Without a usable list, the configured phrases are matched exactly.
-                with contextlib.suppress(ValueError):
-                    self.spoken[index] = instructions.parse(reply, self.catalog)
-            self.metrics["correction_chunks"] += 1
-            self.metrics["correction_edits"] += applied
-            self.metrics["correction_skipped_edits"] += skipped
 
-    async def finish(self, remainder):
-        """Correct the last chunk and return the full text; uncorrected chunks stay as drafted."""
-        self.add(remainder)
-        self.queue.put_nowait(None)
+    def _cut(self, end, early):
+        text = self.cutter.text
+        start = self._queued()
+        start += len(text[start:end]) - len(text[start:end].lstrip())
+        draft = text[start:end].rstrip()
+        if draft:
+            chunk = Chunk(start, start + len(draft), draft, early)
+            self.chunks.append(chunk)
+            self.turn = asyncio.create_task(self._correct(chunk))
+
+    async def _correct(self, chunk):
+        try:
+            await self.starting
+            reply = await self.session.ask(f"<draft>{chunk.draft}</draft>")
+        except Exception as error:
+            # The session is unusable, so later chunks keep their drafts too.
+            self.error = self.error or str(error) or type(error).__name__
+            return
+        try:
+            chunk.text, chunk.applied, chunk.skipped = apply_patch(chunk.draft, reply)
+        except ValueError as error:
+            # Only this chunk keeps its draft; the session answers the next one.
+            chunk.error = str(error)
+            return
+        if self.catalog:
+            # Without a usable list, the configured phrases are matched exactly.
+            with contextlib.suppress(ValueError):
+                chunk.spoken = instructions.parse(reply, self.catalog)
+
+    async def finish(self, text):
+        """Correct the rest of the final draft and return all of it; uncorrected chunks
+        stay as drafted."""
+        self.stopped = True
+        self._revise(text, self.cutter.at)
         started = time.monotonic()
         try:
-            await asyncio.wait_for(asyncio.shield(self.worker), self.settings["timeout_seconds"])
+            await asyncio.wait_for(self._rest(len(text)), self.settings["timeout_seconds"])
         except TimeoutError:
-            self.error = "Correction timed out"
-        except Exception as error:
-            self.error = str(error) or type(error).__name__
-        self.metrics["correction_seconds"] = round(time.monotonic() - started, 3)
+            self.error = self.error or "Correction timed out"
+        self.error = self.error or next((c.error for c in self.chunks if c.error), None)
+        self.metrics = {
+            "correction_seconds": round(time.monotonic() - started, 3),
+            "correction_chunks": len(self.chunks),
+            "correction_early_chunks": sum(c.early for c in self.chunks),
+            "correction_discarded_chunks": self.discarded,
+            "correction_edits": sum(c.applied for c in self.chunks),
+            "correction_skipped_edits": sum(c.skipped for c in self.chunks),
+        }
         if self.error:
             self.metrics["correction_error"] = self.error
-        return " ".join(self.results.get(i, chunk) for i, chunk in enumerate(self.chunks)).strip()
+        # Each correction replaces its chunk; the whitespace between chunks stays.
+        parts, cursor = [], 0
+        for chunk in self.chunks:
+            parts += [text[cursor : chunk.start], chunk.draft if chunk.text is None else chunk.text]
+            cursor = chunk.end
+        parts.append(text[cursor:])
+        return "".join(parts).strip()
+
+    async def _rest(self, end):
+        # The session answers one turn at a time, including one for a dropped chunk.
+        if self.turn:
+            await self.turn
+        if not self.error:
+            self._cut(end, early=False)
+            if self.turn:
+                await self.turn
 
     def split(self, text):
         """Remove spoken instructions from the finished text; return it and their names."""
         if not self.catalog or not text:
             return text, []
-        last = len(self.chunks) - 1
-        return instructions.resolve(text, self.catalog, self.spoken.get(0), self.spoken.get(last))
+        first = self.chunks[0].spoken if self.chunks else None
+        last = self.chunks[-1].spoken if self.chunks else None
+        return instructions.resolve(text, self.catalog, first, last)
 
     async def close(self):
-        for task in (self.worker, self.starting):
-            if task and not task.done():
-                task.cancel()
+        tasks = [t for t in (self.turn, self.starting) if t]
+        for task in tasks:
+            task.cancel()
         with contextlib.suppress(BaseException):
-            await asyncio.gather(
-                *(t for t in (self.worker, self.starting) if t), return_exceptions=True
-            )
+            await asyncio.gather(*tasks, return_exceptions=True)
         await self.session.close()

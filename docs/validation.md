@@ -644,3 +644,33 @@ fewer errors and 3 more. Besides the spelled terms, they removed an invented
 `Yeah.`, `E.`, or `T.` at the start of six clips without a term. They also
 spelled out `dot py` in two file names and turned `raid` into `rate` once.
 No draft echoed the hints.
+
+### Correction while speaking, October 13, 2026
+
+Live checks replayed the 10 longest cccbench clips, 46 to 50 seconds of 39C3
+talks in German and English, at speaking pace through the shared recording
+function with `qwen-local`, each clip's key terms, and stdout output. They
+compared one correction pass after stop (before) with chunks cut while
+speaking (after), twice each in alternating order, with pi at low reasoning.
+The qwen drafts were identical in every run, and no chunk was ever dropped by
+a revision. WER is cccbench's standard WER against its reviewed references.
+
+| pi model | Correction after stop, median (p90), before → after | WER, draft → before / after |
+| --- | --- | --- |
+| `anthropic/claude-sonnet-5-5` | 1.79 (2.20) → 1.51 (2.16) s | 4.67 → 4.59 / 5.04% |
+| `opencode-go/deepseek-v4.1-flash`, timeout 120 s | 7.63 (25.9) → 2.64 (13.8) s | 4.49 → 3.78 / 4.08% |
+
+- Sonnet answers a whole 50-second draft in about 1.8 seconds, so chunking
+  saves little; with a turn still running at stop, the last chunk waits.
+  DeepSeek thinks longer on longer drafts, so its wait after stop fell by about
+  two thirds, and with the default 20-second timeout 1 instead of 3 of 20 runs
+  would have kept the draft.
+- Chunks lose the text that follows them. "Haman Shea." became "Hermann
+  Scheer." in all 4 one-pass runs and in none of the 4 chunked runs, since the
+  feed-in tariff law that identifies him comes later.
+- Anthropic refused one security talk under its usage policy in all four
+  Sonnet runs, so the draft was delivered; it is left out of the Sonnet row.
+- Clips cut into 3 to 14 chunks; the count depends on when the session is free.
+
+Limits: 9 or 10 clips and two runs per condition, about 2,400 reference words,
+so the WER differences are a few errors.

@@ -6,9 +6,10 @@ Voxmasq is a Linux streaming dictation app packaged with Nix. It has a `voxmasq`
 CLI and a `voxmasq.service` systemd user service running `voxmasq daemon`.
 The daemon captures audio through PipeWire and shows the backend's draft in a
 layer-shell overlay. With correction on (default), nothing is typed while
-recording: after stop, pi or Claude Code patches the draft, then the final text
-is delivered once, copied to the clipboard and pasted or typed through an
-existing Keymasq session, or printed to stdout. Spoken instructions at the start
+recording: pi or Claude Code patches the draft, finished sentences while you
+speak and the rest after stop, then the final text is delivered once, copied to
+the clipboard and pasted or typed through an existing Keymasq session, or
+printed to stdout. Spoken instructions at the start
 or end, such as "send", add Keymasq controls or choose paste, typing, or
 clipboard only. With correction off, text is typed live through Keymasq or
 printed to stdout as it is recognized. CLI recording

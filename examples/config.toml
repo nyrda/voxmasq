@@ -47,7 +47,8 @@ pause_ms = 2
 [notifications]
 enabled = true # the overlay replaces all but error notifications while it runs
 
-# Correct the draft after stop. Sends draft text, not audio, to the engine's provider.
+# Correct the draft: finished sentences while you speak, the rest after stop.
+# Sends draft text, not audio, to the engine's provider.
 # Names to spell correctly are terms in vocabulary.toml, next to this file.
 # pi and Claude Code are not packaged; install and log in to them separately.
 [correction]
@@ -58,7 +59,6 @@ engine = "pi" # or "claude"
 # reasoning = "low" # pi: off, minimal, low (default), medium, high; claude: low (default), medium, high, max
 fast = true # pi with OpenAI models only: request the priority service tier
 timeout_seconds = 20 # 1-300; on timeout the uncorrected draft is delivered
-batch_seconds = 30 # Voxtral only: correct finished sentences while speaking; 0 disables
 
 # Spoken instructions at the start or end of a dictation, with correction on,
 # are files in the instructions folder next to this one, one NAME.toml each,

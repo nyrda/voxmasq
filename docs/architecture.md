@@ -32,8 +32,9 @@ flowchart LR
 
 The backend produces a draft while you speak, shown in the overlay. With
 correction on, the default, the draft is never sent to the focused application.
-After stop, the correction pass patches it, and the final text is delivered
-once. With correction off, text is delivered live as it is recognized.
+The correction pass patches finished sentences while you speak and the rest
+after stop, and the final text is delivered once. With correction off, text is
+delivered live as it is recognized.
 Vocabulary training collects raw text in memory and never corrects it.
 
 ## Responsibilities
@@ -294,12 +295,25 @@ only when its old text occurs exactly once in the chunk. Other edits are skipped
 and counted. A reply without a patch, or one that leaves the chunk under half
 or over 1.6 times its length, is rejected.
 
-For append-only backends, `voxtral-local` and `voxtral-api`, the draft is
-stable. Once `batch_seconds` of audio has passed since the last chunk, the text
-up to the last sentence end is queued while recording continues. At stop only
-the remainder is sent, so long dictations wait about as long as short ones.
-`batch_seconds = 0` sends everything at stop. Muse, Inworld, `vercel-api`, and
-`qwen-local` can revise any part of the draft, so they are corrected in one pass after stop.
+Chunks are cut while recording, for every backend. Recording passes the
+corrector each draft version and each audio chunk with the seconds of audio
+sent so far, so pauses count. A sentence end, `.`, `?`, `!`, or `…` followed by
+whitespace or the end of the draft, is stable once the draft up to it has stood
+unchanged for 2.5 seconds of audio. In live MAI-Transcribe-2 traces no text
+older than 2.1 seconds was revised. Whenever the session has no turn running,
+the stable text up to its last sentence end becomes the next chunk, so chunks
+grow when the model is slower than speech, and at most one turn is running at
+stop. At stop the remainder follows as the last chunk, so long dictations wait
+about as long as short ones.
+
+Revisable backends can still change text that was cut: qwen-local keeps its
+last five tokens open, so a full stop at the end of a paused draft can change
+when speech resumes, and Muse and Inworld are unmeasured. A revision drops the
+chunk it changed and the later ones, and the text is cut again from there;
+the final draft is checked the same way. A turn already sent finishes first,
+its reply is ignored, and its draft stays in the conversation as context.
+Corrected chunks replace their text in the final draft; the whitespace between
+chunks stays.
 
 With spoken instructions configured, which includes the built-ins, the system
 prompt also lists each instruction's name, edge, and phrases. After the patch,
@@ -324,10 +338,13 @@ applied names in spoken order, and `insert`, the mode used for nonempty text.
 
 Stop enters `correcting` and waits up to `timeout_seconds` for all chunks.
 On timeout or error, corrected chunks are kept and the rest stay as drafted.
-Result metrics include `correction_seconds`, `correction_chunks`,
-`correction_edits`, `correction_skipped_edits`, and `correction_error`. The
-session is closed after every recording, including cancellation. Training and
-empty recordings skip correction.
+A rejected reply keeps only its own chunk as drafted; a failed session keeps
+every chunk it has not answered. Result metrics include `correction_seconds`,
+`correction_chunks`, `correction_early_chunks` (cut while recording),
+`correction_discarded_chunks` (dropped by revisions), `correction_edits`,
+`correction_skipped_edits`, and `correction_error`. The session is closed
+after every recording, including cancellation. Training and empty recordings
+skip correction.
 
 With `enabled = false`, no session starts, the `correcting` state is skipped,
 and output switches to live typing.

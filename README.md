@@ -5,10 +5,10 @@ Hold a key, speak, release, and the text is pasted into the focused app.
 ![The Voxmasq overlay: a waveform and the live draft while recording, then Correcting, then Pasted](docs/images/overlay.gif)
 
 Voxmasq is streaming speech-to-text for Linux. Recognition runs while you talk,
-and a small overlay shows the live draft. When you release the key, an optional
-correction pass fixes misheard words and names, then the final text is pasted
-once. Run Qwen3-ASR or Voxtral locally on your GPU, or use a hosted realtime
-API.
+and a small overlay shows the live draft. An optional correction pass fixes
+misheard words and names, finished sentences while you talk and the rest when
+you release the key, then the final text is pasted once. Run Qwen3-ASR or
+Voxtral locally on your GPU, or use a hosted realtime API.
 
 Tell Voxmasq what to do with the text as you dictate. End with "send" to press
 Enter, or start with your own "in guild chat" to run a saved Keymasq macro

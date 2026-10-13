@@ -93,6 +93,7 @@ CORRECTION_FIELDS = {
     "reasoning": str,
     "fast": bool,
     "timeout_seconds": int,
+    # No longer used: finished sentences are corrected while speaking. Older files still load.
     "batch_seconds": int,
 }
 OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
@@ -171,7 +172,6 @@ class Config:
             "reasoning": self.correction.get("reasoning") or reasoning,
             "fast": self.correction.get("fast", True),
             "timeout_seconds": self.correction.get("timeout_seconds", 20),
-            "batch_seconds": self.correction.get("batch_seconds", 30),
             "instructions": merge_instructions(self.instructions),
         }
 
