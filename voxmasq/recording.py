@@ -1,17 +1,10 @@
 import asyncio
-import re
 import time
 
 from .audio import frames
 from .backends import BACKENDS, Transcript
 from .output import LiveOutput, Output
 from .vocabulary import Replacer
-
-
-def sentence_end(text):
-    """Index just after the last sentence end that is followed by more text."""
-    ends = [m.end() for m in re.finditer(r"[.?!…](?=\s)", text)]
-    return ends[-1] if ends else 0
 
 
 async def record(
@@ -58,8 +51,6 @@ async def record(
         output = sink
     else:
         output = LiveOutput(config) if live else Output(config)
-    queued = 0
-    batch_audio = 0
 
     def current():
         return snapshot if snapshot is not None else draft
@@ -74,8 +65,6 @@ async def record(
                 output.replace(snapshot, final=text.final)
                 if text.final and sink is None:
                     output.finish_dictation()
-            if not raw:
-                return
         elif text:
             piece = replacer.feed(text)
             draft += piece
@@ -83,23 +72,14 @@ async def record(
                 output.append(piece)
         else:
             return
+        if corrector:
+            corrector.update(current(), audio_seconds)
+        if isinstance(text, Transcript) and not raw:
+            return
         first_text = first_text if first_text is not None else time.monotonic() - started
         events += 1
         if indicator:
             indicator.transcript(current())
-
-    def queue_batch():
-        # Append-only drafts are stable, so finished sentences can be corrected early.
-        nonlocal queued, batch_audio
-        if not corrector or snapshot is not None or not settings["batch_seconds"]:
-            return
-        if audio_seconds - batch_audio < settings["batch_seconds"]:
-            return
-        cut = sentence_end(draft[queued:])
-        if cut:
-            corrector.add(draft[queued : queued + cut].strip())
-            queued += cut
-            batch_audio = audio_seconds
 
     def ready(reason=None):
         nonlocal stop_reason
@@ -132,7 +112,9 @@ async def record(
         audio_seconds += len(pcm) / (sample_rate * 4)
         if indicator:
             indicator.audio(pcm, sample_rate)
-        queue_batch()
+        # Audio time passes in pauses too, so finished sentences become stable.
+        if corrector:
+            corrector.update(current(), audio_seconds)
 
     try:
         if stop.is_set():
@@ -193,8 +175,7 @@ async def record(
             spoken = []
             if text:
                 state("correcting")
-                remainder = draft[queued:].strip() if snapshot is None else text
-                text = await corrector.finish(remainder)
+                text = await corrector.finish(current())
                 metrics.update(corrector.metrics)
                 text, spoken = corrector.split(text)
                 if spoken:

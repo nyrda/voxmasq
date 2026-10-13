@@ -117,8 +117,8 @@ Dutch.
 Mistral's hosted Voxtral realtime endpoint using model
 `voxtral-mini-transcribe-realtime-2602` with a requested 480 ms streaming
 delay. Audio is 16 kHz mono `pcm_s16le`; chunks default to 160 ms. Text
-arrives as append-only deltas, like local inference, so finished sentences can
-be corrected in batches while you speak, or typed live with correction off.
+arrives as append-only deltas, like local inference, and can be typed live
+with correction off.
 
 - Signup and keys: create a key in the
   [Mistral console](https://console.mistral.ai/), then run
@@ -145,9 +145,9 @@ goes in the handshake frame, matching the
 [guide](https://dev.meta.ai/docs/speech-to-text).
 
 Muse emits revisable transcript snapshots. With correction on, each snapshot
-replaces the draft shown in the overlay, and only the final transcript is
-corrected and delivered. Because earlier words can change, correction runs in
-one pass after stop instead of in batches while you speak. With correction off,
+replaces the draft shown in the overlay. Finished sentences of the snapshots
+are corrected while you speak, one whose words change later is corrected
+again, and only the final text is delivered. With correction off,
 Voxmasq types partials immediately and corrects them through ordered Backspace
 macros, so keep focus and the cursor at the dictation's end until playback
 finishes. Stdout prints only the final transcript.
@@ -182,8 +182,9 @@ pending audio. See the
 [streaming endpoint reference](https://docs.inworld.ai/api-reference/sttAPI/speechtotext/transcribe-stream-websocket).
 
 Inworld emits revisable snapshots with punctuation and segment revisions.
-As with Muse, they update the draft with correction on, and correction runs
-after stop. With correction off, the same focus/cursor rule as Muse applies.
+As with Muse, they update the draft with correction on, and finished
+sentences are corrected while you speak. With correction off, the same
+focus/cursor rule as Muse applies.
 Stdout prints only the final transcript.
 
 Your vocabulary terms and replacement targets are sent as Inworld key terms
@@ -229,9 +230,9 @@ are sent.
 Models send a mix of confirmed deltas, provisional partial text, and final
 segments. Voxmasq builds the draft from all of them and emits it as a
 revisable snapshot, like Muse and Inworld: with correction on, it updates the
-draft and correction runs in one pass after stop; with correction off, live
-typing applies revisions with ordered Backspace macros. The gateway's final
-text replaces the draft at stop. Gateway warnings about the session appear in
+draft, and finished sentences are corrected while you speak; with correction
+off, live typing applies revisions with ordered Backspace macros. The gateway's
+final text replaces the draft at stop. Gateway warnings about the session appear in
 the result metrics as `provider_warnings`.
 
 Only streaming models work: the

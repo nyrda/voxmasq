@@ -16,6 +16,14 @@
 - `inworld-api` stops with `closeStream` alone. The extra `endTurn` before it
   could finalize an empty turn that Inworld filled with invented text, or with
   the hints.
+- Correction runs while you speak, with every backend, so long dictations
+  wait at stop about as long as short ones. A finished sentence is sent once
+  the draft up to it has stood unchanged for 2.5 seconds of audio, whenever the
+  session has no turn running; a revision that changes sent text drops that
+  chunk and corrects it again. `correction.batch_seconds` no longer has an
+  effect and can be removed. A rejected reply now keeps only its own chunk as
+  drafted. Result metrics add `correction_early_chunks` and
+  `correction_discarded_chunks`.
 
 ## 0.1.0 - 2026-10-06
 
