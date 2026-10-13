@@ -7,6 +7,7 @@ import wave
 
 import pytest
 
+from voxmasq.backends import Transcript
 from voxmasq.cli import correct
 from voxmasq.config import Config
 from voxmasq.correction import apply_patch, system_prompt
@@ -223,23 +224,31 @@ async def test_rejected_reply_keeps_only_its_chunk_as_drafted(tmp_path, capsys, 
 
 
 @pytest.mark.asyncio
-async def test_revised_text_is_corrected_again(tmp_path, capsys, engine, monkeypatch):
-    from voxmasq.backends import Transcript
-
+@pytest.mark.parametrize(
+    "deltas, final, text",
+    [
+        # A snapshot revises the words of a cut chunk.
+        (
+            [Transcript("Fix won."), *[""] * 18, Transcript("Fix one thing and then push")],
+            Transcript("Fix one thing and then push.", final=True),
+            "Fix one thing and then push.",
+        ),
+        # A delta continues the mark that ended a cut chunk.
+        (["Bump to version 3.", *[""] * 18, "14 now"], ".", "Bump to version 3.14 now."),
+    ],
+)
+async def test_revised_text_is_corrected_again(
+    tmp_path, capsys, engine, monkeypatch, deltas, final, text
+):
     command = engine("pi", WON)
     # The replay outpaces this warm-up, so the revision arrives while the first
     # chunk's turn still waits for the session.
     monkeypatch.setenv("WARMUP_DELAY", "0.5")
-    revised = "Fix one thing and then push"
-    backend = Backend(
-        [Transcript("Fix won."), *[""] * 18, Transcript(revised)],
-        final=Transcript(f"{revised}.", final=True),
-    )
+    backend = Backend(deltas, final=final)
     printed, result, _ = await dictate(tmp_path, capsys, backend, {"command": command}, seconds=4)
     # The revision dropped the first chunk before the session could take it.
-    drafts = [c["message"] for c in engine.calls()[1:]]
-    assert drafts == [f"<draft>{revised}.</draft>"]
-    assert printed == f"{revised}.\n"
+    assert [c["message"] for c in engine.calls()[1:]] == [f"<draft>{text}</draft>"]
+    assert printed == f"{text}\n"
     assert result["correction_discarded_chunks"] == 1
 
 

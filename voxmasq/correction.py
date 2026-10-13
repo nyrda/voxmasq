@@ -388,9 +388,10 @@ class Corrector:
     def _revise(self, text, at):
         kept = self.cutter.update(text, at)
         for index, chunk in enumerate(self.chunks):
-            if chunk.end > kept:
-                # The recognizer changed sent text; it is cut again from here. A turn
-                # already running finishes, and its reply is ignored.
+            # The recognizer changed sent text, or continued its last mark so that it
+            # no longer ends a sentence, as in 3. becoming 3.14. It is cut again from
+            # here; a turn already running finishes, and its reply is ignored.
+            if chunk.end > kept or text[chunk.end : chunk.end + 1].strip():
                 self.discarded += len(self.chunks) - index
                 del self.chunks[index:]
                 return

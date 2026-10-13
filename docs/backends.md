@@ -145,9 +145,9 @@ goes in the handshake frame, matching the
 [guide](https://dev.meta.ai/docs/speech-to-text).
 
 Muse emits revisable transcript snapshots. With correction on, each snapshot
-replaces the draft shown in the overlay, and only the final transcript is
-corrected and delivered. Finished sentences are still corrected while you
-speak; one whose words change later is corrected again. With correction off,
+replaces the draft shown in the overlay. Finished sentences of the snapshots
+are corrected while you speak, one whose words change later is corrected
+again, and only the final text is delivered. With correction off,
 Voxmasq types partials immediately and corrects them through ordered Backspace
 macros, so keep focus and the cursor at the dictation's end until playback
 finishes. Stdout prints only the final transcript.
