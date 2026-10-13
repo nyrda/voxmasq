@@ -310,8 +310,9 @@ Revisable backends can still change text that was cut: qwen-local keeps its
 last five tokens open, so a full stop at the end of a paused draft can change
 when speech resumes, and Muse and Inworld are unmeasured. A revision drops the
 chunk it changed and the later ones, and the text is cut again from there;
-the final draft is checked the same way. A turn already sent finishes first,
-its reply is ignored, and its draft stays in the conversation as context.
+the final draft is checked the same way. A chunk dropped while the session is
+still starting is never sent. A turn already sent finishes first, its reply is
+ignored, and its draft stays in the conversation as context.
 Corrected chunks replace their text in the final draft; the whitespace between
 chunks stays.
 

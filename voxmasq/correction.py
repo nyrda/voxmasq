@@ -336,7 +336,7 @@ class ClaudeSession(Session):
 SESSIONS = {"pi": PiSession, "claude": ClaudeSession}
 
 
-@dataclass
+@dataclass(eq=False)
 class Chunk:
     """A span of the draft, sent as one turn; `text` is its correction once it arrives."""
 
@@ -408,6 +408,9 @@ class Corrector:
     async def _correct(self, chunk):
         try:
             await self.starting
+            if chunk not in self.chunks:
+                # A revision dropped it while the session started.
+                return
             reply = await self.session.ask(f"<draft>{chunk.draft}</draft>")
         except Exception as error:
             # The session is unusable, so later chunks keep their drafts too.

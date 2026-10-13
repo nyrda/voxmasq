@@ -44,6 +44,7 @@ COMMON = """
     def patch(message):
         global drafts
         if not message.startswith("<draft>"):
+            time.sleep(float(os.environ.get("WARMUP_DELAY", "0")))
             return "ready"
         time.sleep(float(os.environ.get("DELAY", "0")))
         replies = json.loads(os.environ["PATCH"])
@@ -222,19 +223,22 @@ async def test_rejected_reply_keeps_only_its_chunk_as_drafted(tmp_path, capsys, 
 
 
 @pytest.mark.asyncio
-async def test_revised_text_is_corrected_again(tmp_path, capsys, engine):
+async def test_revised_text_is_corrected_again(tmp_path, capsys, engine, monkeypatch):
     from voxmasq.backends import Transcript
 
     command = engine("pi", WON)
+    # The replay outpaces this warm-up, so the revision arrives while the first
+    # chunk's turn still waits for the session.
+    monkeypatch.setenv("WARMUP_DELAY", "0.5")
     revised = "Fix one thing and then push"
     backend = Backend(
         [Transcript("Fix won."), *[""] * 18, Transcript(revised)],
         final=Transcript(f"{revised}.", final=True),
     )
     printed, result, _ = await dictate(tmp_path, capsys, backend, {"command": command}, seconds=4)
-    # The first chunk was sent early; the revision dropped it and its reply.
+    # The revision dropped the first chunk before the session could take it.
     drafts = [c["message"] for c in engine.calls()[1:]]
-    assert drafts == ["<draft>Fix won.</draft>", f"<draft>{revised}.</draft>"]
+    assert drafts == [f"<draft>{revised}.</draft>"]
     assert printed == f"{revised}.\n"
     assert result["correction_discarded_chunks"] == 1
 
