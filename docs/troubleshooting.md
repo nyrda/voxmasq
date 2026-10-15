@@ -118,8 +118,10 @@ turn correction back on so text is pasted once after stop. See
 ## Correction skipped or "uncorrected"
 
 The overlay shows an amber notice such as Pasted uncorrected, and the journal
-has `Voxmasq: correction skipped: ...`. The draft was delivered without
-correction. Check, in order:
+has `Voxmasq: correction skipped: ...`. After a timeout or a failed session,
+chunks corrected before it were kept and the rest of the draft was delivered
+without correction. After a rejected reply, only that chunk kept its draft.
+Check, in order:
 
 - `voxmasq doctor`: `checks.correction` false means the engine command (`pi`
   or `claude`) is not on the daemon's `PATH`. Install it, or set `command`
@@ -133,7 +135,8 @@ correction. Check, in order:
 - A timeout: `correction_error` is `Correction timed out`. Raise
   `timeout_seconds` or pick a faster model or lower `reasoning`.
 - `Correction changed too much of the draft` or `Correction reply has no patch`:
-  the model answered instead of patching. This is rare; the draft is kept.
+  the model answered instead of patching. This is rare; that chunk keeps its
+  draft, and the chunks around it are still corrected.
 - Frequent timeouts or errors from one model: try another from
   [choose a model](correction.md#choose-a-model).
 

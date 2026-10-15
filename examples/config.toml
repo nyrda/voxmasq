@@ -59,7 +59,7 @@ engine = "pi" # or "claude"
 # model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5"
 # reasoning = "low" # pi: off, minimal, low (default), medium, high; claude: low (default), medium, high, max
 fast = true # pi with OpenAI models only: request the priority service tier
-timeout_seconds = 20 # 1-300; on timeout the uncorrected draft is delivered
+timeout_seconds = 20 # 1-300; on timeout, chunks not yet corrected are delivered as drafted
 
 # Spoken instructions at the start or end of a dictation, with correction on,
 # are files in the instructions folder next to this one, one NAME.toml each,

@@ -86,8 +86,9 @@ before dictating sensitive material. Live API checks, including
 `demo --sample` against a hosted backend, open real sessions and may bill.
 
 The correction pass is separate from the backend. When it is enabled, which is
-the default, the draft transcript text and the known terms go to the
-correction engine's provider through your own pi or Claude Code login, with
+the default, the draft transcript text, your vocabulary terms and replacement
+targets, and the phrases of your spoken instructions go to the correction
+engine's provider through your own pi or Claude Code login, with
 any backend, including `voxtral-local`. No audio is sent. That provider's terms
 and your plan's usage limits apply; each recording makes a short warm-up
 request plus one request per corrected chunk. Most of each request is a fixed
@@ -102,7 +103,10 @@ change them, so confirm before use.
 ## Overview
 
 Every backend is a real-time model that transcribes while you speak, so the
-draft is done within a fraction of a second of stop, however long you talked.
+wait after stop does not grow with how long you talked. It is a fraction of a
+second for the local backends, Muse, and Vercel; `voxtral-api` and
+`inworld-api` take a median 1.35 and 2.3 seconds to finalize, as Ready after
+stop in the [hosted table](#hosted) shows.
 Models that only transcribe a finished recording would add their whole
 processing time after you stop; see
 [benchmarks](benchmarks.md#transcribing-while-you-speak).
