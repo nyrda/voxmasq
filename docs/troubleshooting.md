@@ -118,8 +118,8 @@ turn correction back on so text is pasted once after stop. See
 ## Correction skipped or "uncorrected"
 
 The overlay shows an amber notice such as Pasted uncorrected, and the journal
-has `Voxmasq: correction skipped: ...`. The draft was delivered without
-correction. Check, in order:
+has `Voxmasq: correction skipped: ...`. Chunks corrected while you spoke were
+kept; the rest of the draft was delivered without correction. Check, in order:
 
 - `voxmasq doctor`: `checks.correction` false means the engine command (`pi`
   or `claude`) is not on the daemon's `PATH`. Install it, or set `command`

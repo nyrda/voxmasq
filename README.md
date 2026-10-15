@@ -41,10 +41,13 @@ the correction pass:
   <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
 </picture>
 
-The model only sends back small edits to the draft, and edits that do not match
-the draft exactly are dropped, so it cannot rewrite what you said. It receives
-text, never audio. If it fails or takes longer than 20 seconds, the uncorrected
-draft is pasted. See [benchmarks](docs/benchmarks.md) for the method and every
+The model sends back edits to the draft, not a new text. Edits that do not
+match the draft exactly are dropped, and a reply that shrinks or grows the
+draft too much is rejected, so a model that answers or summarizes your
+dictation gets nowhere; the rails cannot catch an edit that swaps a sentence
+for different text of similar length. It receives text, never audio. If it
+fails or takes longer than 20 seconds, whatever it has not corrected is pasted
+as drafted. See [benchmarks](docs/benchmarks.md) for the method and every
 model compared.
 
 ## Transcribed while you speak
@@ -290,9 +293,10 @@ the model while idle, notifications, and credentials, and the
 - Local backends keep audio on your machine. Hosted backends upload audio to
   their provider during dictation and bill your account there. Voxmasq never
   saves audio to disk.
-- With correction on, the draft text and your vocabulary terms go to the
-  correction engine's provider through your own pi or Claude Code login, even
-  with local recognition. Turn correction off to keep transcripts local.
+- With correction on, the draft text, your vocabulary terms and replacement
+  targets, and the phrases of your spoken instructions go to the correction
+  engine's provider through your own pi or Claude Code login, even with local
+  recognition. Turn correction off to keep transcripts local.
 - Logs contain state and timings, not transcripts. Pasting replaces your
   clipboard with the dictation.
 - API keys are stored in private credential files, never in `config.toml`.

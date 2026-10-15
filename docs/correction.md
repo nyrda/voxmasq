@@ -188,14 +188,15 @@ only affects OpenAI models, so it can stay.
 
 ## Speed
 
-Recognition adds almost nothing: the speech backends
+Recognition adds little: the speech backends
 [transcribe while you speak](benchmarks.md#transcribing-while-you-speak), so
-the draft is done within a fraction of a second of stop. The engine starts
+the draft is done a fraction of a second after stop with `qwen-local`,
+`voxtral-local`, Muse, and Vercel; `voxtral-api` and `inworld-api` take a
+median 1.35 and 2.3 seconds to finalize theirs. The engine starts
 with the recording, together with a short warm-up request.
 Process startup, login, and the connection happen while you speak, so they
 only add to the wait for dictations shorter than that startup, about 1 to 3
-seconds. What is
-left after you stop is one request: the median times above.
+seconds.
 
 Correction also runs while you speak, with every backend. Once the draft up
 to a sentence end has stood unchanged for 2.5 seconds of audio, the finished
@@ -207,7 +208,8 @@ draft; see [validation](validation.md#correction-while-speaking-october-13-2026)
 for how chunks compare.
 
 If the model fails, or takes longer than `timeout_seconds` (20 by default),
-Voxmasq pastes the uncorrected draft and the overlay says Pasted uncorrected.
+Voxmasq keeps the chunks already corrected, pastes the rest as drafted, and
+the overlay says Pasted uncorrected.
 
 ## Cost and caching
 
@@ -267,7 +269,7 @@ timeout_seconds = 20
 | `model` | `openai-codex/gpt-6.1-sol` for pi, `claude-sonnet-5-5` for Claude | Any model the engine accepts |
 | `reasoning` | `low` | pi: `off`, `minimal`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `max` |
 | `fast` | `true` | pi with OpenAI models only: request the priority service tier; other providers are unaffected |
-| `timeout_seconds` | `20` | 1 to 300. On timeout the uncorrected draft is delivered |
+| `timeout_seconds` | `20` | 1 to 300. On timeout, chunks not yet corrected are delivered as drafted |
 
 Turning correction off switches to live typing: text is typed while you speak,
 without corrections or spoken instructions. See
