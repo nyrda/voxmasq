@@ -9,6 +9,7 @@ integration.
 flowchart LR
     CLI[CLI controls] -->|private Unix socket| Controller[Daemon]
     Capture[PipeWire capture] --> Controller
+    Controller --> Qwen[Native Qwen worker]
     Controller --> Local[Native Voxtral worker]
     Controller --> API[Mistral realtime API]
     Controller --> Muse[Meta Muse realtime API]
@@ -17,6 +18,7 @@ flowchart LR
     Inworld --> Draft
     Vercel --> Draft
     Muse --> Draft
+    Qwen --> Draft
     Local --> Draft[Draft transcript]
     API --> Draft
     Draft --> Overlay[Overlay process]
@@ -29,6 +31,12 @@ flowchart LR
     Output --> Terminal[stdout]
     Live --> Terminal
 ```
+
+Every backend streams: audio goes to the model as it is captured, and text
+comes back while you speak. Recording, recognition, and the correction
+session's startup and finished sentences' correction overlap, so stop leaves
+only the recognition tail and the correction of the last sentences. Batch-only models are not supported, because they would
+add their whole processing time after stop.
 
 The backend produces a draft while you speak, shown in the overlay. With
 correction on, the default, the draft is never sent to the focused application.
@@ -55,9 +63,11 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
+- `keymasq.py` writes the Voxmasq push-to-talk superkey for Keymasq during setup.
+- `process.py` reaps child processes and holds the single-instance lock.
 - `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
-- `native/` contains the worker and maintained patches to pinned voxtral.cpp.
-- `nix/` pins the native runtime, model, and optional test sample.
+- `native/` contains the Qwen and Voxtral workers and maintained patches to pinned qwen-asr and voxtral.cpp.
+- `nix/` pins the native runtimes, models, NixOS and Home Manager modules, and optional test sample.
 
 The daemon and demo use the same recording function. A private single-instance
 lock prevents duplicate daemons or a concurrent demo loading a second model.
@@ -187,7 +197,7 @@ adapter waits at most 0.2 seconds for the close. `check()` looks the model up
 in the public catalog for configuration and `doctor`, without opening a
 session.
 
-Muse, Inworld, and Vercel send `Transcript(text, final)` snapshots. Recording recomputes
+`qwen-local`, Muse, Inworld, and Vercel send `Transcript(text, final)` snapshots. Recording recomputes
 vocabulary replacements from each snapshot and replaces the draft with the
 result. With correction on, revisions only update the draft and the overlay;
 nothing is typed or erased in the focused application.

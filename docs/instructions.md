@@ -16,7 +16,7 @@ one Keymasq request:
 That runs your saved Guild chat macro, pastes the text, waits for it to land,
 and presses Enter.
 
-Instructions need the [correction pass](../README.md#correct-the-transcript),
+Instructions need the [correction pass](correction.md),
 which is on by default: the correction model decides which words were
 addressed to Voxmasq. With live typing, words are typed before they can be
 recognized.

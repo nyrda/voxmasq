@@ -5,7 +5,7 @@ terminal demo, and neither retrains the speech model.
 
 - **Terms** are names and words you often say, spelled the way you want them.
   They are hints: `qwen-local` and `inworld-api` bias recognition toward them,
-  and the [correction pass](../README.md#correct-the-transcript) uses them to
+  and the [correction pass](correction.md) uses them to
   fix mangled names. Nothing is rewritten unless the model decides so.
 - **Replacements** always rewrite a recognized phrase to its target, before
   the correction pass, or before Voxmasq types it when correction is off.
@@ -93,7 +93,7 @@ phrase, and do not cascade into other rules. There is no fuzzy matching.
 Potential phrase prefixes are held until they match or diverge. A complete word
 may wait for the next character to establish its boundary, so the overlay and
 live typing can show it slightly later. Stop flushes pending text; cancel
-discards it. For Muse, Inworld, and Vercel, rules are recomputed on each revised
+discards it. For `qwen-local`, Muse, Inworld, and Vercel, rules are recomputed on each revised
 snapshot. With live typing of append-only backends, already typed text is never
 edited. Broad or long rules can therefore add visible latency or replace words
 you intended literally.

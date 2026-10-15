@@ -34,8 +34,8 @@ recording pipeline.
   envelope, `microsoft/mai-transcribe-2-streaming` by default, using an AI
   Gateway key. Configuration checks the model in the public catalog.
   Hosted backends capture audio while opening their per-recording session.
-  Muse, Inworld, and Vercel emit revisable transcript snapshots that replace the
-  draft, or, when typing live, become ordered Backspace patches.
+  Qwen, Muse, Inworld, and Vercel emit revisable transcript snapshots that
+  replace the draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
 TOML with backend settings under `[backends.NAME]` and one
@@ -62,7 +62,9 @@ for lifecycle and protocol details.
   and a test keeps `voxmasq/__init__.py` and `CHANGELOG.md` in step.
 - `packaging/`: systemd user unit.
 - `tests/`: pytest suite.
-- `docs/`, `examples/`: architecture, usage, validation, and sample configuration.
+- `docs/`, `examples/`: architecture, usage, the correction pass, benchmarks,
+  validation, and sample configuration. `docs/benchmarks/charts.py` redraws the
+  benchmark charts in `docs/images` from the JSON beside it.
 
 ## Work rules
 

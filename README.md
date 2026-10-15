@@ -1,48 +1,125 @@
 # Voxmasq
 
-Hold a key, speak, release, and the text is pasted into the focused app.
+Real-time dictation for Linux that fixes its own mistakes. Hold a key, speak,
+release: the transcript is ready as you stop, a language model corrects it, and
+the text is pasted into the focused app.
 
 ![The Voxmasq overlay: a waveform and the live draft while recording, then Correcting, then Pasted](docs/images/overlay.gif)
 
-Voxmasq is streaming speech-to-text for Linux. Recognition runs while you talk,
-and a small overlay shows the live draft. An optional correction pass fixes
-misheard words and names, finished sentences while you talk and the rest when
-you release the key, then the final text is pasted once. Run Qwen3-ASR or
-Voxtral locally on your GPU, or use a hosted realtime API.
+Speech recognizers hear the sound right and write the wrong words, especially
+names, commands, and technical terms. Voxmasq streams your speech to a
+real-time recognizer, running locally on your GPU or through a hosted API,
+that transcribes while you talk, and shows the draft in a small overlay. When
+you release the key, the transcript is already done; a
+[correction pass](docs/correction.md) fixes what the recognizer misheard,
+finished sentences while you talk and the rest right after, and the final
+text is pasted once:
 
-Tell Voxmasq what to do with the text as you dictate. End with "send" to press
-Enter, or start with your own "in guild chat" to run a saved Keymasq macro
-first. Voxmasq removes these [spoken instructions](#spoken-instructions) from
-the text and acts on them.
+| The recognizer heard | Voxmasq pasted |
+| --- | --- |
+| Bump the version to zero dot two dot zero in PipeProject dot toml and add a changelog entry. | Bump the version to 0.2.0 in pyproject.toml and add a changelog entry. |
+| Rhetapite is the Stubs WL copy and checks the clipboard gets the same text as the paste. | Write a pytest that stubs wl-copy and checks the clipboard gets the same text as the paste. |
+| Can you make open code use the same agents MD as codex? | Can you make OpenCode use the same AGENTS.md as Codex? |
+| Don't touch the Nixx OS module yet. Just update flake.log and check that Nixx build still works. | Don't touch the NixOS module yet. Just update flake.lock and check that nix build still works. |
 
-Pasting, typing, and the global hold-to-talk hotkey go through
-[Keymasq](https://github.com/nyrda/keymasq). Without Keymasq, the terminal demo
-runs the same pipeline and prints the text.
+## Why the correction pass
 
-## Backends
+In a benchmark of 90 dictations in English and German, much of it technical,
+the correction pass:
 
-| Backend | Runs on | Package |
+- cut the word error rate from 8.0% to 2.5%, and brought every speech backend
+  to between 2.1% and 3.0%;
+- raised the share of dictations that came out fully right from 62% to 87%;
+- acted on every [spoken instruction](#spoken-instructions) correctly, against
+  67% for exact phrase matching;
+- took a median of 0.8 to 2.3 seconds after you stop, depending on the model;
+- cost nothing extra with a ChatGPT or Claude subscription, or about $0.30 per
+  1,000 dictations through an API.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
+</picture>
+
+The model only sends back small edits to the draft, and edits that do not match
+the draft exactly are dropped, so it cannot rewrite what you said. It receives
+text, never audio. If it fails or takes longer than 20 seconds, the uncorrected
+draft is pasted. See [benchmarks](docs/benchmarks.md) for the method and every
+model compared.
+
+## Transcribed while you speak
+
+Voxmasq only uses real-time speech models. A model that transcribes a finished
+recording can only start when you stop, so every second you speak adds to the
+wait. A streaming model transcribes while you speak, and as long as it runs
+faster than real time, the transcript is done the moment you stop, however
+long you talked. The correction session also starts with the recording and
+corrects finished sentences while you talk, so after you stop, only the last
+fraction of a second of audio and the correction of the last sentences remain.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-wait-dark.svg">
+  <img alt="Waiting for the transcript after you stop, qwen-local on an RX 7900 XT. Transcribed after you stop: 1.67 s for an 11-second dictation, 5.49 s for 33 seconds, 9.40 s for 55 seconds. Transcribed while you speak: 0.23 s, 0.24 s, and 0.37 s." src="docs/images/streaming-wait-light.svg">
+</picture>
+
+On an RX 7900 XT, `qwen-local` finished a 55-second dictation 0.37 seconds
+after it ended. The same model, given the finished recording, took 9.4
+seconds. Both local backends run at about a fifth of real time, and the hosted
+backends deliver their final text a median 0.2 to 2.3 seconds after the audio
+ends. See [benchmarks](docs/benchmarks.md#transcribing-while-you-speak).
+
+## Spoken instructions
+
+Say what to do with the text at the start or end of a dictation. The
+correction pass tells instructions apart from ordinary text, so "Send it to
+Anna." stays text while "Good morning, send." presses Enter.
+
+| Say | Where | Effect |
 | --- | --- | --- |
-| `qwen-local` | Qwen3-ASR 1.7B on an AMD RDNA 3 or newer GPU through ROCm, or experimentally on NVIDIA through CUDA | default, or `#qwen-cuda` |
-| `voxtral-local` | Voxtral Mini Realtime 4B (Q4_K) on any Vulkan GPU | `#voxtral` |
-| `voxtral-api` | Mistral's hosted Voxtral realtime endpoint | all |
-| `muse-api` | Meta's Muse Voice Transcribe endpoint | all |
-| `inworld-api` | Inworld STT-1 realtime endpoint | all |
-| `vercel-api` | A streaming model through Vercel AI Gateway, MAI-Transcribe-2 by default | all |
+| "send" | end | Press Enter after the text |
+| "type", "type out" | start | Type instead of pasting |
+| "copy", "to clipboard" | start | Only copy; send nothing to Keymasq |
 
-`qwen-local` is the recommended local backend. It takes your
-[vocabulary terms](#correct-names-and-spellings) as spelling hints and
-supports 30 languages. In the author's benchmark of 90 English and German
-recordings, its drafts had a 6.9% word error rate against 8.9% for
-`voxtral-local`, mostly thanks to those hints, and the correction pass brought
-every backend to about 2 to 3%. See [benchmarks](docs/validation.md#accuracy-benchmark) for the method and
-its limits. On NVIDIA, `#qwen-cuda` is a best-effort build of the same
-backend; use `voxtral-local` on Intel or older AMD GPUs, or if it does not
-work for you.
+Add your own as files in `~/.config/voxmasq/instructions/`. This `guild.toml`
+runs a saved Keymasq macro before the text, so "in guild chat, good morning,
+send" posts to guild chat:
 
-Hosted backends need an API key from their provider and upload audio while you
-dictate. See [backends](docs/backends.md) for access, pricing, languages, and
-privacy.
+```toml
+say = ["guild chat", "in guild chat"]
+at = "start"
+before = "<macro:Guild chat>"
+```
+
+Saved files apply to the next dictation without a restart. Running a saved
+macro with `<macro:NAME>` needs a Keymasq release after 0.20.0. See
+[spoken instructions](docs/instructions.md) for every field.
+
+## Which speech backend
+
+Every backend transcribes in real time; the tiers say which to pick. After
+correction the top backends land within a point of each other, so choose by
+your GPU or budget.
+
+**Hosted**, every package, an API key from the provider:
+
+| Tier | Backend | Use it when |
+| --- | --- | --- |
+| **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
+| **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
+| **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints and spells your terms best among hosted backends, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
+| **B** | `voxtral-api` | You already pay Mistral. No better than the free `voxtral-local`, and the most expensive at $0.36 per hour |
+
+**Local**, free, audio stays on your machine:
+
+| Tier | Backend | Use it when |
+| --- | --- | --- |
+| **S** | `qwen-local` | You have an AMD RDNA 3 or newer GPU (default package), or NVIDIA with the experimental `#qwen-cuda`. It takes your vocabulary as spelling hints, spells your terms best of all backends, and supports 30 languages |
+| **A** | `voxtral-local` | Your GPU has no ROCm support (`#voxtral` package, any Vulkan GPU). A weaker draft, but 3.0% word error rate after correction |
+
+Whisper, Parakeet, and other models were tested too and rank C or D: most
+cannot transcribe while you speak. See
+[backends](docs/backends.md#which-backend-to-use) for every tier and reason,
+and for access, pricing, languages, and privacy.
 
 ## Requirements
 
@@ -54,7 +131,7 @@ privacy.
 | For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental: verified through ZLUDA, not yet on NVIDIA hardware |
 | For `voxtral-local`: a Vulkan GPU | About 2.8 GiB VRAM. Tested with AMD RADV; NVIDIA is untested. No CPU fallback |
 | [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | To paste or type into apps and for the hotkey |
-| pi or Claude Code, logged in | Optional, for the correction pass. Not packaged |
+| pi or Claude Code, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
 | A compositor with wlr-layer-shell | Optional, for the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it |
 
 Nix pins the Python environment, builds the inference runtime with the
@@ -106,18 +183,51 @@ stdout.
 To try Voxmasq without installing, run
 `nix run github:nyrda/voxmasq -- demo`.
 
+## Choose a correction model
+
+The correction pass runs through [pi](https://github.com/badlogic/pi-mono) or
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code), using a login
+you already have. The S tier is within noise on accuracy, so pick by access
+and speed:
+
+| Tier | Model | Access | Fully right | Median wait |
+| --- | --- | --- | --- | --- |
+| **S** | GPT-6.1 Sol, the default | ChatGPT subscription through pi | 87% | 2.3 s |
+| **S** | Sonnet 5.5 | Claude subscription through Claude Code, or Anthropic API through pi | 85 to 87% | 1.5 s |
+| **S** | Opus 5.5 | Same as Sonnet; as accurate, but slower and dearer | 86 to 87% | 2.0 s |
+| **S** | DeepSeek V4.1 Flash | OpenRouter API through pi, about $0.30 per 1,000 dictations | 84 to 86% | 0.8 to 1.1 s |
+| **A** | Grok 4.5 | xAI subscription through pi | 85% | 2.1 s |
+
+The default needs only `pi` logged in with the `openai-codex` provider. To use
+Claude Code, which defaults to Sonnet 5.5:
+
+```toml
+[correction]
+engine = "claude"
+```
+
+Test it with `voxmasq correct "the draft I want to check"`. Without an engine,
+dictation still works and pastes the uncorrected draft. See
+[the correction pass](docs/correction.md#choose-a-model) for the B to D tiers,
+such as Haiku 5.5, which acts on instructions you never said, and
+[setup](docs/correction.md#set-it-up) for each login, including OpenRouter
+routing to providers that retain no data.
+
 ## Dictate into applications
 
 Install and start [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq),
-then start the Voxmasq service:
+then install and start the Voxmasq service:
 
 ```sh
-systemctl --user link ~/.nix-profile/share/systemd/user/voxmasq.service
+install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service
 systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
 ```
 
-The NixOS and Home Manager modules do this for you.
+The unit runs `~/.nix-profile/bin/voxmasq`, so it keeps working across profile
+upgrades. After upgrading, rerun the `install` command and `daemon-reload` in
+case the unit changed, then `systemctl --user restart voxmasq.service`. The
+NixOS and Home Manager modules set up and update the service for you.
 
 `voxmasq setup` installs a Voxmasq superkey in Keymasq. In your Keymasq
 profile, pick a key or button, choose Super Keys in the action picker, and
@@ -139,60 +249,7 @@ Recordings stop after 60 seconds.
 With correction off, Keymasq types words live as they are recognized instead.
 See [paste and typing](docs/keymasq.md#paste-and-typing).
 
-## Spoken instructions
-
-Say what to do with the text at the start or end of a dictation. The
-correction pass tells instructions apart from ordinary text, so "Send it to
-Anna." stays text while "Good morning, send." presses Enter.
-
-| Say | Where | Effect |
-| --- | --- | --- |
-| "send" | end | Press Enter after the text |
-| "type", "type out" | start | Type instead of pasting |
-| "copy", "to clipboard" | start | Only copy; send nothing to Keymasq |
-
-Add your own as files in `~/.config/voxmasq/instructions/`. This `guild.toml`
-runs a saved Keymasq macro before the text, so "in guild chat, good morning,
-send" posts to guild chat:
-
-```toml
-say = ["guild chat", "in guild chat"]
-at = "start"
-before = "<macro:Guild chat>"
-```
-
-Saved files apply to the next dictation without a restart. Running a saved
-macro with `<macro:NAME>` needs a Keymasq release after 0.20.0. See
-[spoken instructions](docs/instructions.md) for every field.
-
-## Correct the transcript
-
-After you stop, a language model fixes misheard words, names, technical terms,
-and punctuation. It receives the draft text, not audio, and returns small edits;
-edits that do not match the draft exactly are dropped. The pass usually adds
-1.5 to 2 seconds. If it fails or takes longer than 20 seconds, the uncorrected
-draft is pasted.
-
-It runs through a CLI you install and log into yourself:
-
-| Engine | Default model | Login |
-| --- | --- | --- |
-| `pi` (default) | `openai-codex/gpt-6.1-sol`, low reasoning, fast tier | pi with the `openai-codex` provider |
-| `claude` | `claude-opus-5-5`, low effort | Claude Code |
-
-Without either, dictation still works and delivers the draft. To switch
-engines or turn correction off:
-
-```toml
-[correction]
-enabled = true
-engine = "claude"
-```
-
-Test it with `voxmasq correct "the draft I want to check"`. See
-[configuration](docs/configuration.md#correction) for all settings.
-
-### Correct names and spellings
+## Names and spellings
 
 List names you often say in `~/.config/voxmasq/vocabulary.toml`. They guide the
 correction pass, and `qwen-local` and `inworld-api` also use them as spelling
@@ -245,13 +302,16 @@ the model while idle, notifications, and credentials, and the
 - Recordings stop after 60 seconds; there is no continuous meeting mode.
 - With correction on, text reaches the application only after you stop.
 - Line breaks and tabs become spaces before pasting or typing.
-- With live typing, Muse, Inworld, and Vercel revise earlier words with
-  Backspaces. Keep the cursor at the end of the dictation until it finishes.
+- With live typing, `qwen-local`, Muse, Inworld, and Vercel revise earlier
+  words with Backspaces. Keep the cursor at the end of the dictation until it
+  finishes.
 - Only tested on NixOS with an AMD RX 7900 XT. Reports from other GPUs are
   welcome.
 
 ## Documentation
 
+- [The correction pass](docs/correction.md)
+- [Benchmarks](docs/benchmarks.md)
 - [CLI and service](docs/cli.md)
 - [Configuration](docs/configuration.md)
 - [Keymasq connection and bindings](docs/keymasq.md)
@@ -260,7 +320,7 @@ the model while idle, notifications, and credentials, and the
 - [Backends, access, and privacy](docs/backends.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Architecture and adding a backend](docs/architecture.md)
-- [Validation and benchmarks](docs/validation.md)
+- [Validation](docs/validation.md)
 
 ## Contributing
 

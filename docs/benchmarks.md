@@ -1,0 +1,301 @@
+# Benchmarks
+
+How much the correction pass helps, which model to use for it, how the
+speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026; the
+aggregate numbers behind the charts are in
+[`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
+and `python3 docs/benchmarks/charts.py` redraws the charts from it.
+
+## Summary
+
+- The correction pass cut the word error rate (WER) from 8.0% to 2.5% across
+  five speech backends with the default model, GPT-6.1 Sol. Every backend
+  landed between 2.1% and 3.0%.
+- The share of dictations that came out fully right, text and spoken
+  instructions, rose from 62% to 84 to 87% with any of the recommended models.
+- The best models acted on every spoken instruction correctly. Exact phrase
+  matching without correction got 67% right and invented 19.
+- The top models are within noise of each other on accuracy. They differ in
+  speed, from a 0.8-second median for DeepSeek V4.1 Flash to 2.3 seconds for
+  GPT-6.1 Sol, and in price.
+- Reasoning beyond `low` only helped GPT-6 Luna, which still trailed.
+- Transcribing while you speak kept the wait for the transcript under 0.4
+  seconds after a 55-second dictation, where the same model took 9.4 seconds
+  on the finished recording.
+
+## Method
+
+**Recordings.** 91 dictations by one speaker, the author, on one microphone in
+a quiet room: 66 in English and 25 in German. Most are read sentences of the
+kind a developer dictates to a coding agent or in chat, with project names,
+commands, and file paths; a few are free-form. 27 contain a term from the
+benchmark's vocabulary of 16 names, and 19 test
+[spoken instructions](instructions.md), including lines where an instruction
+word is part of the text. One recording has no speech. The recordings are
+private and are not published.
+
+**Drafts.** Each recording was played through each backend at speaking pace,
+with the same vocabulary, and the draft that Voxmasq would hand to correction
+was kept. That is 455 drafts from `voxtral-local`, `qwen-local`, `muse-api`,
+`inworld-api`, and `vercel-api` with MAI-Transcribe-2. The `inworld-api`
+drafts predate its vocabulary hints; see [below](#inworld-vocabulary-hints).
+
+**Correction.** Every draft was corrected once by each model, through
+Voxmasq's own correction code, prompt, and engine, with the 20-second
+production timeout. Each draft was corrected in one pass, before Voxmasq
+corrected finished sentences while you speak; see
+[validation](validation.md#correction-while-speaking-october-13-2026) for
+that change.
+
+**Scoring.** WER ignores case, punctuation, and number words, over the 90
+recordings with speech and their 1,086 reference words. A dictation is
+*fully right* when its whole text matches the reference, ignoring the same
+things, and its spoken instructions are exactly the ones said.
+*Instructions right* counts the instruction lines only. An *invented
+instruction* is one acted on but not said, on any line; it would, for
+example, press Enter. *Broke a right draft* counts drafts that were fully right
+before correction and wrong after.
+
+**Limits.** One speaker, one microphone, no noise, one run per draft. One
+dictation moves a model's pass rate by about 0.2 points, and differences under
+about 3 points are noise.
+
+## Correction by backend
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+</picture>
+
+Corrected with GPT-6.1 Sol:
+
+| Backend | Draft WER | Corrected WER | Draft fully right | Corrected fully right |
+| --- | --- | --- | --- | --- |
+| `voxtral-local` | 8.9% | 3.0% | 55% | 86% |
+| `qwen-local` | 6.9% | 2.3% | 67% | 86% |
+| `muse-api` | 10.1% | 2.5% | 55% | 88% |
+| `inworld-api` | 8.6% | 2.8% | 64% | 86% |
+| `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 68% | 89% |
+
+The better the draft, the better the result, but the gap shrinks from 4.6
+points to 0.9. A backend's draft quality matters much less with correction
+on than with it off.
+
+## Correction models
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/correction-models-dark.svg">
+  <img alt="Correction models compared. Share of dictations fully right, then median seconds after stop: Sonnet 5.5 through Claude subscription 87%, 1.5 s; Opus 5.5 through Claude subscription 87%, 2.0 s; GPT-6.1 Sol through ChatGPT subscription 87%, 2.3 s; DeepSeek V4.1 Flash through OpenRouter, CoreWeave 86%, 1.1 s; Opus 5.5 through Anthropic API 86%, 1.9 s; Sonnet 5.5 through Anthropic API 85%, 1.6 s; Grok 4.5 85%, 2.1 s; Grok 4.7 85%, 3.0 s; DeepSeek V4.1 Flash through OpenRouter, Together 84%, 0.8 s; GPT-6 Luna 82%, 3.6 s; Haiku 5.5 77%, 1.2 s; no correction 62%." src="images/correction-models-light.svg">
+</picture>
+
+### Accuracy
+
+All 455 drafts per model. Claude subscription rows run through Claude Code;
+all others through pi. Errors are corrections that failed or timed out, which
+deliver the uncorrected draft.
+
+| Model | Access | Reasoning | Fully right | WER | Instructions right | Invented instructions | Broke a right draft | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| No correction | | | 62% | 8.0% | 67% | 19 | | |
+| Sonnet 5.5 | Claude subscription | low | 87% | 2.7% | 98% | 0 | 0 | 0 |
+| Opus 5.5 | Claude subscription | low | 87% | 2.6% | 100% | 1 | 0 | 0 |
+| GPT-6.1 Sol | ChatGPT subscription | low | 87% | 2.5% | 100% | 0 | 0 | 0 |
+| DeepSeek V4.1 Flash | OpenRouter API, CoreWeave | low | 86% | 2.9% | 99% | 1 | 1 | 2 |
+| Opus 5.5 | Anthropic API | low | 86% | 2.7% | 98% | 1 | 0 | 0 |
+| Sonnet 5.5 | Anthropic API | low | 85% | 2.7% | 94% | 0 | 0 | 0 |
+| Grok 4.5 | xAI subscription | low | 85% | 2.8% | 97% | 0 | 0 | 0 |
+| Grok 4.7 | xAI subscription | low | 85% | 3.2% | 93% | 0 | 0 | 27 |
+| DeepSeek V4.1 Flash | OpenRouter API, Together | low | 84% | 3.3% | 96% | 1 | 1 | 0 |
+| GPT-6 Luna | ChatGPT subscription | medium | 82% | 3.7% | 97% | 0 | 1 | 0 |
+| Haiku 5.5 | Anthropic API | medium | 78% | 4.2% | 81% | 10 | 2 | 0 |
+| Haiku 5.5 | Anthropic API | low | 77% | 4.1% | 79% | 10 | 3 | 0 |
+
+- Claude Code scored slightly above pi for the same Anthropic model, mostly on
+  spoken instructions. Claude Code adds about 2,000 tokens of its own context to
+  each request.
+- Grok 4.7's 27 errors were mostly timeouts while six corrections ran at once;
+  in the one-at-a-time speed test below it had none, but the slowest tail.
+- Medium reasoning did not help Haiku 5.5. In an earlier run with the previous
+  prompt, high reasoning did not help Haiku or DeepSeek either, while GPT-6
+  Luna rose from 77% at low to 84% at medium, still below the top models.
+- Gemini 3.8 Flash, tried only on the `qwen-local` drafts through Vercel AI
+  Gateway, reached 87% with reasoning `low` and 84% with `medium`, but Vercel
+  reported no prompt caching, which made it $2.64 per 1,000 dictations.
+
+### Speed and price
+
+30 drafts per model, one at a time, with all models running side by side on
+October 9 at 16:20 CEST, and no errors. *Median* and the percentiles are the
+time from stop to the corrected text. *Startup* is the engine's start and
+warm-up, which overlap your speech and only add to the wait for shorter
+dictations.
+
+| Model | Access | Median | 90th percentile | Slowest | Startup | API price per 1,000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| DeepSeek V4.1 Flash | OpenRouter, Together | 0.76 s | 1.42 s | 2.20 s | 0.87 s | $0.32 |
+| DeepSeek V4.1 Flash | OpenRouter, CoreWeave | 1.10 s | 2.66 s | 4.52 s | 0.96 s | $0.35 |
+| Haiku 5.5 | Anthropic API | 1.19 s | 1.31 s | 1.50 s | 1.53 s | $0.08 |
+| Sonnet 5.5 | Claude subscription | 1.51 s | 2.41 s | 5.65 s | 1.99 s | In the plan |
+| Sonnet 5.5 | Anthropic API | 1.57 s | 1.73 s | 1.93 s | 1.70 s | $1.24 |
+| Opus 5.5 | Anthropic API | 1.95 s | 4.36 s | 5.61 s | 1.91 s | $3.07 |
+| Opus 5.5 | Claude subscription | 2.02 s | 3.06 s | 5.62 s | 2.16 s | In the plan |
+| Grok 4.5 | xAI subscription | 2.10 s | 3.47 s | 5.53 s | 1.17 s | In the plan |
+| GPT-6.1 Sol | ChatGPT subscription | 2.26 s | 3.86 s | 6.18 s | 2.69 s | In the plan |
+| Grok 4.7 | xAI subscription | 2.96 s | 7.47 s | 9.80 s | 1.62 s | In the plan |
+| GPT-6 Luna | ChatGPT subscription | 3.58 s | 5.58 s | 7.32 s | 4.98 s | In the plan |
+
+API prices are what the provider reported for the warm-up and the
+correction, with the prompt cache warm, as recordings a few minutes apart have
+it. For subscriptions they would be $1.28 per 1,000 for GPT-6.1 Sol, $2.74 for
+Grok 4.5, and $2.97 for Sonnet through Claude Code at API prices, but the plan
+bills no tokens. pi prices DeepSeek at its catalog rate; the routed providers
+charge about the same. A first dictation after a pause writes the cache and
+costs more: about $0.0042 instead of $0.0015 for GPT-6.1 Sol.
+
+Through OpenRouter, the provider matters as much as the model. In an earlier
+probe of seven providers with zero data retention, medians ranged from 0.73 to
+2.08 seconds; one provider returned rate-limit errors and two cached so little
+that they cost two to three times more. Together and CoreWeave were the fastest
+and steadiest, which is why [the setup](correction.md#openrouter-deepseek-v41-flash)
+pins them.
+
+## Transcribing while you speak
+
+Every Voxmasq backend is a real-time model that transcribes while you speak.
+A model given the finished recording starts only when you stop, and its wait
+grows with every second you spoke. A streaming model keeps up as long as it
+runs faster than real time, so after you stop it only has the last fraction of
+a second of audio left.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/streaming-wait-dark.svg">
+  <img alt="Waiting for the transcript after you stop, qwen-local on an RX 7900 XT. Transcribed after you stop: 1.67 s for an 11-second dictation, 5.49 s for 33 seconds, 9.40 s for 55 seconds. Transcribed while you speak: 0.23 s, 0.24 s, and 0.37 s." src="images/streaming-wait-light.svg">
+</picture>
+
+`qwen-local` on an RX 7900 XT, correction off, on the public 11-second sample
+repeated one, three, and five times. *While you speak* is a paced replay,
+timed from the end of the audio to the final draft. *After you stop* gives the
+same model and GPU the finished recording at once, timed from start to the
+final draft:
+
+| Dictation | While you speak | After you stop |
+| --- | --- | --- |
+| 11 s | 0.23 s | 1.67 s |
+| 33 s | 0.24 s | 5.49 s |
+| 55 s | 0.37 s | 9.40 s |
+
+Over the 91 benchmark recordings, `qwen-local` needed 0.21 seconds of
+processing per second of audio and `voxtral-local` 0.18. The hosted backends
+delivered their final text a median 0.19 seconds after the audio ended for
+Muse, 0.38 for Vercel with MAI-Transcribe-2, 1.35 for Mistral, and 2.28 for
+Inworld, which waits for its stream to close. The correction session starts
+with the recording as well, so its startup overlaps your speech too.
+
+## Speech backends without correction
+
+The drafts alone, from October 5, including `voxtral-api`, which was not
+corrected again on October 9:
+
+| Backend | Draft WER, all / English / German | Fully right |
+| --- | --- | --- |
+| `qwen-local` | 6.9 / 8.3 / 3.1% | 67% |
+| `voxtral-local` | 8.9 / 10.1 / 5.9% | 55% |
+| `voxtral-api` | 9.9 / 11.8 / 4.5% | 53% |
+| `muse-api` | 10.1 / 11.7 / 5.9% | 55% |
+| `inworld-api` | 8.6 / 9.8 / 5.2% | 64% |
+| `inworld-api` with vocabulary hints | 6.2 / 7.4 / 2.8% | 73% |
+| `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 68% |
+
+`qwen-local` is the most accurate local backend because it receives the
+vocabulary as spelling hints: on the 27 recordings with a term, its draft WER
+was 7.1% against 12.9% for `voxtral-local`. On the other 64, `voxtral-local`
+was slightly better, 6.4% against 6.8%. Both local backends ran at about a
+fifth of real time on an RX 7900 XT. After the audio ended, hosted backends
+took a median 0.19 seconds for Muse, 0.38 for Vercel, 1.35 for Mistral, and
+2.28 for Inworld.
+
+### Inworld vocabulary hints
+
+Since October 9, `inworld-api` sends the vocabulary as key-term hints and stops
+with `closeStream` alone. Inworld returns the same transcript for the same
+audio, so re-running the 91 recordings isolated the client's changes:
+
+| `inworld-api` | Draft WER, all / English / German | With a term / without | Terms spelled right |
+| --- | --- | --- | --- |
+| Before | 8.6 / 9.8 / 5.2% | 10.8 / 7.1% | 15 of 37 |
+| `closeStream` only | 8.0 / 9.0 / 5.2% | 11.1 / 6.1% | 13 of 37 |
+| With hints | 6.2 / 7.4 / 2.8% | 7.5 / 5.3% | 27 of 37 |
+
+The hints improved 18 drafts and worsened 3. They also stopped Inworld from
+starting six recordings without a term with an invented "Yeah.", "E.", or
+"T.". For comparison, `qwen-local` spelled 31 of the 37 terms right. See
+[validation](validation.md#inworld-vocabulary-hints-and-shutdown-october-9-2026)
+for the shutdown change.
+
+## Other speech models
+
+Models that were benchmarked and are not Voxmasq backends; the
+[tiers](backends.md#tested-not-supported) say why. Two groups, scored
+separately, so compare each only with the supported backends in its own table.
+
+**All 91 recordings**, October 7, with the experiment's own scoring, which
+counts a few spellings differently, so these WERs are not comparable with the
+tables above:
+
+| Model | WER, all / English / German | Notes |
+| --- | --- | --- |
+| `vercel-api`, MAI-Transcribe-2, for reference | 4.9 / 5.9 / 2.3% | |
+| `qwen-local`, for reference | 7.7 / 9.5 / 2.7% | With vocabulary hints |
+| Parakeet, parakeet.cpp `ultra` GGUF | 9.5 / 11.8 / 3.6% | Q8_0 on Vulkan; F16 and F32 scored the same |
+| ARK-ASR 0.6B, Q8_0 | 10.8 / 12.6 / 6.0% | |
+| ARK-ASR 3B, Q8_0 | 26.9 / 11.8 / 66.7% | Translated German into English; a German prompt only brought German to 52% |
+
+**Six free-form recordings** only, October 5, scored as above. One word is
+about 0.7 points here, so these are rough:
+
+| Model | WER | Real-time | Notes |
+| --- | --- | --- | --- |
+| `vercel-api`, MAI-Transcribe-2 | 4.4% | Yes | Supported, for reference |
+| Whisper large-v3, through voxtype | 5.9% | No | 5.1% with a vocabulary prompt; 2.2 to 4.8 s after each dictation |
+| Qwen3-ASR 1.7B without hints | 6.6% | Yes, as `qwen-local` | With hints: 2.9% |
+| Parakeet TDT 0.6B v3 | 7.4% | No | |
+| Cohere's ASR model, Q8, through voxtype | 7.4% | No | Language set per clip, its best case |
+| `voxtral-local` | 8.1% | Yes | Supported, for reference |
+| Whisper large-v3-turbo, through voxtype | 9.6% | No | 8.1% with a vocabulary prompt |
+| `muse-api` and `voxtral-api` | 9.6% | Yes | Supported, for reference |
+| GPT-Live through Codex | 11.0% | Yes | Spoke a reply to five of six dictations |
+| VibeVoice ASR streaming 1.5B | 18.4% | Yes | 16.2% with hints |
+| Nemotron 3.5 streaming | 19.1% | Yes | |
+
+## Other correction models
+
+Models measured on October 5 to 8 with the previous correction prompt, on the
+drafts of six backends, including `voxtral-api`; the
+[tiers](correction.md#tiers) say how they rank. GPT-6.1 Sol from the same run
+is included for reference. On the same five backends, the current prompt scored 0 to 3
+points lower than the previous one for the models tested on both, within
+noise; it changed cost, not quality.
+
+| Model | Fully right | Instructions right | Invented instructions | Broke a right draft | Errors | Median | 90th percentile |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GPT-6.1 Sol, for reference | 88% | 100% | 1 | 0 | 0 | 1.85 s | 3.05 s |
+| GPT-6 Astra | 88% | 100% | 1 | 0 | 0 | 2.35 s | 4.35 s |
+| Muse Spark 1.3 | 84% | 96% | 0 | 0 | 3 | 2.80 s | 7.06 s |
+| DeepSeek V4 Pro | 84% | 94% | 0 | 0 | 27 | 3.95 s | 14.57 s |
+| MiMo V2.6 Pro | 82% | 96% | 1 | 0 | 20 | 5.05 s | 12.48 s |
+| GLM 5.3 | 81% | 85% | 6 | 8 | 0 | 1.45 s | 3.05 s |
+| GLM 5.3 Flash | 81% | 90% | 0 | 5 | 10 | 1.81 s | 7.82 s |
+| GPT-6 Luna, low | 77% | 85% | 5 | 2 | 0 | 1.36 s | 2.56 s |
+| Step 5 Preview | 77% | 85% | 6 | 0 | 95 | 6.78 s | 20.00 s |
+| Mistral Large 4 | 77% | 83% | 12 | 5 | 0 | 1.07 s | 3.72 s |
+| Haiku 5.5, low, Claude Code | 76% | 85% | 6 | 0 | 0 | 0.72 s | 1.14 s |
+| Space Bunny | 74% | 72% | 7 | 12 | 0 | 1.10 s | 1.68 s |
+
+Times here come from the parallel quality run, not the one-at-a-time speed
+test, so they run higher under load. Haiku 5.5 at medium and high reasoning
+scored 77%, GPT-6 Luna 84% at medium and 85% at high, and DeepSeek V4.1 Flash
+84% at high against 86% at low. Gemini 3.8 Flash, on the 91 `qwen-local`
+drafts of October 9 with the current prompt, reached 87% with reasoning
+`low`, every instruction right, and a 1.66-second median, and 84% with
+`medium`.
+

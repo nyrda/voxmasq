@@ -1,5 +1,77 @@
 # Backends
 
+## Which backend to use
+
+The tiers rank how well each backend serves dictation with the correction
+pass on, from the [benchmark](benchmarks.md) of 91 recordings. After
+correction, every S- and A-tier backend lands between 2.1% and 3.0% word error
+rate, so the draft matters less than speed, price, and your hardware.
+
+### Hosted
+
+Every package includes them. They need an API key from the provider and
+upload audio while you dictate.
+
+| Tier | Backend | Draft WER | Corrected | Ready after stop | Price per hour | Use it when |
+| --- | --- | --- | --- | --- | --- | --- |
+| **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
+| **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
+| **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
+| **B** | `voxtral-api` | 9.9% | 3.2% | 1.35 s | $0.36 | You already pay Mistral |
+
+Inworld's and Mistral's corrected figures come from earlier drafts: Inworld's
+from before its vocabulary hints, Mistral's from the October 5 run.
+
+- **MAI-Transcribe-2** has the most accurate draft of any backend without any
+  hints and the best result after correction. It spells your own terms less
+  often (19 of 37 in the benchmark) because it takes no hints, but the
+  correction pass fixes most of those. Vercel's catalog lists no price for it;
+  check before relying on it.
+- **Muse** has the weakest draft, but correction brings it level with the
+  best, and its text is ready fastest. Meta bills audio at $0.18 per hour,
+  and new accounts start with free credit, $20 at launch, which is over 100
+  hours of dictation. See Meta's
+  [pricing](https://dev.meta.ai/docs/pricing-rate-limits).
+- **Inworld** takes your vocabulary as hints and spells your terms best among
+  the hosted backends (27 of 37), at the lowest price. Its overall accuracy on
+  recordings with a term is level with MAI. It waits about 2.3 seconds after
+  you stop for its stream to close.
+- **Mistral** is the most expensive and no more accurate than the free
+  `voxtral-local`. Use it only if you already have a Mistral account.
+
+### Local
+
+Free, with audio kept on your machine.
+
+| Tier | Backend | Draft WER | Corrected | Use it when |
+| --- | --- | --- | --- | --- |
+| **S** | `qwen-local` | 6.9% | 2.3% | You have an AMD RDNA 3 or newer GPU, or NVIDIA with the experimental `#qwen-cuda` |
+| **A** | `voxtral-local` | 8.9% | 3.0% | Your GPU has no ROCm support |
+
+`qwen-local` takes your vocabulary as spelling hints and spells your terms
+best of all backends (31 of 37). `voxtral-local` runs on any Vulkan GPU.
+
+### Tested, not supported
+
+These models were benchmarked as well and are not Voxmasq backends. Most can
+only transcribe a finished recording, which adds their whole processing time
+after you stop; see
+[transcribing while you speak](benchmarks.md#transcribing-while-you-speak).
+
+| Tier | Model | Why not |
+| --- | --- | --- |
+| **C** | Whisper large-v3 | Accurate, but not real-time: it starts when you stop, and took 2 to 5 seconds after each 10-second dictation |
+| **C** | Whisper large-v3-turbo | Not real-time, and less accurate than large-v3 |
+| **C** | Parakeet TDT 0.6B v3 | Not real-time in its usual runtimes and takes no vocabulary hints. A parakeet.cpp build streams, but had 9.5% word errors where `qwen-local` had 7.7% |
+| **C** | Cohere's ASR model | Not real-time, and cannot detect the language: you have to set it per dictation |
+| **C** | ARK-ASR 0.6B | Streams, but had 10.8% word errors where `qwen-local` had 7.7% |
+| **D** | ARK-ASR 3B | Translated German dictations into English |
+| **D** | Nemotron 3.5 streaming | Real-time, but two to four times the word errors of the supported backends |
+| **D** | VibeVoice ASR streaming 1.5B | Real-time, but two to four times the word errors of the supported backends |
+| **D** | GPT-Live through Codex | Built for conversation: it spoke a reply to five of six dictations, and its transcript trailed every supported backend |
+
+See [benchmarks](benchmarks.md#other-speech-models) for the numbers.
+
 ## Privacy
 
 Local inference keeps audio on your machine. Every hosted backend uploads
@@ -21,12 +93,19 @@ and your plan's usage limits apply; each recording makes a short warm-up
 request plus one request per corrected chunk. Most of each request is a fixed
 prompt that providers cache, so recordings a few minutes apart cost less. Set
 `enabled = false` under `[correction]` to keep local transcripts on your
-machine.
+machine. See [the correction pass](correction.md) for models, cost, and data
+retention.
 
 Prices below were correct at the linked pages when this was written; providers
 change them, so confirm before use.
 
 ## Overview
+
+Every backend is a real-time model that transcribes while you speak, so the
+draft is done within a fraction of a second of stop, however long you talked.
+Models that only transcribe a finished recording would add their whole
+processing time after you stop; see
+[benchmarks](benchmarks.md#transcribing-while-you-speak).
 
 | Backend | Runs on | Audio | Credentials |
 | --- | --- | --- | --- |
@@ -87,8 +166,9 @@ recognition toward those spellings without forcing them. The draft shows the
 model's current hypothesis, updated about once a second from roughly two
 seconds into the recording; its last words may still change. At stop the
 model's final transcript replaces the draft, like Muse and Inworld revisions.
+With correction off, live typing applies these revisions with Backspaces.
 Streaming uses about a fifth of real time on an RX 7900 XT. In the
-[accuracy benchmark](validation.md#accuracy-benchmark), the spelling hints made
+[benchmark](benchmarks.md#speech-backends-without-correction), the spelling hints made
 it the most accurate local backend.
 
 The model detects the language itself and supports 30 languages, including

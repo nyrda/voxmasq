@@ -14,18 +14,19 @@ systemctl --user status voxmasq.service
 
 Symptoms: `Failed to enable unit: Unit file voxmasq.service does not exist.`
 
-The user manager does not always search the Nix profile. Link, reload, then
+The user manager does not search the Nix profile. Copy the unit, reload, then
 enable:
 
 ```sh
-systemctl --user link ~/.nix-profile/share/systemd/user/voxmasq.service
+install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service
 systemctl --user daemon-reload
 systemctl --user enable --now voxmasq.service
 ```
 
-Relink and daemon-reload after reinstalling or upgrading the profile. Custom
-Nix profiles need an `ExecStart` override pointing at their `voxmasq` binary;
-see [service](cli.md#service).
+`systemctl --user link` fails with `Refusing to operate on linked unit file`
+because the profile's unit is a symlink into the Nix store; copy it instead.
+Custom Nix profiles need an `ExecStart` override pointing at their `voxmasq`
+binary; see [service](cli.md#service).
 
 ## Doctor reports a configuration error
 
@@ -105,9 +106,9 @@ paste_shortcut = "ctrl+v" # or "ctrl+shift+v" for many terminals
 Restart the service after editing. Typing is slower for long dictations and
 sends the text as key events. See [paste and typing](keymasq.md#paste-and-typing).
 
-## Live typing garbles Muse, Inworld, or Vercel revisions
+## Live typing garbles revisions
 
-With correction off, Muse, Inworld, and Vercel fix earlier words with Backspaces. Text
+With correction off, `qwen-local`, Muse, Inworld, and Vercel fix earlier words with Backspaces. Text
 ends up duplicated or cut when focus or the cursor moved during dictation, you
 typed yourself, or the application autocorrected or deleted whole grapheme
 clusters. Keep the cursor at the dictation's end until playback finishes, or
@@ -133,6 +134,8 @@ correction. Check, in order:
   `timeout_seconds` or pick a faster model or lower `reasoning`.
 - `Correction changed too much of the draft` or `Correction reply has no patch`:
   the model answered instead of patching. This is rare; the draft is kept.
+- Frequent timeouts or errors from one model: try another from
+  [choose a model](correction.md#choose-a-model).
 
 `voxmasq status --json` shows `correction_error` for the last recording. To
 stop trying, set `enabled = false` under `[correction]`, which switches to live

@@ -59,30 +59,14 @@ simpler. Keep keys out of CLI arguments, TOML values, and repositories.
 [correction]
 enabled = true # false types text live while you speak instead
 engine = "pi" # or "claude"
-# command = "/absolute/path/to/pi"
-# model = "openai-codex/gpt-6.1-sol"
-# reasoning = "low"
-fast = true # pi with OpenAI models only: priority tier
-timeout_seconds = 20
+# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5"
+reasoning = "low"
 ```
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `enabled` | `true` | Correct the draft while you speak and after stop; `false` types text live through Keymasq instead |
-| `engine` | `"pi"` | `pi` or `claude`. Neither is packaged; install and log in yourself |
-| `command` | engine name | Executable to run; set an absolute path if the service cannot find it |
-| `model` | `openai-codex/gpt-6.1-sol` for pi, `claude-opus-5-5` for Claude | Any model the engine accepts |
-| `reasoning` | `low` | pi: `off`, `minimal`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `max` |
-| `fast` | `true` | pi with OpenAI models only: request the priority service tier; other providers are unaffected |
-| `timeout_seconds` | `20` | 1 to 300. On timeout the uncorrected draft is delivered |
-
-The session starts with the recording, so engine startup and login overlap
-your speech. The systemd service must find the engine on its `PATH`; see
-[foreground operation](cli.md#foreground-operation) if it does not. Test the
-pass with `voxmasq correct "the draft I want to check"`. See
-[architecture](architecture.md#correction-pass) for the protocol and
-[troubleshooting](troubleshooting.md#correction-skipped-or-uncorrected) when
-it is skipped.
+The correction pass is on by default and uses pi with GPT-6.1 Sol. See
+[the correction pass](correction.md) to choose a model for the login you
+have, for every key, and for cost and privacy. Test it with
+`voxmasq correct "the draft I want to check"`.
 
 ## Overlay
 
