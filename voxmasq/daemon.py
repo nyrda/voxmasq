@@ -34,8 +34,9 @@ def providers(config):
         f"; correction {settings['engine']}, model {settings['model']}, "
         f"reasoning {settings['reasoning']}"
     )
-    # Only pi requests the priority tier.
-    if settings["engine"] == "pi" and settings["fast"]:
+    # pi_fast.ts requests the priority tier only from OpenAI providers.
+    provider = settings["model"].partition("/")[0]
+    if settings["engine"] == "pi" and settings["fast"] and provider in {"openai", "openai-codex"}:
         text += ", fast"
     return text
 

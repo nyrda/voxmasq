@@ -330,6 +330,12 @@ async def test_configure_logs_the_new_providers(app, capsys):
         "Voxmasq: dictation vercel-api, model microsoft/mai-transcribe-2-streaming; "
         "correction claude, model claude-sonnet-5-5, reasoning medium\n"
     ) in capsys.readouterr().err
+    # pi requests the priority tier only from OpenAI providers.
+    request.correction = {"model": "anthropic/claude-sonnet-5-5"}
+    await app.command({"command": "configure", "config": request.as_dict()})
+    assert "correction pi, model anthropic/claude-sonnet-5-5, reasoning low\n" in (
+        capsys.readouterr().err
+    )
 
 
 @pytest.mark.asyncio

@@ -13,7 +13,7 @@ systemctl --user status voxmasq.service
 The journal names the active providers when the daemon starts and after each
 configuration change, for example
 `Voxmasq: dictation qwen-local; correction pi, model openai-codex/gpt-6.1-sol, reasoning low, fast`.
-`fast` means pi requests the priority tier for OpenAI models.
+`fast` means pi requests the priority tier, which only OpenAI providers get.
 
 ## Service unit not found
 
