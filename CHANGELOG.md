@@ -6,7 +6,9 @@ First public release.
 
 - Streaming dictation daemon and CLI over a private Unix socket, with
   `start`, `stop`, `toggle`, `cancel`, `status`, and `shutdown` controls, and
-  a terminal demo that runs the same pipeline.
+  a terminal demo that runs the same pipeline. The daemon logs the dictation
+  backend and the correction engine and model at startup and after each
+  configuration change.
 - Local backends: `qwen-local`, Qwen3-ASR 1.7B through a pinned, patched
   qwen-asr runtime on ROCm for AMD RDNA 3 or newer GPUs, in the default
   package; and `voxtral-local`, Voxtral Mini Realtime 4B Q4_K through a pinned,

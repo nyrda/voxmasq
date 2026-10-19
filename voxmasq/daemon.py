@@ -22,6 +22,24 @@ from .watch import changes
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
 
 
+def providers(config):
+    """The dictation backend and correction engine, with their models, for the log."""
+    text = f"dictation {config.backend}"
+    if model := config.options().get("model"):
+        text += f", model {model}"
+    settings = config.corrector()
+    if settings is None:
+        return text + "; correction off"
+    text += (
+        f"; correction {settings['engine']}, model {settings['model']}, "
+        f"reasoning {settings['reasoning']}"
+    )
+    # Only pi requests the priority tier.
+    if settings["engine"] == "pi" and settings["fast"]:
+        text += ", fast"
+    return text
+
+
 class Daemon:
     def __init__(self, config, path):
         self.config, self.path = config, path
@@ -200,6 +218,7 @@ class Daemon:
         try:
             await self.initialize_backend()
             save(config, self.path)
+            print(f"Voxmasq: {providers(config)}", file=sys.stderr, flush=True)
             self.error = None
             self.set_state("idle")
         except Exception as error:
@@ -345,6 +364,7 @@ class Daemon:
             path.unlink(missing_ok=True)
             server = await asyncio.start_unix_server(self.client, path=str(path), limit=65536)
             os.chmod(path, 0o600)
+            print(f"Voxmasq: {providers(self.config)}", file=sys.stderr, flush=True)
             loop = asyncio.get_running_loop()
             for sig in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(sig, self.shutdown.set)
