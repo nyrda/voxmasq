@@ -202,7 +202,8 @@ model's final transcript replaces the draft, like Muse and Inworld revisions.
 With correction off, live typing applies these revisions with Backspaces.
 Streaming uses about an eighth of real time on an RX 7900 XT. In the
 [benchmark](benchmarks.md#speech-backends-without-correction), the spelling
-hints made it spell your terms best of all backends.
+hints made it spell 30 of 37 terms right, second only to `voxtral-api` with
+context bias.
 
 The model detects the language itself and supports 30 languages, including
 English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,

@@ -12,9 +12,9 @@ additions are in
 
 `qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
 since been removed. On October 21 the 91 recordings were run again through the
-llama.cpp worker that replaced qwen-asr, which did better on every measure but
-one term; its rows are marked, and [below](#qwen-local-on-llamacpp) compares
-the two. See also
+llama.cpp worker that replaced qwen-asr. It did better overall, with German
+WER unchanged and one term fewer spelled right; its rows are marked, and
+[below](#qwen-local-on-llamacpp) compares the two. See also
 [validation](validation.md#qwen-local-on-llamacpp-october-20-2026).
 
 ## Summary
