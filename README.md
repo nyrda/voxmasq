@@ -156,8 +156,10 @@ Every package includes the hosted backends. The default package downloads
 Mesa's Vulkan drivers and the 2.8 GB Qwen3-ASR weights, and `#qwen-cuda`
 downloads NVIDIA's CUDA runtime and cuBLAS, which are unfree software. When Nix asks whether to trust the flake's
 `nyrda.cachix.org` and `nix-community.cachix.org` caches, answer yes to
-download the prebuilt inference runtime and NVIDIA's libraries instead of
-compiling them. Models always come from Hugging Face with pinned checksums.
+download the prebuilt Vulkan worker and NVIDIA's libraries instead of
+compiling them. The CUDA worker is not prebuilt: `#qwen-cuda` compiles it
+locally, which can take an hour or more. Models always come from Hugging Face
+with pinned checksums.
 
 On NixOS or Home Manager, import the flake's module and set
 `services.voxmasq.enable = true` instead. See

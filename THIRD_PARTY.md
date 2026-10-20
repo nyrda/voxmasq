@@ -26,7 +26,7 @@ the app.
 
 The experimental `#qwen-cuda` package builds the same worker with llama.cpp's
 CUDA backend and NVIDIA's CUDA toolkit. Its worker links the CUDA runtime and
-cuBLAS dynamically, so the binary in Voxmasq's cache contains no NVIDIA code.
+cuBLAS dynamically, so the worker binary contains no NVIDIA code.
 Those libraries are unfree software under NVIDIA's license, packaged by
 nixpkgs and served by the nix-community cache, or fetched from NVIDIA when
 built locally.

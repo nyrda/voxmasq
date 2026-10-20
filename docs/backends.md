@@ -152,10 +152,10 @@ load, and the worker uses one device per GPU.
 
 On NVIDIA GPUs, the experimental `#qwen-cuda` package builds the same worker
 against llama.cpp's CUDA backend instead. It needs the NVIDIA driver and a
-Turing or newer GPU (compute capability 7.5). The prebuilt worker comes from
-the project's binary cache and links NVIDIA's unfree CUDA runtime and cuBLAS
-dynamically; those come from the nix-community cache, so nothing is compiled
-locally. It is untested on NVIDIA hardware. See
+Turing or newer GPU (compute capability 7.5). The worker is not in the
+project's binary cache: Nix compiles it locally, which can take an hour or
+more. It links NVIDIA's unfree CUDA runtime and cuBLAS dynamically, which come
+from the nix-community cache. It is untested on NVIDIA hardware. See
 [validation](validation.md#qwen-local-on-cuda). If it fails, the default
 package runs on NVIDIA's Vulkan driver.
 
