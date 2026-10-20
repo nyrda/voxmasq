@@ -370,11 +370,17 @@ answered with an error. After 100 threads the server is restarted between
 recordings, since each finished thread leaves a few megabytes behind. If it
 exits, the next recording starts a new one.
 
-Codex reads the user's own configuration, so the server starts with `-c`
-overrides that turn off hooks, plugins, apps, skills instructions, memories,
-the shell and other agent features, web search, `AGENTS.md` files, the
-permission and environment context, and each MCP server named in
-`$CODEX_HOME/config.toml`. Feature names go through `-c features.NAME=false`,
+Codex reads its home's global `AGENTS.md`, hooks, and configuration with no
+setting to skip them, so the server runs with `CODEX_HOME` set to
+`codex-home` in Voxmasq's runtime directory, which holds only a symlink to the
+user's `auth.json`. Codex rewrites that file in place, so token refreshes reach
+the user's login. A login kept in the keyring or encrypted storage is keyed by
+the home's path, so without an `auth.json` the server uses the user's home, and
+its global `AGENTS.md` still applies. Either way the server starts with `-c`
+overrides that turn off hooks, the `notify` command, plugins, apps, skills
+instructions, memories, the shell and other agent features, web search,
+project `AGENTS.md` files, the permission and environment context, and each MCP
+server named in the home's `config.toml`. Feature names go through `-c features.NAME=false`,
 which Codex accepts with a warning when a name is unknown. The model catalog,
 not the configuration, gives current models multi-agent and code-mode tools,
 so Voxmasq copies the model's entry from `$CODEX_HOME/models_cache.json` without

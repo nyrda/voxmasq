@@ -377,6 +377,8 @@ CODEX_SETTINGS = {
     "project_doc_max_bytes": "0",
     "skills.include_instructions": "false",
     "web_search": '"disabled"',
+    # The legacy notification command runs regardless of the hooks feature.
+    "notify": "[]",
     # Release a finished thread soon after its session unsubscribes.
     "thread_unload_delay_secs": "1",
 }
@@ -404,11 +406,31 @@ def codex_home():
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
+def isolated_home():
+    """A Codex home holding only a link to the user's login, or None.
+
+    Codex reads the global AGENTS.md, hooks, and configuration from its home with no
+    setting to skip them. It rewrites auth.json in place, so token refreshes reach the
+    user's file through the link. A login kept elsewhere, such as in the system
+    keyring, is keyed by the home's path and cannot be shared this way.
+    """
+    login = codex_home() / "auth.json"
+    if not login.is_file():
+        return None
+    home = runtime_dir() / "codex-home"
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    link = home / "auth.json"
+    if not link.is_symlink() or link.readlink() != login:
+        link.unlink(missing_ok=True)
+        link.symlink_to(login)
+    return home
+
+
 def toml_key(name):
     return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
 
 
-def codex_argv(command, catalog):
+def codex_argv(command, catalog, home):
     argv = [command]
     for name in CODEX_FEATURES:
         argv += ["-c", f"features.{name}=false"]
@@ -417,7 +439,7 @@ def codex_argv(command, catalog):
     # Codex starts every configured MCP server for each thread; an empty table does
     # not replace the user's, so each one is turned off by name.
     try:
-        with (codex_home() / "config.toml").open("rb") as source:
+        with (home / "config.toml").open("rb") as source:
             servers = tomllib.load(source).get("mcp_servers") or {}
     except (OSError, ValueError):
         servers = {}
@@ -470,7 +492,9 @@ class CodexServer:
             await self._launch(None)
 
     async def _launch(self, catalog):
-        self.process = await spawn(codex_argv(self.key[0], catalog))
+        home = isolated_home()
+        env = {**os.environ, "CODEX_HOME": str(home)} if home else None
+        self.process = await spawn(codex_argv(self.key[0], catalog, home or codex_home()), env)
         self.reader = asyncio.create_task(self._read(self.process))
         await self.request("initialize", {"clientInfo": {"name": "voxmasq", "version": "1"}})
         self._send({"method": "initialized"})
@@ -497,19 +521,23 @@ class CodexServer:
         if self.tiers is None:
             # A model missing from the list; Codex drops a tier it does not offer.
             return wanted[0][0] if wanted else "default"
-        for names in wanted:
-            for tier in self.tiers:
-                if tier.get("id") == names[0] or str(tier.get("name")).lower() == names[1]:
-                    if names != wanted[0] and not self.noted:
-                        self.noted = True
-                        print(
-                            f"Voxmasq: Codex offers no {speed} tier for {self.key[1]}; "
-                            f"using {tier.get('id')}",
-                            file=sys.stderr,
-                            flush=True,
-                        )
-                    return tier["id"]
-        return "default"
+        chosen = next(
+            (
+                tier["id"]
+                for names in wanted
+                for tier in self.tiers
+                if tier.get("id") == names[0] or str(tier.get("name")).lower() == names[1]
+            ),
+            "default",
+        )
+        if wanted and chosen != wanted[0][0] and not self.noted:
+            self.noted = True
+            print(
+                f"Voxmasq: Codex offers no {speed} tier for {self.key[1]}; using {chosen}",
+                file=sys.stderr,
+                flush=True,
+            )
+        return chosen
 
     def _send(self, message):
         if self.process and not self.process.stdin.is_closing():

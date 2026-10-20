@@ -147,10 +147,14 @@ speed = "fast" # or "ultrafast" on plans that offer it, or "standard"
 ```
 
 The service runs `codex app-server` itself and keeps it running between
-recordings, so a recording only opens a thread on it. It uses your Codex login
-and configuration but turns off what a correction never needs: hooks, MCP
-servers, plugins, skills, `AGENTS.md` files, and agent tools. Correction
-threads are ephemeral, so they do not appear in your Codex history.
+recordings, so a recording only opens a thread on it. It runs with its own
+Codex home in Voxmasq's runtime directory that links only your login, so your
+Codex configuration, hooks, MCP servers, plugins, skills, and `AGENTS.md`
+files are not used, and agent tools are turned off. If your login is not in
+`~/.codex/auth.json`, for example in the system keyring, it uses your own
+Codex home with those features turned off instead, but Codex still applies
+your global `AGENTS.md` there. Correction threads are ephemeral, so they do
+not appear in your Codex history.
 
 `speed` picks the service tier. Fast, the default, generates up to twice as fast and
 counts 2.5 times the standard rate against your plan's included usage.

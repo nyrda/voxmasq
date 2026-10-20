@@ -84,7 +84,8 @@ COMMON = """
     drafts = 0
     def log(message, **extra):
         entry = {"argv": sys.argv[1:], "pid": os.getpid(), "message": message,
-                 "tier_env": os.environ.get("VOXMASQ_SERVICE_TIER"), **extra}
+                 "tier_env": os.environ.get("VOXMASQ_SERVICE_TIER"),
+                 "home": os.environ.get("CODEX_HOME"), **extra}
         with open(os.environ["LOG"], "a") as f:
             f.write(json.dumps(entry) + "\\n")
     def patch(message):
@@ -254,6 +255,23 @@ async def test_codex_recordings_share_one_app_server_without_agent_extras(
 
 
 @pytest.mark.asyncio
+async def test_codex_runs_in_its_own_home_that_shares_the_login(tmp_path, capsys, engine):
+    home = Path(os.environ["CODEX_HOME"])
+    home.mkdir()
+    (home / "auth.json").write_text("{}")
+    (home / "AGENTS.md").write_text("Always answer in French.")
+    (home / "config.toml").write_text('[mcp_servers.docs]\ncommand = "docs"\n')
+    command = engine("codex", "<patch>\n</patch>")
+    await dictate(tmp_path, capsys, Backend(["Fine."]), {"engine": "codex", "command": command})
+    call = engine.calls()[0]
+    # The user's AGENTS.md, hooks, and configuration stay in their own home.
+    isolated = Path(os.environ["XDG_RUNTIME_DIR"]) / "voxmasq" / "codex-home"
+    assert call["home"] == str(isolated)
+    assert (isolated / "auth.json").readlink() == home / "auth.json"
+    assert not any(arg.startswith("mcp_servers.") for arg in call["argv"])
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "tiers, speed, tier",
     [
@@ -262,6 +280,7 @@ async def test_codex_recordings_share_one_app_server_without_agent_extras(
         # Codex would silently drop a tier the plan lacks and run at standard speed.
         (["priority"], "ultrafast", "priority"),
         (["priority", "ultrafast"], "standard", "default"),
+        ([], "fast", "default"),
     ],
 )
 async def test_codex_requests_the_fastest_tier_the_plan_offers(
