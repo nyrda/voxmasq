@@ -51,8 +51,9 @@ void event(char tag, const std::string &text) { event(tag, text.data(), text.siz
 
 bool read_exact(void *buffer, size_t size) { return size == 0 || fread(buffer, 1, size, stdin) == size; }
 
-// Holds back a trailing UTF-8 sequence that a later chunk completes.
-void partial(const std::string &text) {
+// Bytes before a trailing incomplete UTF-8 sequence: a token can end inside a
+// character, which a later chunk completes or, at the end, never does.
+size_t complete_utf8(const std::string &text) {
     size_t length = text.size(), i = length;
     int continuation = 0;
     while (i > 0 && continuation < 3 && ((unsigned char)text[i - 1] & 0xC0) == 0x80) {
@@ -64,8 +65,10 @@ void partial(const std::string &text) {
         int needed = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
         if (needed > continuation) length = i - 1;
     }
-    event('P', text.data(), length);
+    return length;
 }
+
+void partial(const std::string &text) { event('P', text.data(), complete_utf8(text)); }
 
 ggml_backend_dev_t gpu() {
     for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
@@ -232,7 +235,7 @@ int main(int argc, char **argv) {
             thread.join();
             audio.reset();
             if (!error.empty()) fail("Streaming inference failed: " + error);
-            event('F', text);
+            event('F', text.data(), complete_utf8(text));
             event('D', std::to_string(engine->compute_seconds()));
             continue;
         }
