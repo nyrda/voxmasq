@@ -2,8 +2,9 @@
 
 How much the correction pass helps, which model to use for it, how the
 speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026,
-except Mistral's Realtime 3 and the correction models added on October 18 and
-20; the aggregate numbers behind the charts are in
+except the runs added on October 18 to 21: Mistral's Realtime 3, `qwen-local`
+on its llama.cpp worker, and more correction models. The aggregate numbers
+behind the charts are in
 [`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
 and `python3 docs/benchmarks/charts.py` redraws the charts from it. The later
 additions are in
@@ -232,11 +233,14 @@ Realtime 3:
 | `inworld-api` with vocabulary hints | 6.2 / 7.4 / 2.8% | 73% |
 | `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 68% |
 
-`qwen-local` is the most accurate local backend because it receives the
-vocabulary as spelling hints: on the 27 recordings with a term, its draft WER
-was 7.1% against 12.9% for `voxtral-local`. On the other 64, `voxtral-local`
-was slightly better, 6.4% against 6.8%. Both local backends ran at about a
-fifth of real time on an RX 7900 XT. After the audio ended, hosted backends
+On October 5, `qwen-local`, then on qwen-asr, was the more accurate local
+backend because it receives the vocabulary as spelling hints: on the 27
+recordings with a term, its draft WER was 7.1% against 12.9% for
+`voxtral-local`. On the other 64, `voxtral-local` was slightly better, 6.4%
+against 6.8%. Both ran at about a fifth of real time on an RX 7900 XT. The
+llama.cpp worker that replaced qwen-asr is ahead on both, 6.6% and 5.7%, and
+runs at about an eighth of real time; see
+[below](#qwen-local-on-llamacpp). After the audio ended, hosted backends
 took a median 0.19 seconds for Muse, 0.38 for Vercel, 2.14 for Mistral, and
 2.28 for Inworld.
 
