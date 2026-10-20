@@ -191,8 +191,8 @@ only affects OpenAI models, so it can stay.
 Recognition adds little: the speech backends
 [transcribe while you speak](benchmarks.md#transcribing-while-you-speak), so
 the draft is done a fraction of a second after stop with `qwen-local`,
-Muse, and Vercel; `voxtral-api` and `inworld-api` take a
-median 1.35 and 2.3 seconds to finalize theirs. The engine starts
+Muse, and Vercel; `voxtral-api`, with its previous model, and `inworld-api`
+took a median 1.35 and 2.3 seconds to finalize theirs. The engine starts
 with the recording, together with a short warm-up request.
 Process startup, login, and the connection happen while you speak, so they
 only add to the wait for dictations shorter than that startup, about 1 to 3

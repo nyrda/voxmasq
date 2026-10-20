@@ -16,7 +16,9 @@ First public release.
   loads lazily in a few seconds, buffers speech while loading, and supports
   idle unloading. On slow GPUs its steps grow so the stream keeps up, and it
   never drops its context to re-anchor.
-- Hosted backends: Mistral Voxtral realtime, Meta Muse Voice Transcribe,
+- Hosted backends: Mistral Voxtral Mini Transcribe Realtime 3, with the
+  vocabulary as context bias and a choice of Mistral's global, EU, or US
+  endpoint, Meta Muse Voice Transcribe,
   Inworld STT-1, and streaming models through Vercel AI Gateway,
   MAI-Transcribe-2 by default. Hosted backends capture during connection
   setup; Muse, Inworld, Vercel, and Qwen produce revisable drafts.

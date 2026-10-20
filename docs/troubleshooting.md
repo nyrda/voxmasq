@@ -14,6 +14,7 @@ The journal names the active providers when the daemon starts and after each
 configuration change, for example
 `Voxmasq: dictation qwen-local; correction pi, model openai-codex/gpt-6.1-sol, reasoning low, fast`.
 `fast` means pi requests the priority tier, which only OpenAI providers get.
+`voxtral-api` also names its endpoint region, such as `region eu`.
 
 ## Service unit not found
 

@@ -268,11 +268,16 @@ async def test_start_waits_for_eviction_to_finish(app, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "name, prepares",
-    [("qwen-local", 0), ("voxtral-api", 1), ("muse-api", 1), ("inworld-api", 1)],
+    "name, prepares, dictation",
+    [
+        ("qwen-local", 0, "qwen-local"),
+        ("voxtral-api", 1, "voxtral-api, region global"),
+        ("muse-api", 1, "muse-api"),
+        ("inworld-api", 1, "inworld-api"),
+    ],
 )
 async def test_service_startup_defers_local_inference(
-    tmp_path, monkeypatch, capsys, name, prepares
+    tmp_path, monkeypatch, capsys, name, prepares, dictation
 ):
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     backend = FakeBackend()
@@ -296,7 +301,7 @@ async def test_service_startup_defers_local_inference(
         assert app.state == "idle"
         assert len(calls) == prepares
         assert app.snapshot()["ready"] == bool(prepares)
-        assert f"Voxmasq: dictation {name}; correction pi," in capsys.readouterr().err
+        assert f"Voxmasq: dictation {dictation}; correction pi," in capsys.readouterr().err
     finally:
         app.shutdown.set()
         await task
@@ -336,6 +341,10 @@ async def test_configure_logs_the_new_providers(app, capsys):
     assert "correction pi, model anthropic/claude-sonnet-5-5, reasoning low\n" in (
         capsys.readouterr().err
     )
+    request.backend = "voxtral-api"
+    request.backends = {"voxtral-api": {"region": "eu"}}
+    await app.command({"command": "configure", "config": request.as_dict()})
+    assert "Voxmasq: dictation voxtral-api, region eu; correction pi" in capsys.readouterr().err
 
 
 @pytest.mark.asyncio

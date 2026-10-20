@@ -4,7 +4,8 @@ The vocabulary holds two kinds of entries. Both work with every backend and the
 terminal demo, and neither retrains the speech model.
 
 - **Terms** are names and words you often say, spelled the way you want them.
-  They are hints: `qwen-local` and `inworld-api` bias recognition toward them,
+  They are hints: `qwen-local`, `voxtral-api`, and `inworld-api` bias
+  recognition toward them,
   and the [correction pass](correction.md) uses them to
   fix mangled names. Nothing is rewritten unless the model decides so.
 - **Replacements** always rewrite a recognized phrase to its target, before
@@ -107,8 +108,11 @@ is bounded to 4096 characters.
 ## Recognition hints
 
 `qwen-local` receives every term and replacement target as a spelling hint,
-entirely on your machine. `inworld-api` sends them to Inworld with each
-recording.
+entirely on your machine. `voxtral-api` sends every one to Mistral as context
+bias, and `inworld-api` sends them to Inworld, with each recording.
+
+Mistral accepts any characters and sets no count limit, but a long list
+biases each term less.
 
 Inworld accepts at most 100 hints, made of letters, digits, spaces, and
 `. , ' ( ) : ! ? ; -`. Voxmasq sends terms before replacement targets, skips

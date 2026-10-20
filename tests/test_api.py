@@ -27,6 +27,8 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
         await ws.send(json.dumps({"type": "session.created"}))
         options = json.loads(await ws.recv())
         assert options["session"]["audio_format"]["encoding"] == "pcm_s16le"
+        # Vocabulary terms, then replacement targets, bias spelling once each.
+        assert options["session"]["context_bias"] == ["Hyprland", "Keymasq"]
         await ws.send(json.dumps({"type": "session.updated"}))
         packet = json.loads(await ws.recv())
         assert base64.b64decode(packet["audio"]) == bytes(1280)
@@ -41,16 +43,35 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
     monkeypatch.setattr(recording, "frames", source)
     async with serve(server, "127.0.0.1", 0) as service:
         port = service.sockets[0].getsockname()[1]
-        monkeypatch.setattr(
-            api, "connect", lambda url, **kwargs: connect(f"ws://127.0.0.1:{port}", **kwargs)
+        urls = []
+
+        def regional(url, **kwargs):
+            urls.append(url)
+            return connect(f"ws://127.0.0.1:{port}", **kwargs)
+
+        monkeypatch.setattr(api, "connect", regional)
+        config = Config(
+            backend="voxtral-api",
+            output="stdout",
+            correction={"enabled": False},
+            backends={"voxtral-api": {"region": "eu"}},
         )
-        config = Config(backend="voxtral-api", output="stdout", correction={"enabled": False})
         backend = api.Backend(config.options())
         result = await asyncio.wait_for(
-            recording.record(config, backend, asyncio.Event(), lambda state: None), 3
+            recording.record(
+                config,
+                backend,
+                asyncio.Event(),
+                lambda state: None,
+                mappings={"key mask": "Keymasq"},
+                terms=["Hyprland", " Keymasq "],
+            ),
+            3,
         )
         assert result["characters"] == 12
         assert capsys.readouterr().out == ".\n"
+        eu = "wss://api.eu.mistral.ai/v1/audio/transcriptions/realtime"
+        assert urls == [f"{eu}?model=voxtral-mini-transcribe-realtime-3"]
         assert backend.ws is None
 
 

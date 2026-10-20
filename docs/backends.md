@@ -17,10 +17,12 @@ upload audio while you dictate.
 | **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
 | **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
 | **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
-| **B** | `voxtral-api` | 9.9% | 3.2% | 1.35 s | $0.36 | You already pay Mistral |
+| **B** | `voxtral-api` | 9.9% | 3.2% | 1.35 s | $0.48 | You already pay Mistral |
 
 Inworld's and Mistral's corrected figures come from earlier drafts: Inworld's
-from before its vocabulary hints, Mistral's from the October 5 run.
+from before its vocabulary hints, Mistral's from the October 5 run. Mistral's
+figures are from its previous model, `voxtral-mini-transcribe-realtime-2602`,
+without hints; Voxtral Mini Transcribe Realtime 3 is not benchmarked yet.
 
 - **MAI-Transcribe-2** has the most accurate draft of any backend without any
   hints and the best result after correction. It spells your own terms less
@@ -36,8 +38,11 @@ from before its vocabulary hints, Mistral's from the October 5 run.
   the hosted backends (27 of 37), at the lowest price. Its overall accuracy on
   recordings with a term is level with MAI. It waits about 2.3 seconds after
   you stop for its stream to close.
-- **Mistral** is the most expensive and no more accurate than the others. Use
-  it only if you already have a Mistral account.
+- **Mistral** is the most expensive. Its previous model was no more accurate
+  than the others. Realtime 3 takes your vocabulary as context bias and is not
+  benchmarked yet; see
+  [validation](validation.md#mistral-realtime-3-context-bias-october-20-2026).
+  Use it only if you already have a Mistral account.
 
 ### Local
 
@@ -107,7 +112,7 @@ Every backend is a real-time model that transcribes while you speak, so the
 wait after stop does not grow with how long you talked. It is a fraction of a
 second for `qwen-local`, Muse, and Vercel; `voxtral-api` and
 `inworld-api` take a median 1.35 and 2.3 seconds to finalize, as Ready after
-stop in the [hosted table](#hosted) shows.
+stop in the [hosted table](#hosted) shows, Mistral's with its previous model.
 Models that only transcribe a finished recording would add their whole
 processing time after you stop; see
 [benchmarks](benchmarks.md#transcribing-while-you-speak).
@@ -134,7 +139,9 @@ backend's file when set in the daemon's environment. Keep keys out of CLI argume
 the repository.
 
 Voxmasq sends no language hint to any hosted backend, so recognition relies
-on each provider's automatic language detection.
+on each provider's automatic language detection. `voxtral-api` and
+`inworld-api` receive your vocabulary terms and replacement targets with each
+recording.
 
 ## qwen-local
 
@@ -194,23 +201,37 @@ Chinese, Japanese, and Korean.
 ## voxtral-api
 
 Mistral's hosted Voxtral realtime endpoint using model
-`voxtral-mini-transcribe-realtime-2602` with a requested 480 ms streaming
-delay. Audio is 16 kHz mono `pcm_s16le`; chunks default to 160 ms. Text
-arrives as append-only deltas, like local inference, and can be typed live
-with correction off.
+`voxtral-mini-transcribe-realtime-3`, Voxtral Mini Transcribe Realtime 3, a
+public preview, with a requested 480 ms streaming delay. Audio is 16 kHz mono
+`pcm_s16le`; chunks default to 160 ms. Text arrives as append-only deltas and
+can be typed live with correction off.
+
+Your vocabulary terms and replacement targets are sent as the session's
+`context_bias` before any audio. They bias spelling without forcing it, and
+Mistral says a keyphrase fixes a term more reliably than a description.
+Mistral sets no term limit; entries share the model's context window with the
+audio. A long list biases each term less, so keep the vocabulary to names you
+actually say. See [vocabulary](vocabulary.md#recognition-hints).
 
 - Signup and keys: create a key in the
   [Mistral console](https://console.mistral.ai/), then run
   `voxmasq backend configure voxtral-api`.
-- Price: **$0.36 per hour** of audio input ($0.006 per minute), per the
-  [model card](https://docs.mistral.ai/models/model-cards/voxtral-mini-transcribe-realtime-26-02)
+- Region: `region = "global"` (default) uses `api.mistral.ai`, where Mistral
+  commits to no inference location. `"eu"` uses `api.eu.mistral.ai`, which
+  keeps inference in the EU and EFTA, and `"us"` uses `api.us.mistral.ai`,
+  which keeps it in the US. The same key works for all three. Mistral bills
+  regional endpoints at 1.1 times list price, and account data, keys, and
+  billing may still be handled elsewhere; see
+  [regional inference](https://docs.mistral.ai/inference/regional-inference).
+- Price: **$0.48 per hour** of audio input ($0.008 per minute), per the
+  [model card](https://docs.mistral.ai/models/voxtral-mini-transcribe-realtime-3-0)
   and [API pricing](https://mistral.ai/pricing/api/).
-- Protocol: [realtime transcription docs](https://docs.mistral.ai/studio/audio/speech_to_text/realtime_transcription).
-- Languages: natively multilingual with automatic language detection —
-  Mistral names "English, Spanish, French, Portuguese, Hindi, German, Dutch,
-  Italian, to name a few" in the
-  [Voxtral announcement](https://mistral.ai/news/voxtral/). Voxmasq sends no
-  language hint.
+- Protocol: [realtime transcription docs](https://docs.mistral.ai/studio/audio/speech-to-text/transcribe-in-realtime)
+  and [context biasing](https://docs.mistral.ai/studio/audio/speech-to-text/bias-context-and-vocabulary).
+- Languages: over 35 with automatic language detection, including English,
+  German, French, Spanish, Italian, Portuguese, Dutch, Japanese, and Korean,
+  per the [Voxtral 3 announcement](https://mistral.ai/news/voxtral-3/).
+  Voxmasq sends no language hint.
 - Terms: check Mistral's current terms of service and privacy policy before
   dictating sensitive material.
 
