@@ -1,10 +1,13 @@
 # Benchmarks
 
 How much the correction pass helps, which model to use for it, how the
-speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026; the
-aggregate numbers behind the charts are in
+speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026,
+except Mistral's Realtime 3 and the correction models added on October 18 and
+20; the aggregate numbers behind the charts are in
 [`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
-and `python3 docs/benchmarks/charts.py` redraws the charts from it.
+and `python3 docs/benchmarks/charts.py` redraws the charts from it. The later
+additions are in
+[`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json).
 
 `qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
 since been removed. The llama.cpp worker that replaced qwen-asr, with its
@@ -82,10 +85,13 @@ Corrected with GPT-6.1 Sol:
 | `muse-api` | 10.1% | 2.5% | 55% | 88% |
 | `inworld-api` | 8.6% | 2.8% | 64% | 86% |
 | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 68% | 89% |
+| `voxtral-api`, Realtime 3 with context bias, October 20 | 6.4% | 2.5% | 66% | 82% |
 
 The better the draft, the better the result, but the gap shrinks from 4.6
 points to 0.9. A backend's draft quality matters much less with correction
-on than with it off.
+on than with it off. Mistral's Realtime 3 is the exception: a good draft, and
+the fewest dictations fully right after correction; see
+[below](#mistral-realtime-3).
 
 ## Correction models
 
@@ -165,6 +171,13 @@ that they cost two to three times more. Together and CoreWeave were the fastest
 and steadiest, which is why [the setup](correction.md#openrouter-deepseek-v41-flash)
 pins them.
 
+On October 18, after Anthropic announced faster responses, the four Claude
+rows were measured again on the same 30 drafts, early on a Sunday morning, so
+lower load may account for part of it. Through the Anthropic API both models
+got faster on nearly every draft: Sonnet 5.5 from a 1.57 to a 0.95-second
+median, Opus 5.5 from 1.95 to 1.37 seconds. Through Claude Code, Sonnet went
+from 1.51 to 1.30 seconds and Opus did not change, at 2.02 seconds.
+
 ## Transcribing while you speak
 
 Every Voxmasq backend is a real-time model that transcribes while you speak.
@@ -193,37 +206,67 @@ final draft:
 Over the 91 benchmark recordings, `qwen-local` needed 0.21 seconds of
 processing per second of audio and `voxtral-local` 0.18. The hosted backends
 delivered their final text a median 0.19 seconds after the audio ended for
-Muse, 0.38 for Vercel with MAI-Transcribe-2, 1.35 for Mistral, and 2.28 for
-Inworld, which waits for its stream to close. The correction session starts
-with the recording as well, so its startup overlaps your speech too.
+Muse, 0.38 for Vercel with MAI-Transcribe-2, 2.14 for Mistral's Realtime 3
+(1.35 with its previous model), and 2.28 for Inworld, which waits for its
+stream to close. The correction session starts with the recording as well, so
+its startup overlaps your speech too.
 
 ## Speech backends without correction
 
-The drafts alone, from October 5, including `voxtral-api`, which was not
-corrected again on October 9:
+The drafts alone, from October 5, and from October 20 for Mistral's
+Realtime 3:
 
 | Backend | Draft WER, all / English / German | Fully right |
 | --- | --- | --- |
 | `qwen-local` | 6.9 / 8.3 / 3.1% | 67% |
 | `voxtral-local`, since removed | 8.9 / 10.1 / 5.9% | 55% |
-| `voxtral-api` | 9.9 / 11.8 / 4.5% | 53% |
+| `voxtral-api`, Realtime 3 with context bias | 6.4 / 7.7 / 2.8% | 66% |
+| `voxtral-api`, Realtime 3 without a vocabulary | 9.9 / 11.3 / 5.9% | 55% |
+| `voxtral-api`, previous model 2602 | 9.9 / 11.8 / 4.5% | 53% |
 | `muse-api` | 10.1 / 11.7 / 5.9% | 55% |
 | `inworld-api` | 8.6 / 9.8 / 5.2% | 64% |
 | `inworld-api` with vocabulary hints | 6.2 / 7.4 / 2.8% | 73% |
 | `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 68% |
-
-The `voxtral-api` drafts come from Mistral's previous model,
-`voxtral-mini-transcribe-realtime-2602`, which took no hints. The backend now
-uses Voxtral Mini Transcribe Realtime 3 with your vocabulary as context bias;
-it is not benchmarked yet.
 
 `qwen-local` is the most accurate local backend because it receives the
 vocabulary as spelling hints: on the 27 recordings with a term, its draft WER
 was 7.1% against 12.9% for `voxtral-local`. On the other 64, `voxtral-local`
 was slightly better, 6.4% against 6.8%. Both local backends ran at about a
 fifth of real time on an RX 7900 XT. After the audio ended, hosted backends
-took a median 0.19 seconds for Muse, 0.38 for Vercel, 1.35 for Mistral, and
+took a median 0.19 seconds for Muse, 0.38 for Vercel, 2.14 for Mistral, and
 2.28 for Inworld.
+
+### Mistral Realtime 3
+
+`voxtral-api` moved from `voxtral-mini-transcribe-realtime-2602` to Voxtral
+Mini Transcribe Realtime 3, which takes the vocabulary as context bias. The 91
+recordings were transcribed on October 20 with the benchmark vocabulary, with
+an empty vocabulary, and with the vocabulary through the EU endpoint:
+
+| `voxtral-api` | Draft WER, all / English / German | With a term / without | Fully right | Terms spelled right | Ready after stop |
+| --- | --- | --- | --- | --- | --- |
+| 2602, October 5 | 9.9 / 11.8 / 4.5% | 13.4 / 7.6% | 53% | 11 of 37 | 1.35 s |
+| Realtime 3, no vocabulary | 9.9 / 11.3 / 5.9% | 14.8 / 6.7% | 55% | 15 of 37 | 2.07 s |
+| Realtime 3, context bias | 6.4 / 7.7 / 2.8% | 7.1 / 5.9% | 66% | 35 of 37 | 2.14 s |
+| Realtime 3, context bias, EU endpoint | Same transcripts | | | | 1.75 s |
+
+Context bias is the whole gain: without a vocabulary, Realtime 3's draft is no
+better than 2602's. With it, Realtime 3 spells more of your terms than any
+other backend, where `qwen-local` spelled 31 and Inworld 27 of 37, and it
+never wrote a term that was not said. The EU endpoint returned the same
+transcript for all 91 recordings. Finalizing took about 0.8 seconds longer
+than with 2602.
+
+After correction, the better draft did not carry over. Corrected with GPT-6.1
+Sol and the current prompt, Realtime 3 reached 82% fully right and 2.5% WER,
+where the other backends reached 86 to 89%. With the previous prompt, four
+models (Opus 5.5, Sonnet 5.5, GPT-6.1 Sol, and DeepSeek V4.1 Flash) got 20
+dictations right on Realtime 3 that they got wrong on 2602, and 31 the other
+way round, within noise. Correction fixes term spellings anyway, which is
+what context bias improves; Realtime 3's remaining mistakes are plausible
+real words, such as "rewrites" for "revises", "integration test is" for
+"integration tests are", or "op style" for "orb style", that no model can
+tell from what was said.
 
 ### Inworld vocabulary hints
 
@@ -280,8 +323,9 @@ about 0.7 points here, so these are rough:
 
 ## Other correction models
 
-Models measured on October 5 to 8 with the previous correction prompt, on the
-drafts of six backends, including `voxtral-api`; the
+Models measured on October 5 to 8, and later where marked, with the previous
+correction prompt, on the drafts of six backends, including `voxtral-api`
+with its previous model; the
 [tiers](correction.md#tiers) say how they rank. GPT-6.1 Sol from the same run
 is included for reference. On the same five backends, the current prompt scored 0 to 3
 points lower than the previous one for the models tested on both, within
@@ -291,21 +335,31 @@ noise; it changed cost, not quality.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GPT-6.1 Sol, for reference | 88% | 100% | 1 | 0 | 0 | 1.85 s | 3.05 s |
 | GPT-6 Astra | 88% | 100% | 1 | 0 | 0 | 2.35 s | 4.35 s |
+| DeepSeek V4.1 Flash, October 17 checkpoint, OpenCode Go, October 20 | 85% | 95% | 1 | 1 | 4 | 1.78 s | 7.41 s |
 | Muse Spark 1.3 | 84% | 96% | 0 | 0 | 3 | 2.80 s | 7.06 s |
 | DeepSeek V4 Pro | 84% | 94% | 0 | 0 | 27 | 3.95 s | 14.57 s |
+| DeepSeek V4.1 Flash, October 17 checkpoint, TensorX, `high`, October 18 | 84% | 96% | 1 | 0 | 0 | 0.46 s | 0.90 s |
 | MiMo V2.6 Pro | 82% | 96% | 1 | 0 | 20 | 5.05 s | 12.48 s |
 | GLM 5.3 | 81% | 85% | 6 | 8 | 0 | 1.45 s | 3.05 s |
 | GLM 5.3 Flash | 81% | 90% | 0 | 5 | 10 | 1.81 s | 7.82 s |
+| Beam, free on OpenCode Go, October 20 | 81% | 94% | 0 | 0 | 0 | 0.96 s | 2.11 s |
 | GPT-6 Luna, low | 77% | 85% | 5 | 2 | 0 | 1.36 s | 2.56 s |
 | Step 5 Preview | 77% | 85% | 6 | 0 | 95 | 6.78 s | 20.00 s |
 | Mistral Large 4 | 77% | 83% | 12 | 5 | 0 | 1.07 s | 3.72 s |
+| MiniMax M3.1 Flash, free on OpenCode Go, October 20 | 77% | 75% | 7 | 13 | 3 | 3.01 s | 6.54 s |
 | Haiku 5.5, low, Claude Code | 76% | 85% | 6 | 0 | 0 | 0.72 s | 1.14 s |
-| Space Bunny | 74% | 72% | 7 | 12 | 0 | 1.10 s | 1.68 s |
+| Space Bunny, MiniMax M3.1 Flash before release | 74% | 72% | 7 | 12 | 0 | 1.10 s | 1.68 s |
 
 Times here come from the parallel quality run, not the one-at-a-time speed
 test, so they run higher under load. Haiku 5.5 at medium and high reasoning
 scored 77%, GPT-6 Luna 84% at medium and 85% at high, and DeepSeek V4.1 Flash
-84% at high against 86% at low. Gemini 3.8 Flash, on the 91 `qwen-local`
+84% at high against 86% at low. DeepSeek's October 17 checkpoint of V4.1
+Flash, which OpenCode Go serves since October 19, tied the previous one on the
+same drafts: 9 dictations better and 14 worse. It missed 6 spoken
+instructions where the previous checkpoint missed 1, not enough to call it a
+regression. TensorX offers DeepSeek only `high` and `max` reasoning and runs
+`low` as `high`; it was the fastest correction measured, but limits each key
+to 60 requests a minute. Gemini 3.8 Flash, on the 91 `qwen-local`
 drafts of October 9 with the current prompt, reached 87% with reasoning
 `low`, every instruction right, and a 1.66-second median, and 84% with
 `medium`.

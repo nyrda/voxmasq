@@ -109,14 +109,14 @@ your GPU or budget.
 | --- | --- | --- |
 | **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
-| **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints and spells your terms best among hosted backends, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **B** | `voxtral-api` | You already pay Mistral. The most expensive at $0.48 per hour. Realtime 3 takes your vocabulary as hints and is not benchmarked yet; its previous model was no more accurate than the others |
+| **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
+| **B** | `voxtral-api` | You need an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour |
 
 **Local**, free, audio stays on your machine:
 
 | Tier | Backend | Use it when |
 | --- | --- | --- |
-| **S** | `qwen-local` | You have a GPU with a Vulkan driver: AMD, Intel, or NVIDIA (default package). It takes your vocabulary as spelling hints, spells your terms best of all backends, and supports 30 languages |
+| **S** | `qwen-local` | You have a GPU with a Vulkan driver: AMD, Intel, or NVIDIA (default package). It takes your vocabulary as spelling hints, spells your terms better than every hosted backend but Mistral's, and supports 30 languages |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
 cannot transcribe while you speak. See

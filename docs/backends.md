@@ -17,12 +17,11 @@ upload audio while you dictate.
 | **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
 | **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
 | **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
-| **B** | `voxtral-api` | 9.9% | 3.2% | 1.35 s | $0.48 | You already pay Mistral |
+| **B** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48 | You need an EU endpoint, or dictate with correction off |
 
-Inworld's and Mistral's corrected figures come from earlier drafts: Inworld's
-from before its vocabulary hints, Mistral's from the October 5 run. Mistral's
-figures are from its previous model, `voxtral-mini-transcribe-realtime-2602`,
-without hints; Voxtral Mini Transcribe Realtime 3 is not benchmarked yet.
+Inworld's corrected figure comes from before its vocabulary hints. Mistral's
+figures are Voxtral Mini Transcribe Realtime 3 with the benchmark vocabulary as
+context bias, measured on October 20 and corrected like the others.
 
 - **MAI-Transcribe-2** has the most accurate draft of any backend without any
   hints and the best result after correction. It spells your own terms less
@@ -34,15 +33,21 @@ without hints; Voxtral Mini Transcribe Realtime 3 is not benchmarked yet.
   and new accounts start with free credit, $20 at launch, which is over 100
   hours of dictation. See Meta's
   [pricing](https://dev.meta.ai/docs/pricing-rate-limits).
-- **Inworld** takes your vocabulary as hints and spells your terms best among
-  the hosted backends (27 of 37), at the lowest price. Its overall accuracy on
-  recordings with a term is level with MAI. It waits about 2.3 seconds after
+- **Inworld** takes your vocabulary as hints and spells your terms second
+  best among the hosted backends (27 of 37), at the lowest price. Its overall
+  accuracy on recordings with a term is level with MAI. It waits about 2.3 seconds after
   you stop for its stream to close.
-- **Mistral** is the most expensive. Its previous model was no more accurate
-  than the others. Realtime 3 takes your vocabulary as context bias and is not
-  benchmarked yet; see
+- **Mistral** takes your vocabulary as context bias and spells your terms
+  best of all backends (35 of 37), so its draft alone is as good as
+  `qwen-local`'s and MAI's. After correction that lead is gone: the correction
+  pass fixes term spellings anyway, and Realtime 3's remaining mistakes are
+  real words, such as "rewrites" for "revises", that read as plausible. It is
+  also the most expensive and waits about 2 seconds after you stop. It is the
+  only backend with an EU endpoint (`region = "eu"`), which returned the same
+  transcripts. Use it for EU processing, with correction off, or if you
+  already pay Mistral. See
+  [benchmarks](benchmarks.md#mistral-realtime-3) and
   [validation](validation.md#mistral-realtime-3-context-bias-october-20-2026).
-  Use it only if you already have a Mistral account.
 
 ### Local
 
@@ -52,10 +57,11 @@ Free, with audio kept on your machine.
 | --- | --- | --- | --- | --- |
 | **S** | `qwen-local` | 6.9% | 2.3% | You have a GPU with a Vulkan driver |
 
-`qwen-local` takes your vocabulary as spelling hints and spells your terms
-best of all backends (31 of 37). It is the only local backend: Voxtral Mini
-Realtime, the other local model benchmarked, had a weaker draft, 8.9% against
-6.9%, and fell further behind on recordings with a technical term.
+`qwen-local` takes your vocabulary as spelling hints and spells 31 of 37
+terms right, second only to Mistral's Realtime 3 with context bias. It is the
+only local backend: Voxtral Mini Realtime, the other local model benchmarked,
+had a weaker draft, 8.9% against 6.9%, and fell further behind on recordings
+with a technical term.
 
 ### Tested, not supported
 
@@ -111,8 +117,8 @@ change them, so confirm before use.
 Every backend is a real-time model that transcribes while you speak, so the
 wait after stop does not grow with how long you talked. It is a fraction of a
 second for `qwen-local`, Muse, and Vercel; `voxtral-api` and
-`inworld-api` take a median 1.35 and 2.3 seconds to finalize, as Ready after
-stop in the [hosted table](#hosted) shows, Mistral's with its previous model.
+`inworld-api` take a median 1.8 to 2.1 and 2.3 seconds to finalize, as Ready
+after stop in the [hosted table](#hosted) shows.
 Models that only transcribe a finished recording would add their whole
 processing time after you stop; see
 [benchmarks](benchmarks.md#transcribing-while-you-speak).

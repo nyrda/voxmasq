@@ -78,29 +78,31 @@ Code with Sonnet 5.5 on the same drafts; see
 ### Tiers
 
 Every model that was benchmarked, ranked by accuracy, spoken instructions,
-reliability, and speed. Models marked † were measured on October 5 to 8 with
-the previous prompt, on six backends' drafts; the current prompt scored up
-to 3 points lower on the models tested with both, within noise.
+reliability, and speed. Models marked † were measured on October 5 to 8, or
+on October 18 to 20, with the previous prompt, on six backends' drafts; the
+current prompt scored up to 3 points lower on the models tested with both,
+within noise.
 
 | Tier | Model | Fully right | Why |
 | --- | --- | --- | --- |
 | **S** | GPT-6.1 Sol | 87% | Every instruction right, never broke a right draft, no errors. The default |
 | **S** | Sonnet 5.5 | 85 to 87% | As accurate, and faster than Opus. Slightly better through Claude Code than pi |
 | **S** | Opus 5.5 | 86 to 87% | As accurate as Sonnet, but slower and dearer; fine if you have it |
-| **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers |
+| **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers. Its October 17 checkpoint scored the same † |
 | **A** | Grok 4.5 | 85% | Accurate, but 2.1 s; for xAI subscribers |
 | **A** | GPT-6 Astra † | 88% | As accurate as Sol, but slower; Sol covers the same subscription |
 | **A** | Gemini 3.8 Flash | 87% | Tested on `qwen-local` drafts only. Through Vercel nothing was cached, which made it $2.64 per 1,000 dictations |
 | **B** | GPT-6 Luna, medium | 82% | Clearly behind, and the slowest at 3.6 s. At low reasoning, 77% † |
 | **B** | Grok 4.7 | 85% | Accurate, but 27 timeouts when corrections ran at once, and a slow tail |
 | **B** | Muse Spark 1.3 † | 84% | Accurate enough, but a slow tail: a tenth of corrections took over 7 s |
+| **B** | Beam † | 81% | Free on OpenCode Go for now and fast, 1.0 s, and never acted on an unsaid instruction or broke a right draft, but leaves more mistakes in; the free tier rate-limits |
 | **C** | DeepSeek V4 Pro † | 84% | 27 errors and timeouts; a tenth took over 14 s |
 | **C** | MiMo V2.6 Pro † | 82% | 20 errors and timeouts, 5 s median |
 | **C** | GLM 5.3 † | 81% | Broke 8 drafts that were right, and acted on 6 instructions nobody said |
 | **C** | GLM 5.3 Flash † | 81% | Broke 5 drafts that were right, 10 errors |
 | **D** | Haiku 5.5 | 77% | Acted on 10 instructions nobody said, and more reasoning did not help |
 | **D** | Mistral Large 4 † | 77% | Acted on 12 instructions nobody said |
-| **D** | Space Bunny † | 74% | Broke 12 drafts that were right, missed a quarter of the instructions |
+| **D** | MiniMax M3.1 Flash † | 74 to 77% | Broke 12 to 13 drafts that were right and missed a quarter of the instructions, as Space Bunny before its release and free on OpenCode Go |
 | **D** | Step 5 Preview † | 77% | 95 errors and timeouts |
 
 An instruction acted on but never said runs its action anyway: a false "send"
@@ -246,9 +248,9 @@ affects OpenAI models, so it can stay.
 Recognition adds little: the speech backends
 [transcribe while you speak](benchmarks.md#transcribing-while-you-speak), so
 the draft is done a fraction of a second after stop with `qwen-local`,
-Muse, and Vercel; `voxtral-api`, with its previous model, and `inworld-api`
-took a median 1.35 and 2.3 seconds to finalize theirs. The engine starts
-with the recording, together with a short warm-up request.
+Muse, and Vercel; `voxtral-api` and `inworld-api` took a median 1.8 to 2.1
+and 2.3 seconds to finalize theirs. The engine starts with the recording,
+together with a short warm-up request.
 Process startup, login, and the connection happen while you speak, so they
 only add to the wait for dictations shorter than that startup, about 1 to 3
 seconds. Codex's app server starts with the service instead, which saves
