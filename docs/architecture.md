@@ -169,8 +169,10 @@ and capture buffering. Their authentication, audio messages, and transcript
 protocols remain separate.
 
 Mistral uses a bearer HTTP header, JSON/base64 audio at 16 kHz, and incremental
-text deltas. It requests a 480 ms target delay. Finish sends flush/end in order
-and ignores the duplicate final transcript.
+text deltas. It requests a 480 ms target delay and sends the vocabulary hints as
+`context_bias` in the same `session.update`, which Mistral fixes once audio
+starts. Finish sends flush/end in order and ignores the duplicate final
+transcript.
 
 Muse uses `wss://api.meta.ai/v1/asr/realtime`, authenticates in its first JSON
 message, and sends binary PCM16 audio. It selects `muse-voice-transcribe-1.0`

@@ -27,6 +27,8 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
         await ws.send(json.dumps({"type": "session.created"}))
         options = json.loads(await ws.recv())
         assert options["session"]["audio_format"]["encoding"] == "pcm_s16le"
+        # Vocabulary terms, then replacement targets, bias spelling once each.
+        assert options["session"]["context_bias"] == ["Hyprland", "Keymasq"]
         await ws.send(json.dumps({"type": "session.updated"}))
         packet = json.loads(await ws.recv())
         assert base64.b64decode(packet["audio"]) == bytes(1280)
@@ -47,7 +49,15 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
         config = Config(backend="voxtral-api", output="stdout", correction={"enabled": False})
         backend = api.Backend(config.options())
         result = await asyncio.wait_for(
-            recording.record(config, backend, asyncio.Event(), lambda state: None), 3
+            recording.record(
+                config,
+                backend,
+                asyncio.Event(),
+                lambda state: None,
+                mappings={"key mask": "Keymasq"},
+                terms=["Hyprland", " Keymasq "],
+            ),
+            3,
         )
         assert result["characters"] == 12
         assert capsys.readouterr().out == ".\n"

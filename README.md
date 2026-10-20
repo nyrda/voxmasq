@@ -110,7 +110,7 @@ your GPU or budget.
 | **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
 | **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints and spells your terms best among hosted backends, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **B** | `voxtral-api` | You already pay Mistral. The most expensive at $0.36 per hour, and no more accurate than the others |
+| **B** | `voxtral-api` | You already pay Mistral. The most expensive at $0.48 per hour. Realtime 3 takes your vocabulary as hints and is not benchmarked yet; its previous model was no more accurate than the others |
 
 **Local**, free, audio stays on your machine:
 
@@ -253,8 +253,8 @@ See [paste and typing](docs/keymasq.md#paste-and-typing).
 ## Names and spellings
 
 List names you often say in `~/.config/voxmasq/vocabulary.toml`. They guide the
-correction pass, and `qwen-local` and `inworld-api` also use them as spelling
-hints:
+correction pass, and `qwen-local`, `voxtral-api`, and `inworld-api` also use
+them as spelling hints:
 
 ```toml
 terms = ["Voxmasq", "PipeWire", "Hyprland"]

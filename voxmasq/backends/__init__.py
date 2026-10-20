@@ -82,11 +82,12 @@ BACKENDS = {
     ),
     "voxtral-api": BackendSpec(
         "voxtral-api",
-        "Voxtral realtime hosted by Mistral",
+        "Voxtral Mini Transcribe Realtime 3 hosted by Mistral",
         "voxmasq.backends.api",
         {"api_key_file": Field("API key", "", secret=True)},
         flush_timeout=60,
         capture_during_begin=True,
+        term_hints=True,
         api_key_env="MISTRAL_API_KEY",
     ),
     "muse-api": BackendSpec(

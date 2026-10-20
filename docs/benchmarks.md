@@ -212,6 +212,11 @@ corrected again on October 9:
 | `inworld-api` with vocabulary hints | 6.2 / 7.4 / 2.8% | 73% |
 | `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 68% |
 
+The `voxtral-api` drafts come from Mistral's previous model,
+`voxtral-mini-transcribe-realtime-2602`, which took no hints. The backend now
+uses Voxtral Mini Transcribe Realtime 3 with your vocabulary as context bias;
+it is not benchmarked yet.
+
 `qwen-local` is the most accurate local backend because it receives the
 vocabulary as spelling hints: on the 27 recordings with a term, its draft WER
 was 7.1% against 12.9% for `voxtral-local`. On the other 64, `voxtral-local`

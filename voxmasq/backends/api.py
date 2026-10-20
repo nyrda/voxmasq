@@ -6,12 +6,23 @@ from websockets.asyncio.client import connect
 
 from .websocket import WebSocketBackend
 
-URL = "wss://api.mistral.ai/v1/audio/transcriptions/realtime?model=voxtral-mini-transcribe-realtime-2602"
+MODEL = "voxtral-mini-transcribe-realtime-3"
+URL = f"wss://api.mistral.ai/v1/audio/transcriptions/realtime?model={MODEL}"
 
 
 class Backend(WebSocketBackend):
     name = "voxtral-api"
     label = "Mistral"
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.context = []
+
+    async def begin(self, emit, terms=()):
+        # Context bias steers spelling for the whole session without forcing it;
+        # a short list biases each term more.
+        self.context = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
+        await super().begin(emit)
 
     async def _connect(self):
         return await connect(
@@ -28,17 +39,13 @@ class Backend(WebSocketBackend):
 
     async def _handshake(self):
         await self._expect("session.created")
-        await self.ws.send(
-            json.dumps(
-                {
-                    "type": "session.update",
-                    "session": {
-                        "audio_format": {"encoding": "pcm_s16le", "sample_rate": 16000},
-                        "target_streaming_delay_ms": 480,
-                    },
-                }
-            )
-        )
+        session = {
+            "audio_format": {"encoding": "pcm_s16le", "sample_rate": 16000},
+            "target_streaming_delay_ms": 480,
+        }
+        if self.context:
+            session["context_bias"] = self.context
+        await self.ws.send(json.dumps({"type": "session.update", "session": session}))
         await self._expect("session.updated")
 
     def _handle(self, event, emit):

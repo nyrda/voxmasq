@@ -625,6 +625,32 @@ fewer errors and 3 more. Besides the spelled terms, they removed an invented
 spelled out `dot py` in two file names and turned `raid` into `rate` once.
 No draft echoed the hints.
 
+### Mistral Realtime 3 context bias, October 20, 2026
+
+Live checks streamed a 7-second espeak-ng clip, "Open Keymasq and Voxmasq on
+NixOS, then run nix flake check in Hyprland with PipeWire. Send.", to
+Mistral's realtime endpoint with the adapter's session settings. The model ID
+`voxtral-mini-transcribe-realtime-3` resolved to
+`voxtral-mini-transcribe-realtime-3-0-4`.
+
+| Model, `context_bias` | Final transcript |
+| --- | --- |
+| 2602, none | Open KeyMask and VoxMask on NixOS, then run NixFlake Check-in Hyperland with Pipewire. Send. |
+| 2602, six terms | Error 3051: the model does not support context biasing |
+| Realtime 3, none | Open key mask and box mask on XOS, then run nixflake check in Hyperland with pipe wire. Send. |
+| Realtime 3, the six spoken terms | Open Keymasq and Voxmasq on NixOS, then run nix flake check in Hyprland with PipeWire. Send. |
+| Realtime 3, the six among 100 others | Open Keymasq and Voxmasq on NixOS. Then run nix flake check in Hyprland with PipeWire. Send. |
+| Realtime 3, a real 23-term vocabulary | Open key mask and box mask on NixOS. Then run nix flake check in Hyprland with PipeWire. Send. |
+| Realtime 3, two of them among 1,000 others | Open key mask and box mask on XOS. Then run Xflake check-in hyperlink with pipe wire. Send. |
+
+Mistral accepted terms with `&`, `_`, `+`, `~`, and `/`, and lists of 5,002
+terms, about 34,000 prompt tokens, without error. Larger lists bias each term
+less. On the 11-second sample at real-time pacing, three interleaved runs
+per model took 0.55 to 0.65 seconds from `input_audio.end` to
+`transcription.done` with Realtime 3 and 0.27 to 0.41 seconds with 2602; the
+sample was transcribed identically. These are single checks of the protocol
+and the bias, not an accuracy benchmark.
+
 ### Correction while speaking, October 13, 2026
 
 Live checks replayed the 10 longest cccbench clips, 46 to 50 seconds of 39C3
