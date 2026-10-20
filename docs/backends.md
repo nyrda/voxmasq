@@ -216,6 +216,13 @@ actually say. See [vocabulary](vocabulary.md#recognition-hints).
 - Signup and keys: create a key in the
   [Mistral console](https://console.mistral.ai/), then run
   `voxmasq backend configure voxtral-api`.
+- Region: `region = "global"` (default) uses `api.mistral.ai`, where Mistral
+  commits to no inference location. `"eu"` uses `api.eu.mistral.ai`, which
+  keeps inference in the EU and EFTA, and `"us"` uses `api.us.mistral.ai`,
+  which keeps it in the US. The same key works for all three. Mistral bills
+  regional endpoints at 1.1 times list price, and account data, keys, and
+  billing may still be handled elsewhere; see
+  [regional inference](https://docs.mistral.ai/inference/regional-inference).
 - Price: **$0.48 per hour** of audio input ($0.008 per minute), per the
   [model card](https://docs.mistral.ai/models/voxtral-mini-transcribe-realtime-3-0)
   and [API pricing](https://mistral.ai/pricing/api/).

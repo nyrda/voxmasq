@@ -11,6 +11,7 @@ idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
 # Interactive setup saves its own unique credential paths; keep those values.
 [backends.voxtral-api]
 api_key_file = "~/.config/voxmasq/credentials/voxtral-api"
+region = "global" # "eu" or "us" keeps inference in that region at 1.1x price
 
 [backends.muse-api]
 api_key_file = "~/.config/voxmasq/credentials/muse-api"

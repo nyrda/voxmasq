@@ -7,7 +7,9 @@ from websockets.asyncio.client import connect
 from .websocket import WebSocketBackend
 
 MODEL = "voxtral-mini-transcribe-realtime-3"
-URL = f"wss://api.mistral.ai/v1/audio/transcriptions/realtime?model={MODEL}"
+URL = "wss://{host}/v1/audio/transcriptions/realtime?model=" + MODEL
+# Regional endpoints keep inference in the EU and EFTA or in the US.
+HOSTS = {"global": "api.mistral.ai", "eu": "api.eu.mistral.ai", "us": "api.us.mistral.ai"}
 
 
 class Backend(WebSocketBackend):
@@ -26,7 +28,7 @@ class Backend(WebSocketBackend):
 
     async def _connect(self):
         return await connect(
-            URL,
+            URL.format(host=HOSTS[self.options["region"]]),
             additional_headers={"Authorization": f"Bearer {self.key()}"},
             max_size=2**22,
             open_timeout=30,

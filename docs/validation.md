@@ -648,8 +648,11 @@ terms, about 34,000 prompt tokens, without error. Larger lists bias each term
 less. On the 11-second sample at real-time pacing, three interleaved runs
 per model took 0.55 to 0.65 seconds from `input_audio.end` to
 `transcription.done` with Realtime 3 and 0.27 to 0.41 seconds with 2602; the
-sample was transcribed identically. These are single checks of the protocol
-and the bias, not an accuracy benchmark.
+sample was transcribed identically. The EU (`api.eu.mistral.ai`) and US
+(`api.us.mistral.ai`) endpoints list the same realtime models, accepted the
+same key, resolved to the same `-3-0-4` model, and returned the biased
+transcript above. These are single checks of the protocol and the bias, not
+an accuracy benchmark.
 
 ### Correction while speaking, October 13, 2026
 

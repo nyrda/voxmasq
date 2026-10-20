@@ -27,6 +27,8 @@ def providers(config):
     text = f"dictation {config.backend}"
     if model := config.options().get("model"):
         text += f", model {model}"
+    if region := config.options().get("region"):
+        text += f", region {region}"
     settings = config.corrector()
     if settings is None:
         return text + "; correction off"

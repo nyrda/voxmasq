@@ -84,7 +84,10 @@ BACKENDS = {
         "voxtral-api",
         "Voxtral Mini Transcribe Realtime 3 hosted by Mistral",
         "voxmasq.backends.api",
-        {"api_key_file": Field("API key", "", secret=True)},
+        {
+            "api_key_file": Field("API key", "", secret=True),
+            "region": Field("Endpoint region (global, eu, us)", "global", ("global", "eu", "us")),
+        },
         flush_timeout=60,
         capture_during_begin=True,
         term_hints=True,

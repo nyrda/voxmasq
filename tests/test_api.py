@@ -43,10 +43,19 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
     monkeypatch.setattr(recording, "frames", source)
     async with serve(server, "127.0.0.1", 0) as service:
         port = service.sockets[0].getsockname()[1]
-        monkeypatch.setattr(
-            api, "connect", lambda url, **kwargs: connect(f"ws://127.0.0.1:{port}", **kwargs)
+        urls = []
+
+        def regional(url, **kwargs):
+            urls.append(url)
+            return connect(f"ws://127.0.0.1:{port}", **kwargs)
+
+        monkeypatch.setattr(api, "connect", regional)
+        config = Config(
+            backend="voxtral-api",
+            output="stdout",
+            correction={"enabled": False},
+            backends={"voxtral-api": {"region": "eu"}},
         )
-        config = Config(backend="voxtral-api", output="stdout", correction={"enabled": False})
         backend = api.Backend(config.options())
         result = await asyncio.wait_for(
             recording.record(
@@ -61,6 +70,8 @@ async def test_streaming_and_flush_without_duplicate_final(monkeypatch, capsys):
         )
         assert result["characters"] == 12
         assert capsys.readouterr().out == ".\n"
+        eu = "wss://api.eu.mistral.ai/v1/audio/transcriptions/realtime"
+        assert urls == [f"{eu}?model=voxtral-mini-transcribe-realtime-3"]
         assert backend.ws is None
 
 

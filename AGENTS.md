@@ -24,7 +24,8 @@ recording pipeline.
   backend. Vocabulary terms are spelling hints. Nix supplies the worker, Mesa's
   Vulkan drivers, and the GGUF model.
 - `voxtral-api`: hosted Voxtral Mini Transcribe Realtime 3 through Mistral,
-  using an API key. Vocabulary terms are context-bias hints. The API-only
+  using an API key, on its global, EU, or US endpoint. Vocabulary terms are
+  context-bias hints. The API-only
   Nix package has no local inference dependencies.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
 - `inworld-api`: Inworld STT-1 realtime with separate Basic credentials.

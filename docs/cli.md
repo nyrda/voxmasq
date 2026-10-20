@@ -155,6 +155,7 @@ Use generic field assignment for noninteractive configuration:
 ```sh
 voxmasq backend configure qwen-local --set idle_timeout_seconds 300
 voxmasq backend configure voxtral-api --set api_key_file /private/path/key
+voxmasq backend configure voxtral-api --set region eu
 ```
 
 `chunk_ms` controls how audio is delivered to the backend, 160 ms by default
@@ -171,6 +172,10 @@ use a new private file named `BACKEND-UNIQUE_ID`; the configuration points to it
 only after the change succeeds. Rejected changes leave the current key intact.
 Previous credential files remain available for other configurations. A lost
 daemon reply also retains the new file because the daemon may have accepted it.
+
+Mistral's `region` defaults to `global`; `eu` and `us` use Mistral's regional
+endpoints, which keep inference in the EU and EFTA or in the US at 1.1 times
+list price. See [backends](backends.md#voxtral-api).
 
 Muse defaults to `sample_rate = 24000` and `chunk_ms = 80`. Configure them with
 `backend configure muse-api --set sample_rate 16000` or `--set chunk_ms 160`.
