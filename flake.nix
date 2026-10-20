@@ -1,7 +1,7 @@
 {
   description = "Voxmasq: local and hosted streaming dictation for Linux";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  # Prebuilt inference runtimes from CI, and NVIDIA's CUDA libraries for
+  # The prebuilt Vulkan worker from CI, and NVIDIA's CUDA libraries for
   # #qwen-cuda from nix-community. Nix asks before trusting them and builds
   # from source when declined.
   nixConfig = {
@@ -94,12 +94,6 @@
                 ''}
                 cp -r ${./docs} $out/share/doc/voxmasq/docs
                 cp -r ${./examples} $out/share/doc/voxmasq/examples
-                ${pkgs.lib.optionalString (withQwen && qwen ? libraryPath) ''
-                  # The cached CUDA worker does not reference NVIDIA's libraries, so this
-                  # wrapper adds them; a caller's LD_LIBRARY_PATH, such as ZLUDA's, wins.
-                  makeWrapper ${qwen}/bin/qwen-live-worker $out/libexec/voxmasq/qwen-live-worker \
-                    --suffix LD_LIBRARY_PATH : ${qwen.libraryPath}
-                ''}
                 makeWrapper ${python}/bin/python $out/bin/voxmasq \
                   --add-flags '-m voxmasq' \
                   --prefix PYTHONPATH : $out/lib/voxmasq \
@@ -118,10 +112,9 @@
                         pkgs.libnotify
                         pkgs.wl-clipboard
                       ]
-                      ++ pkgs.lib.optional (withQwen && !(qwen ? libraryPath)) qwen
+                      ++ pkgs.lib.optional withQwen qwen
                     )
-                  } \
-                  ${pkgs.lib.optionalString (withQwen && qwen ? libraryPath) "--prefix PATH : $out/libexec/voxmasq"}
+                  }
                 # gtk4-layer-shell must load before libwayland-client.
                 makeWrapper ${overlayPython}/bin/python $out/bin/voxmasq-overlay \
                   --add-flags '-m voxmasq.overlay' \

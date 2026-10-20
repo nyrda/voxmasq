@@ -17,16 +17,6 @@ let
   inherit (pkgs) lib;
   cuda = pkgs.cudaPackages;
   isCuda = backend == "cuda";
-  # NVIDIA's libraries the CUDA worker links. Cachix uploads a path's whole
-  # closure, so the cached worker must not reference them; the app finds them
-  # through libraryPath.
-  nvidia = [
-    cuda.cuda_nvcc
-    cuda.cuda_cccl
-    cuda.cuda_cudart
-    cuda.libcublas
-  ];
-  nvidiaOutputs = lib.concatMap (p: map (o: p.${o}) p.outputs) nvidia;
 in
 assert lib.elem backend [
   "vulkan"
@@ -48,7 +38,6 @@ assert lib.elem backend [
   ++ lib.optionals isCuda [
     cuda.cuda_nvcc
     pkgs.autoAddDriverRunpath
-    pkgs.removeReferencesTo
   ];
   buildInputs =
     lib.optionals (!isCuda) [
@@ -72,33 +61,18 @@ assert lib.elem backend [
     "-DGGML_CUDA=ON"
     "-DCMAKE_CUDA_ARCHITECTURES=${lib.concatStringsSep ";" cudaArchitectures}"
   ];
-  postFixup = lib.optionalString isCuda ''
-    remove-references-to ${
-      lib.concatMapStringsSep " " (p: "-t ${p}") nvidiaOutputs
-    } $out/bin/qwen-live-worker
-  '';
-  disallowedReferences = lib.optionals isCuda nvidiaOutputs;
-  passthru =
-    if isCuda then
-      {
-        libraryPath = lib.makeLibraryPath [
-          cuda.cuda_cudart
-          cuda.libcublas
-        ];
-      }
-    else
-      {
-        # Mesa needs a glibc at least as new as its own, so a system Mesa newer
-        # than this nixpkgs fails to load in the worker. These Vulkan drivers come
-        # from the worker's nixpkgs and load besides the system's, such as
-        # NVIDIA's; llama.cpp keeps one device per GPU.
-        driverFiles = lib.concatMapStringsSep ":" (name: "${pkgs.mesa}/share/vulkan/icd.d/${name}") [
-          "radeon_icd.x86_64.json"
-          "intel_icd.x86_64.json"
-          "intel_hasvk_icd.x86_64.json"
-          "nouveau_icd.x86_64.json"
-        ];
-      };
+  passthru = lib.optionalAttrs (!isCuda) {
+    # Mesa needs a glibc at least as new as its own, so a system Mesa newer
+    # than this nixpkgs fails to load in the worker. These Vulkan drivers come
+    # from the worker's nixpkgs and load besides the system's, such as
+    # NVIDIA's; llama.cpp keeps one device per GPU.
+    driverFiles = lib.concatMapStringsSep ":" (name: "${pkgs.mesa}/share/vulkan/icd.d/${name}") [
+      "radeon_icd.x86_64.json"
+      "intel_icd.x86_64.json"
+      "intel_hasvk_icd.x86_64.json"
+      "nouveau_icd.x86_64.json"
+    ];
+  };
   meta.mainProgram = "qwen-live-worker";
   meta.platforms = [ "x86_64-linux" ];
 }

@@ -51,7 +51,7 @@ module covers one. Configuration and credentials stay in `~/.config/voxmasq`
 and are managed with `voxmasq setup` and the configuration commands, not by
 the modules.
 
-To use the prebuilt inference runtimes, add the caches to your NixOS
+To use the prebuilt Vulkan worker, add the caches to your NixOS
 configuration and leave `inputs.voxmasq.inputs.nixpkgs.follows` unset; a
 different nixpkgs changes the runtime's hash and rebuilds it. The
 nix-community cache provides NVIDIA's CUDA libraries for `qwen-cuda`:
