@@ -10,7 +10,6 @@ flowchart LR
     CLI[CLI controls] -->|private Unix socket| Controller[Daemon]
     Capture[PipeWire capture] --> Controller
     Controller --> Qwen[Native Qwen worker]
-    Controller --> Local[Native Voxtral worker]
     Controller --> API[Mistral realtime API]
     Controller --> Muse[Meta Muse realtime API]
     Controller --> Inworld[Inworld STT realtime API]
@@ -18,8 +17,7 @@ flowchart LR
     Inworld --> Draft
     Vercel --> Draft
     Muse --> Draft
-    Qwen --> Draft
-    Local --> Draft[Draft transcript]
+    Qwen --> Draft[Draft transcript]
     API --> Draft
     Draft --> Overlay[Overlay process]
     Draft -->|correction on| Correction[pi or Claude Code session]
@@ -66,7 +64,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `keymasq.py` writes the Voxmasq push-to-talk superkey for Keymasq during setup.
 - `process.py` reaps child processes and holds the single-instance lock.
 - `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
-- `native/` contains the Qwen and Voxtral workers and maintained patches to pinned qwen-asr and voxtral.cpp.
+- `native/qwen/` contains the Qwen worker, built against pinned llama.cpp.
 - `nix/` pins the native runtimes, models, NixOS and Home Manager modules, and optional test sample.
 
 The daemon and demo use the same recording function. A private single-instance
@@ -96,60 +94,73 @@ An adapter implements:
 To add a backend, add its adapter and descriptor in `backends/__init__.py`, plus
 protocol and lifecycle tests. CLI syntax remains `backend set NAME` and
 `backend configure NAME`, with settings under `[backends.NAME]`. There is no
-external plugin loader. Built-in backends are `voxtral-local`, `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`, and `vercel-api`.
+external plugin loader. Built-in backends are `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`, and `vercel-api`.
 
 ## Local inference
 
-The `#voxtral` package builds pinned voxtral.cpp against its pinned ggml Vulkan backend.
-The pinned Q4_K GGUF is fetched and hash-checked automatically. Model weights stay
-quantized; small model tensors, activations, and caches retain their normal
-floating-point formats. The worker requires a Vulkan device and has no automatic
-CPU or higher-precision model fallback.
+`qwen-local` runs `qwen-live-worker`, Voxmasq's C++ worker in `native/qwen/`,
+linked statically against pinned llama.cpp: libmtmd runs the Qwen3-ASR audio
+encoder and libllama the decoder. The default package builds llama.cpp's
+Vulkan backend, and `#qwen-cuda` its CUDA backend. The pinned Q8_0 decoder and
+bf16 encoder GGUF files are fetched and hash-checked automatically. The worker
+picks the first discrete GPU, or else an integrated one, and runs the decoder
+and encoder on that device only. It has no CPU fallback.
 
-`vulkan-cache.patch` replaces CPU memory accesses against device cache storage
-with backend-safe operations. `streaming.patch` adds incremental encoder and
-decoder state, convolution overlap, completed-STFT-frame handling, and graph-error
-checks. The encoder retains its 750-frame attention window. The live decoder has
-1024 cache positions, sufficient for 60 seconds plus model padding.
+Mesa only loads into a process whose glibc is at least as new as its own. The
+wrapper adds Mesa's Vulkan drivers from the package's nixpkgs through
+`VK_ADD_DRIVER_FILES`, so a system Mesa newer than the package cannot leave the
+worker without a device. The system's drivers still load, and llama.cpp keeps
+one device per GPU.
 
-Local `transcription_delay_ms` defaults to 480 and accepts multiples of 80 from
-80 through 1200, plus 2400. The worker uses the selected delay for the decoder's
-time embedding, live prompt length, initial audio threshold, and final padding.
-Audio chunks remain independently configurable. Lower delay trades recognition
-accuracy for earlier draft text; it does not specify recording-to-screen latency.
+The streaming method follows antirez's qwen-asr. The encoder attends within
+8-second windows: completed windows are encoded once and cached, the partial
+one is encoded again each step, and at most four windows stay in context. Each
+step builds the chat template around the audio rows, the spelling-hint prompt,
+and the decoded text without its last five tokens, which stay open for
+revision. Positions the KV cache shares with the previous step are kept, so
+usually only the partial window and the text are prefilled. The KV cache is
+sized from these limits and the prompt, 768 positions without hints. Commits,
+the overlap check, repetition suppression, and recovery resets follow qwen-asr,
+with three differences. The worker never re-anchors periodically, which dropped
+the cached audio and lost or repeated text. A step that decodes fewer tokens
+than it rolled back keeps the committed text instead of emitting its end
+again. The final step always commits, where a recovery reset would discard
+its text.
 
-A `--check-vulkan` worker mode enumerates devices and exits without loading the
-model; `doctor` uses it for local-backend checks. Daemon startup and backend
+A step encodes whole seconds, at least one and at most one 8-second window. It
+takes every whole second that arrived while the previous step ran, so a fast
+GPU updates every second, and on a slow one steps grow until each fits in the
+audio it consumes. Only the last step of a recording can end mid-second;
+silence pads it.
+
+A `--check-gpu` worker mode enumerates devices and exits without loading the
+model; `doctor` uses it for the local-backend check. Daemon startup and backend
 selection validate local dependencies without starting
 a worker or allocating model VRAM. First dictation uses the same capture and reload
-path as an evicted backend. The worker stays loaded between completed recordings
-by default. The local
+path as an evicted backend. After loading, the worker warms up on one to eight
+seconds of silence, so the first recording meets no uncompiled shapes. The
+worker stays loaded between completed recordings by default. The local
 `idle_timeout_seconds` setting unloads it after an idle interval; zero disables
 unloading. The timer starts when recording/output completion returns the daemon to idle. Eviction and recording start share the control lock.
 An unloaded backend remains idle with `ready: false` and reloads on the next start.
 Cancelling reaps the worker to isolate pending native work.
 Switching to the API or shutting down reaps the worker and releases its GPU memory.
 
-The private pipe protocol starts with a version handshake. Each event contains
-its tag, recording ID, and payload. Text bytes pass through an incremental UTF-8
-decoder. Audio acknowledgements report processed samples; the controller waits
-for each packet's acknowledgement. EOF, truncated packets, invalid IDs, and native
-errors fail the recording. The native process is owned by the daemon, never shared
-with unrelated clients.
-
-`qwen-local` reuses this protocol with its own worker, `qwen-live-worker`,
-built from pinned qwen-asr on ROCm. Its handshake is `qwen-1`. A recording
-reset carries a length-prefixed UTF-8 prompt with spelling hints from the
-vocabulary terms and replacement targets, one bulleted hint per line under a
-header; a comma-separated list made the model recite it when speech began with
-the first hint, and English sentences made it translate German speech. Audio
-is acknowledged as soon as it is appended to qwen-asr's live buffer; a stream
-thread transcribes in one-second chunks with prefix rollback. After each chunk
-the worker sends the whole current hypothesis, committed text plus the unfixed
-tail, as a `P` event, which the adapter emits as a revisable snapshot. Flush
-sends the final transcript as an `F` event before `D`, emitted as the final
-snapshot. `--check-gpu` verifies a wave32 ROCm GPU, or in the CUDA build a GPU
-with compute capability 7.5 or newer, without loading the model.
+The private pipe protocol starts with the `qwen-1` handshake. Each event
+contains its tag, recording ID, and payload. A recording reset carries a
+length-prefixed UTF-8 prompt with spelling hints from the vocabulary terms and
+replacement targets, one bulleted hint per line under a header; a
+comma-separated list made the model recite it when speech began with the first
+hint, and English sentences made it translate German speech. Audio is
+acknowledged as soon as it is appended to the worker's live buffer; a stream
+thread transcribes it step by step. After each step the worker sends the whole
+current hypothesis, committed text plus the unfixed tail, as a `P` event,
+which the adapter emits as a revisable snapshot. Flush sends the final
+transcript as an `F` event before `D`, emitted as the final snapshot. A failed
+stream is reported as an error event at the next audio packet, which fails the
+recording. EOF, truncated packets, invalid IDs, and native errors fail the
+recording. The native process is owned by the daemon, never shared with
+unrelated clients.
 
 ## Hosted inference
 
@@ -251,8 +262,8 @@ requires selecting a backend again; ordinary cancellation allows the next start.
 
 All descriptors limit recording to 60 seconds. The limit performs a
 normal stop/flush. Inworld can finalize speech segments during capture through
-its automatic turn detection. Longer local recordings require a
-validated decoder cache change and are not enabled by configuration alone.
+its automatic turn detection. The local worker's context slides, but longer
+local recordings are not validated and not enabled by configuration.
 
 ## Configuration ownership
 

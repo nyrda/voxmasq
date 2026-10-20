@@ -38,7 +38,7 @@ the correction pass:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.3%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
 </picture>
 
 The model sends back edits to the draft, not a new text. Edits that do not
@@ -67,9 +67,9 @@ fraction of a second of audio and the correction of the last sentences remain.
 
 On an RX 7900 XT, `qwen-local` finished a 55-second dictation 0.37 seconds
 after it ended. The same model, given the finished recording, took 9.4
-seconds. Both local backends run at about a fifth of real time, and the hosted
-backends deliver their final text a median 0.2 to 2.3 seconds after the audio
-ends. See [benchmarks](docs/benchmarks.md#transcribing-while-you-speak).
+seconds. `qwen-local` streams at about an eighth of real time on that GPU, and
+the hosted backends deliver their final text a median 0.2 to 2.3 seconds after
+the audio ends. See [benchmarks](docs/benchmarks.md#transcribing-while-you-speak).
 
 ## Spoken instructions
 
@@ -110,14 +110,13 @@ your GPU or budget.
 | **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
 | **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints and spells your terms best among hosted backends, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **B** | `voxtral-api` | You already pay Mistral. No better than the free `voxtral-local`, and the most expensive at $0.36 per hour |
+| **B** | `voxtral-api` | You already pay Mistral. The most expensive at $0.36 per hour, and no more accurate than the others |
 
 **Local**, free, audio stays on your machine:
 
 | Tier | Backend | Use it when |
 | --- | --- | --- |
-| **S** | `qwen-local` | You have an AMD RDNA 3 or newer GPU (default package), or NVIDIA with the experimental `#qwen-cuda`. It takes your vocabulary as spelling hints, spells your terms best of all backends, and supports 30 languages |
-| **A** | `voxtral-local` | Your GPU has no ROCm support (`#voxtral` package, any Vulkan GPU). A weaker draft, but 3.0% word error rate after correction |
+| **S** | `qwen-local` | You have a GPU with a Vulkan driver: AMD, Intel, or NVIDIA (default package). It takes your vocabulary as spelling hints, spells your terms best of all backends, and supports 30 languages |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
 cannot transcribe while you speak. See
@@ -130,15 +129,14 @@ and for access, pricing, languages, and privacy.
 | --- | --- |
 | x86_64 Linux with PipeWire and Wayland | No aarch64 package |
 | Nix with flakes | The installer; see below |
-| For `qwen-local`: an AMD RDNA 3 or newer GPU | ROCm `amdgpu` driver with `/dev/kfd`, about 2.8 GiB VRAM. Tested on an RX 7900 XT |
-| For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental: verified through ZLUDA, not yet on NVIDIA hardware |
-| For `voxtral-local`: a Vulkan GPU | About 2.8 GiB VRAM. Tested with AMD RADV; NVIDIA is untested. No CPU fallback |
+| For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested. No CPU fallback |
+| For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental, untested on NVIDIA hardware |
 | [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | To paste or type into apps and for the hotkey |
 | pi or Claude Code, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
 | A compositor with wlr-layer-shell | Optional, for the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it |
 
-Nix pins the Python environment, builds the inference runtime with the
-maintained patches, fetches the model with a fixed checksum, and provides
+Nix pins the Python environment, builds the llama.cpp inference worker,
+fetches the model with a fixed checksum, and provides
 PipeWire tools, `wl-clipboard`, `notify-send`, the GTK 4 overlay, and the
 systemd unit. There are no deb, AUR, or Flatpak packages. If you do not have
 Nix, install it from the [Nix download page](https://nixos.org/download/) and
@@ -149,19 +147,19 @@ add `experimental-features = nix-command flakes` to `~/.config/nix/nix.conf`.
 Pick the package for your GPU:
 
 ```sh
-nix profile add github:nyrda/voxmasq            # AMD RDNA 3 or newer: qwen-local
-nix profile add github:nyrda/voxmasq#qwen-cuda  # NVIDIA, experimental: qwen-local
-nix profile add github:nyrda/voxmasq#voxtral    # other Vulkan GPUs: voxtral-local
+nix profile add github:nyrda/voxmasq            # any Vulkan GPU: qwen-local
+nix profile add github:nyrda/voxmasq#qwen-cuda  # NVIDIA through CUDA, experimental
 nix profile add github:nyrda/voxmasq#api        # hosted backends only
 ```
 
-Every package includes the hosted backends. The default package downloads the
-ROCm libraries and the 4.7 GB Qwen3-ASR weights; `#voxtral` downloads a
-2.34 GiB model, and `#qwen-cuda` downloads NVIDIA's CUDA runtime and cuBLAS,
-which are unfree software. When Nix asks whether to trust the flake's
+Every package includes the hosted backends. The default package downloads
+Mesa's Vulkan drivers and the 2.8 GB Qwen3-ASR weights, and `#qwen-cuda`
+downloads NVIDIA's CUDA runtime and cuBLAS, which are unfree software. When Nix asks whether to trust the flake's
 `nyrda.cachix.org` and `nix-community.cachix.org` caches, answer yes to
-download the prebuilt inference runtime and NVIDIA's libraries instead of
-compiling them. Models always come from Hugging Face with pinned checksums.
+download the prebuilt Vulkan worker and NVIDIA's libraries instead of
+compiling them. The CUDA worker is not prebuilt: `#qwen-cuda` compiles it
+locally, which can take an hour or more. Models always come from Hugging Face
+with pinned checksums.
 
 On NixOS or Home Manager, import the flake's module and set
 `services.voxmasq.enable = true` instead. See
@@ -290,7 +288,7 @@ the model while idle, notifications, and credentials, and the
 
 ## Privacy
 
-- Local backends keep audio on your machine. Hosted backends upload audio to
+- `qwen-local` keeps audio on your machine. Hosted backends upload audio to
   their provider during dictation and bill your account there. Voxmasq never
   saves audio to disk.
 - With correction on, the draft text, your vocabulary terms and replacement
@@ -309,7 +307,8 @@ the model while idle, notifications, and credentials, and the
 - With live typing, `qwen-local`, Muse, Inworld, and Vercel revise earlier
   words with Backspaces. Keep the cursor at the end of the dictation until it
   finishes.
-- Only tested on NixOS with an AMD RX 7900 XT. Reports from other GPUs are
+- Dictation is tested on NixOS with an AMD RX 7900 XT. The local worker also
+  ran on a Steam Deck and an Intel Arc A310; reports from other GPUs are
   welcome.
 
 ## Documentation

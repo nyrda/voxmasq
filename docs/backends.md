@@ -36,8 +36,8 @@ from before its vocabulary hints, Mistral's from the October 5 run.
   the hosted backends (27 of 37), at the lowest price. Its overall accuracy on
   recordings with a term is level with MAI. It waits about 2.3 seconds after
   you stop for its stream to close.
-- **Mistral** is the most expensive and no more accurate than the free
-  `voxtral-local`. Use it only if you already have a Mistral account.
+- **Mistral** is the most expensive and no more accurate than the others. Use
+  it only if you already have a Mistral account.
 
 ### Local
 
@@ -45,11 +45,12 @@ Free, with audio kept on your machine.
 
 | Tier | Backend | Draft WER | Corrected | Use it when |
 | --- | --- | --- | --- | --- |
-| **S** | `qwen-local` | 6.9% | 2.3% | You have an AMD RDNA 3 or newer GPU, or NVIDIA with the experimental `#qwen-cuda` |
-| **A** | `voxtral-local` | 8.9% | 3.0% | Your GPU has no ROCm support |
+| **S** | `qwen-local` | 6.9% | 2.3% | You have a GPU with a Vulkan driver |
 
 `qwen-local` takes your vocabulary as spelling hints and spells your terms
-best of all backends (31 of 37). `voxtral-local` runs on any Vulkan GPU.
+best of all backends (31 of 37). It is the only local backend: Voxtral Mini
+Realtime, the other local model benchmarked, had a weaker draft, 8.9% against
+6.9%, and fell further behind on recordings with a technical term.
 
 ### Tested, not supported
 
@@ -89,7 +90,7 @@ The correction pass is separate from the backend. When it is enabled, which is
 the default, the draft transcript text, your vocabulary terms and replacement
 targets, and the phrases of your spoken instructions go to the correction
 engine's provider through your own pi or Claude Code login, with
-any backend, including `voxtral-local`. No audio is sent. That provider's terms
+any backend, including `qwen-local`. No audio is sent. That provider's terms
 and your plan's usage limits apply; each recording makes a short warm-up
 request plus one request per corrected chunk. Most of each request is a fixed
 prompt that providers cache, so recordings a few minutes apart cost less. Set
@@ -104,7 +105,7 @@ change them, so confirm before use.
 
 Every backend is a real-time model that transcribes while you speak, so the
 wait after stop does not grow with how long you talked. It is a fraction of a
-second for the local backends, Muse, and Vercel; `voxtral-api` and
+second for `qwen-local`, Muse, and Vercel; `voxtral-api` and
 `inworld-api` take a median 1.35 and 2.3 seconds to finalize, as Ready after
 stop in the [hosted table](#hosted) shows.
 Models that only transcribe a finished recording would add their whole
@@ -113,8 +114,7 @@ processing time after you stop; see
 
 | Backend | Runs on | Audio | Credentials |
 | --- | --- | --- | --- |
-| `qwen-local` | Your AMD GPU through ROCm (default package), or NVIDIA through CUDA (`#qwen-cuda`) | 16 kHz, 160 ms chunks by default | None |
-| `voxtral-local` | Your Vulkan GPU (`#voxtral` package) | 16 kHz, 160 ms chunks by default | None |
+| `qwen-local` | Your GPU through Vulkan (default package), or NVIDIA through CUDA (`#qwen-cuda`) | 16 kHz, 160 ms chunks by default | None |
 | `voxtral-api` | Mistral's hosted Voxtral endpoint | 16 kHz, 160 ms chunks | Mistral API key |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | 24 kHz, 80 ms chunks by default | Meta API key |
 | `inworld-api` | Inworld's STT endpoint | 16 kHz, 80 ms chunks | Inworld Basic credentials |
@@ -138,30 +138,42 @@ on each provider's automatic language detection.
 
 ## qwen-local
 
-The default local backend: Qwen3-ASR 1.7B through antirez's qwen-asr C
-runtime on ROCm, in the default package. Needs a wave32 AMD GPU (RDNA 3, 3.5,
-or 4), its ROCm driver (`amdgpu` with `/dev/kfd`), and about 2.8 GiB VRAM.
-Tested on an RX 7900 XT. Intel, older AMD, and CPU-only systems are not
-supported; install the `#voxtral` package and use `voxtral-local` there.
+The local backend: Qwen3-ASR 1.7B through Voxmasq's own llama.cpp worker on
+Vulkan, in the default package. It runs on any GPU with a Vulkan driver and
+needs about 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an
+Intel Arc A310 on Linux; NVIDIA's Vulkan driver is untested. There is no CPU
+fallback: a CPU takes longer than real time.
 
-On NVIDIA GPUs, the experimental `#qwen-cuda` package builds the same pinned
-qwen-asr with the same patches and worker against its upstream CUDA backend
-instead. It needs the NVIDIA driver and a Turing or newer GPU (compute
-capability 7.5). The prebuilt worker comes from the project's binary cache
-and links NVIDIA's unfree CUDA runtime and cuBLAS dynamically; those come from
-the nix-community cache, so nothing is compiled locally. It has been verified
-through ZLUDA on an RX 7900 XT, with the same transcript and memory use as the
-ROCm build, but not yet on NVIDIA hardware. See
-[validation](validation.md#qwen-local-on-cuda). If it fails, use
-`voxtral-local` from the `#voxtral` package.
+The package carries Mesa's Vulkan drivers for AMD, Intel, and NVIDIA (NVK)
+from its own nixpkgs. Mesa only loads into a program built against a glibc at
+least as new as its own, so these keep the worker working when the system's
+Mesa is newer than the package. The system's drivers, such as NVIDIA's, still
+load, and the worker uses one device per GPU.
 
-The package pins qwen-asr with three maintained patches: one keeps only the
-8-bit decoder weights on the GPU, which halves its memory use; one reports the
-streaming hypothesis for the live draft; and one frees the host copies of the
-weights after upload, so the loaded worker uses about 0.3 GiB of RAM instead of
-5 GiB. The model loads on first dictation, warms up on a second of silence, and
-stays loaded by default; the overlay shows Loading model until it is ready.
-`idle_timeout_seconds` unloads it as for `voxtral-local`. `doctor` checks for a
+On NVIDIA GPUs, the experimental `#qwen-cuda` package builds the same worker
+against llama.cpp's CUDA backend instead. It needs the NVIDIA driver and a
+Turing or newer GPU (compute capability 7.5). The worker is not in the
+project's binary cache: Nix compiles it locally, which can take an hour or
+more. It links NVIDIA's unfree CUDA runtime and cuBLAS dynamically, which come
+from the nix-community cache. It is untested on NVIDIA hardware. See
+[validation](validation.md#qwen-local-on-cuda). If it fails, the default
+package runs on NVIDIA's Vulkan driver.
+
+The worker runs the audio encoder through llama.cpp's libmtmd and the decoder
+through libllama, with the streaming method of antirez's qwen-asr: it decodes
+every second, leaves the last five tokens open for revision, and encodes each
+completed 8-second window once. At most 32 seconds of audio and 150 tokens of
+text stay in context. On a GPU too slow for one-second steps, a step takes
+every whole second that arrived while the last one ran, so the draft updates
+every two or three seconds and the stream keeps up; the Arc A310 and the Steam
+Deck do this. Unlike qwen-asr, the worker never drops its context to
+re-anchor, which lost or repeated text in long dictations.
+
+The model loads on first dictation in a few seconds, warms up on one to
+eight seconds of silence, and stays loaded by default; the overlay shows
+Loading model until it is ready. The loaded worker uses about 0.5 GiB of RAM.
+Set `idle_timeout_seconds` to unload it after an idle interval; the next
+recording buffers speech in RAM while it reloads. `doctor` checks for a
 supported GPU without loading the model.
 
 Your vocabulary terms and replacement targets are given to the model as
@@ -171,30 +183,13 @@ model's current hypothesis, updated about once a second from roughly two
 seconds into the recording; its last words may still change. At stop the
 model's final transcript replaces the draft, like Muse and Inworld revisions.
 With correction off, live typing applies these revisions with Backspaces.
-Streaming uses about a fifth of real time on an RX 7900 XT. In the
-[benchmark](benchmarks.md#speech-backends-without-correction), the spelling hints made
-it the most accurate local backend.
+Streaming uses about an eighth of real time on an RX 7900 XT. In the
+[benchmark](benchmarks.md#speech-backends-without-correction), the spelling
+hints made it spell your terms best of all backends.
 
 The model detects the language itself and supports 30 languages, including
 English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,
 Chinese, Japanese, and Korean.
-
-## voxtral-local
-
-Voxtral Mini Realtime 4B (Q4_K) through the Nix-built voxtral.cpp worker on
-Vulkan, in the `#voxtral` package, for GPUs without ROCm support. Needs a
-working Vulkan GPU driver and about 2.8 GiB VRAM. Tested on
-NixOS with AMD RADV; NVIDIA is untested and there is no CPU fallback.
-
-The model loads on first dictation and stays loaded by default; set
-`idle_timeout_seconds` to unload it after an idle interval. The next
-recording buffers speech in RAM while the model reloads, and the overlay shows
-Loading model until it is ready. `doctor` checks for
-a Vulkan device without loading the model.
-
-The local model is natively multilingual: English, Chinese, Hindi, Spanish,
-Arabic, French, Portuguese, Russian, German, Japanese, Korean, Italian, and
-Dutch.
 
 ## voxtral-api
 

@@ -136,7 +136,7 @@ playback. Voxmasq sends at most one tracked request at a time and merges text
 arriving during playback into the next request. Pending text is bounded to
 16,384 characters.
 
-With `output = "stdout"`, `voxtral-local` and `voxtral-api` stream append-only text.
+With `output = "stdout"`, `voxtral-api` streams append-only text.
 `qwen-local`, Muse, Inworld, and Vercel print only the final transcript, since stdout cannot patch
 previously written bytes. A newline follows each recording.
 

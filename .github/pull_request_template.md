@@ -5,7 +5,7 @@ What this changes and why.
 ## Testing
 
 - [ ] `nix flake check`
-- [ ] `nix build . .#voxtral .#api .#qwen-cuda` (packaging or native changes)
+- [ ] `nix build . .#api .#qwen-cuda` (packaging or native changes)
 - [ ] Host checks from `docs/validation.md` (describe what you ran)
 
 ## Notes

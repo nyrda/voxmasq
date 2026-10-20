@@ -4,26 +4,26 @@ on:
   pull_request:
 permissions:
   contents: read
+# A newer push to the same branch supersedes a running check.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   nix:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      # The ROCm toolchain for the Qwen runtime needs more disk than the runner
-      # leaves free; drop preinstalled SDKs the build does not use.
+      # The Vulkan runtime's build needs more disk than the runner leaves free;
+      # drop preinstalled SDKs the build does not use.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
       - uses: cachix/install-nix-action@b85815f71a6de0ddee80b8a80a98d43f4bcc66c7 # v31
         with:
-          # NVIDIA's CUDA toolkit for the qwen-cuda build comes prebuilt from
-          # nix-community instead of being repackaged from NVIDIA's archives.
           extra_nix_config: |
             accept-flake-config = true
-            extra-substituters = https://nix-community.cachix.org
-            extra-trusted-public-keys = nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
       # Reads the cache always; pushes only when the token is available, so
       # forks and pull requests from forks still run.
       - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
@@ -33,10 +33,7 @@ jobs:
           # The models and sample are checksum-pinned downloads, not builds. The
           # app wrapper builds in a second, and pushing it would drag a model
           # along as part of its closure.
-          # NVIDIA's CUDA toolkit and libraries come from nix-community. Cachix
-          # also pushes the closure of every built path regardless of this
-          # filter, so the CUDA worker must not reference them.
-          pushFilter: "(voxtral-mini-realtime|qwen3-asr|safetensors|voxmasq-jfk-sample|-voxmasq-[0-9]|cuda12|cuda_|cublas|cuda-toolkit)"
+          pushFilter: "(qwen3-asr|\\.gguf$|voxmasq-jfk-sample|-voxmasq-[0-9])"
       - run: nix flake check --print-build-logs
       # ggml's shader generator forks many glslc processes and ignores fork
       # failures, which surface later as link errors. Small runners need swap.
@@ -50,7 +47,9 @@ jobs:
           nproc
           free -h
           df -h /
-      - run: nix build .#qwen-runtime .#qwen-cuda-runtime .#voxtral-runtime .#api --print-build-logs
-      # The local packages only add a runtime and a 2.3 to 4.7 GB model to the
-      # API package's wrapper. Evaluate them without downloading the models.
-      - run: nix build . .#qwen-cuda .#voxtral --dry-run
+      - run: nix build .#qwen-runtime .#api --print-build-logs
+      # Only the Vulkan worker is prebuilt; #qwen-cuda compiles locally, which
+      # takes far longer than the runner allows, so it is only evaluated. The
+      # local packages add a runtime and a 2.8 GB model to the API package's
+      # wrapper; evaluate them without downloading the model.
+      - run: nix build . .#qwen-cuda .#qwen-cuda-runtime --dry-run

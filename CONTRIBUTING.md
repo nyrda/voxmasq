@@ -11,7 +11,7 @@ correction engine, or API key is needed for the automated checks.
 ```sh
 nix develop
 nix flake check                  # Ruff and the pytest suite
-nix build . .#voxtral .#api .#qwen-cuda  # packaging or native changes
+nix build . .#api .#qwen-cuda  # packaging or native changes
 ```
 
 Run Python tools inside `nix develop` or with `nix develop -c`. Live inference

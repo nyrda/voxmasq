@@ -69,7 +69,7 @@ BACKENDS = {
     ),
     "qwen-local": BackendSpec(
         "qwen-local",
-        "Qwen3-ASR 1.7B on ROCm for AMD RDNA 3 or newer, or CUDA (qwen-cuda package)",
+        "Qwen3-ASR 1.7B through llama.cpp on Vulkan, or CUDA (qwen-cuda package)",
         "voxmasq.backends.qwen",
         {
             "chunk_ms": Field("Audio chunk milliseconds", 160, (160, 320, 640)),
@@ -79,24 +79,6 @@ BACKENDS = {
         },
         capture_during_prepare=True,
         term_hints=True,
-    ),
-    "voxtral-local": BackendSpec(
-        "voxtral-local",
-        "Voxtral Mini Realtime 4B Q4_K on Vulkan (voxtral package)",
-        "voxmasq.backends.local",
-        {
-            "chunk_ms": Field("Audio chunk milliseconds", 160, (160, 320, 640)),
-            "threads": Field("CPU threads", 4),
-            "transcription_delay_ms": Field(
-                "Transcription delay milliseconds (lower trades accuracy for speed)",
-                480,
-                (*range(80, 1201, 80), 2400),
-            ),
-            "idle_timeout_seconds": Field(
-                "Unload after idle seconds (0 keeps loaded)", 0, minimum=0
-            ),
-        },
-        capture_during_prepare=True,
     ),
     "voxtral-api": BackendSpec(
         "voxtral-api",

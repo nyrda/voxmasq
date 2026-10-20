@@ -12,10 +12,10 @@ Describe the bug clearly.
 
 - Distro:
 - Desktop/compositor:
-- Package: default (Qwen) / `#qwen-cuda` / `#voxtral` / `#api`, or NixOS / Home Manager module
+- Package: default (Qwen) / `#qwen-cuda` / `#api`, or NixOS / Home Manager module
 - Voxmasq version (`voxmasq --version`):
 - Backend:
-- GPU and driver (ROCm or CUDA for `qwen-local`, Vulkan for `voxtral-local`):
+- GPU and driver (Vulkan, or CUDA with `#qwen-cuda`, for `qwen-local`):
 - Microphone:
 - Keymasq version (for pasting or typing issues):
 - Correction engine and model, if enabled:

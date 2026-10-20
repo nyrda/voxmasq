@@ -2,17 +2,10 @@ backend = "qwen-local"
 microphone = "auto"
 output = "keymasq"
 
-# Default package on AMD RDNA 3 or newer, #qwen-cuda on NVIDIA. Vocabulary terms are spelling hints.
+# Default package on any Vulkan GPU, or #qwen-cuda on NVIDIA. Vocabulary terms are spelling hints.
 [backends.qwen-local]
 chunk_ms = 160
 idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
-
-# Only with the #voxtral package, for Vulkan GPUs without ROCm.
-[backends.voxtral-local]
-chunk_ms = 160
-threads = 4
-transcription_delay_ms = 480 # lower emits earlier, with possible accuracy loss
-idle_timeout_seconds = 0
 
 # These paths are examples for manually created private files, mode 600.
 # Interactive setup saves its own unique credential paths; keep those values.

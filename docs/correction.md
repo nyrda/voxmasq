@@ -14,7 +14,7 @@ seconds after you stop.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
 </picture>
 
 ## What it fixes
@@ -191,7 +191,7 @@ only affects OpenAI models, so it can stay.
 Recognition adds little: the speech backends
 [transcribe while you speak](benchmarks.md#transcribing-while-you-speak), so
 the draft is done a fraction of a second after stop with `qwen-local`,
-`voxtral-local`, Muse, and Vercel; `voxtral-api` and `inworld-api` take a
+Muse, and Vercel; `voxtral-api` and `inworld-api` take a
 median 1.35 and 2.3 seconds to finalize theirs. The engine starts
 with the recording, together with a short warm-up request.
 Process startup, login, and the connection happen while you speak, so they

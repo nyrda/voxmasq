@@ -3,9 +3,9 @@
 Short version: `nix flake check` is the gate. It runs Ruff and the full
 pytest suite with fake inference and socket peers, so no GPU, microphone,
 Keymasq session, correction engine, or API credentials are needed.
-`nix build . .#voxtral .#api .#qwen-cuda` verifies the packages. For host checks, replay the
+`nix build . .#api .#qwen-cuda` verifies the packages. For host checks, replay the
 pinned sample with `voxmasq demo --sample` and run `voxmasq doctor` for tools,
-credentials, Vulkan, the correction engine, the overlay, and Keymasq.
+credentials, the GPU, the correction engine, the overlay, and Keymasq.
 
 Timing notes that apply to every number below: paced replay includes the
 sample's opening speech before the first word is recognized, so first-text
@@ -23,7 +23,7 @@ correction pass is in [benchmarks](benchmarks.md).
 
 ```sh
 nix flake check
-nix build . .#voxtral .#api .#qwen-cuda
+nix build . .#api .#qwen-cuda
 ```
 
 The automated tests cover configuration, private credentials, API streaming,
@@ -49,25 +49,19 @@ nix run . -- demo --sample ./result-sample --fast
 Paced sample replay includes the time occupied by the speech before the first
 word is recognized. It is not a word-to-screen latency measurement.
 
-To compare local delay settings without changing the daemon's configuration,
-create a temporary config and use paced replay with the `#voxtral` package. The demo prepares the model
-before recording, so its first-text metric excludes model loading:
+To see each streaming step of `qwen-local`, set `QWEN_LLAMA_TRACE=1` for the
+demo. The worker then logs llama.cpp's messages and one JSON line per step on
+stderr: audio position, step length, encoder, prefill, and decode times, and
+how many cached positions were reused. Use a temporary config with correction
+off, and stop the service first or set a temporary `XDG_RUNTIME_DIR`:
 
 ```sh
-latency_dir=$(mktemp -d)
-nix build .#sample --out-link "$latency_dir/sample.wav"
-for delay in 480 320 240; do
-  cat > "$latency_dir/config.toml" <<EOF
-backend = "voxtral-local"
-output = "stdout"
-[backends.voxtral-local]
-chunk_ms = 160
-threads = 4
-transcription_delay_ms = $delay
-EOF
-  XDG_RUNTIME_DIR="$latency_dir" nix run .#voxtral -- \
-    --config "$latency_dir/config.toml" demo --sample "$latency_dir/sample.wav"
-done
+trace_dir=$(mktemp -d)
+nix build .#sample --out-link "$trace_dir/sample.wav"
+printf 'backend = "qwen-local"\noutput = "stdout"\n[correction]\nenabled = false\n' \
+  > "$trace_dir/config.toml"
+QWEN_LLAMA_TRACE=1 XDG_RUNTIME_DIR="$trace_dir" nix run . -- \
+  --config "$trace_dir/config.toml" demo --sample "$trace_dir/sample.wav"
 ```
 
 Compare transcripts as well as timing. One familiar sample cannot establish
@@ -132,36 +126,61 @@ nix run .#api -- demo --sample ./result-sample --fast
 
 ## qwen-local on CUDA
 
-Upstream qwen-asr verifies its CUDA backend on NVIDIA hardware. The
-`#qwen-cuda` package adds our three patches and worker on top, so its checks
-cover those. Without an NVIDIA GPU, they run through ZLUDA on an AMD GPU.
-ZLUDA's cuBLAS rejects the `cublasSetMathMode` precision hint that upstream
-sets at startup, so a preloaded test-only shim accepts that one call:
-
-```sh
-printf 'int cublasSetMathMode(void *h, int m) { return 0; }\n' > shim.c
-nix shell nixpkgs#gcc -c gcc -shared -fPIC -o libshim.so shim.c
-zluda=$(nix build nixpkgs#zluda --no-link --print-out-paths)
-nix build .#qwen-cuda .#sample --out-link result
-LD_PRELOAD=$PWD/libshim.so LD_LIBRARY_PATH=$zluda/lib \
-  ./result/bin/voxmasq demo --sample ./result-1
-```
-
-Use a temporary `XDG_CONFIG_HOME` with `backend = "qwen-local"` and
-correction off, and stop the service first or set a temporary
-`XDG_RUNTIME_DIR`. On October 6, 2026, on an RX 7900 XT with ZLUDA 6, the
-CUDA build produced the same transcript and 13 draft updates as the ROCm build
-for the paced sample. While recording, the worker held 2.9 GiB of VRAM and
-353 MiB of RAM, against 2.9 GiB and 293 MiB for ROCm. Without the Q8 weights
-patch it held 6.1 GiB of VRAM, and before the host weights were released on
-CUDA too it held 5.4 GiB of RAM. Without ZLUDA, `--check-gpu` reports no CUDA
-GPU.
+The `#qwen-cuda` package builds the same worker with llama.cpp's CUDA backend,
+which llama.cpp verifies on NVIDIA hardware. The package itself is untested on
+NVIDIA GPUs. It also cannot be checked through ZLUDA on an AMD GPU: ZLUDA
+compiles PTX, and needs llama.cpp built for architecture 86 with cuBLAS for
+every matrix multiplication (`GGML_CUDA_FORCE_CUBLAS`) and flash attention
+off, while the package ships architecture 75 PTX. Such a build, outside the
+package, transcribed a 50-second German clip with one word written
+differently from Vulkan, "erst mal" for "erstmal", and spent about 60 seconds
+compiling PTX on its first start. `QWEN_LLAMA_FLASH_ATTN=0`
+turns flash attention off in the worker.
 
 ## Recorded results
 
 What follows are historical measurements, kept so later changes can be
 compared against the same fixture and host. They are not performance
-guarantees.
+guarantees. Results before October 20, 2026 used earlier local workers:
+voxtral.cpp for the removed `voxtral-local`, and antirez's qwen-asr on ROCm for
+`qwen-local`.
+
+### qwen-local on llama.cpp, October 20, 2026
+
+Host: x86_64 NixOS, AMD RX 7900 XT with the package's Mesa 26.2.2 RADV driver,
+the system's Mesa 26.2.4 failing to load against the package's older glibc.
+The packaged demo, correction off, on the public 11-second sample:
+
+| Worker | Ready | Paced: first text | Paced: compute | Fast: compute |
+| --- | --- | --- | --- | --- |
+| qwen-asr on ROCm | 3.7 s, 16.6 s on first start | 1.23 s | 1.83 s | |
+| llama.cpp on Vulkan | 2.8 s | 1.20 s | 1.26 s | 0.34 s |
+
+Both gave the expected transcript, the same in every run. Before the fix that
+keeps committed text when a step decodes fewer tokens than it rolled back, the
+llama.cpp worker wrote "your country your country" in paced replay; qwen-asr
+has the same commit logic, and its numerics avoided the case on this sample.
+`doctor` reported the GPU through the package's drivers. After nixpkgs moved
+to Mesa 26.2.5 and glibc 2.44, the system's Mesa loaded as well, llama.cpp
+still listed one device, and both replays gave the same transcripts.
+
+Five cccbench streams, played in real time in 100 ms packets, compare the
+llama.cpp worker with and without this fix, both without the periodic
+re-anchor. Re-anchoring every 45 chunks, as qwen-asr does, had repeated or
+lost a sentence on `eng-1215-1386`.
+
+| Stream | WER before | WER with the fix | Text |
+| --- | --- | --- | --- |
+| `deu-1440-0874`, 50 s | 8.4% | 8.4% | Identical |
+| `eng-1215-1386`, 48 s | 2.5% | 2.5% | Identical |
+| `deu-1562-0602`, 47 s | 2.0% | 2.0% | Identical |
+| 4 German clips joined, 3.2 min | 5.5% | 5.4% | One repeated "die" gone |
+| 6 English clips joined, 4.9 min | 1.5% | 1.5% | Identical |
+
+With the fix, compute took 0.13 to 0.14 of the audio's duration, draft
+updates lagged a median 0.13 to 0.14 seconds, the final text followed stop
+after 0.10 to 0.17 seconds, and the worker held 2.9 to 3.0 GiB of VRAM and
+0.15 GiB of resident RAM.
 
 Host: x86_64 NixOS, AMD RX 7900 XT, RADV. September 7, 2026.
 

@@ -86,7 +86,7 @@ class Backend:
     async def prepare(self):
         pass
 
-    async def begin(self, emit):
+    async def begin(self, emit, terms=()):
         self.emit = emit
 
     async def send(self, pcm):

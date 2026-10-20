@@ -13,5 +13,5 @@ def offline_tools(tmp_path_factory, monkeypatch):
         path.chmod(0o755)
     monkeypatch.setenv("PATH", f"{directory}:{os.environ['PATH']}")
     monkeypatch.delenv("VOXMASQ_OVERLAY", raising=False)
-    # Tests without an explicit backend drive an append-only fake local worker.
-    monkeypatch.setenv("VOXMASQ_DEFAULT_BACKEND", "voxtral-local")
+    # Tests without an explicit backend use the local backend.
+    monkeypatch.setenv("VOXMASQ_DEFAULT_BACKEND", "qwen-local")

@@ -20,7 +20,7 @@ class ColdBackend:
         await self.loaded.wait()
         self.ready = True
 
-    async def begin(self, emit):
+    async def begin(self, emit, terms=()):
         self.emit = emit
 
     async def send(self, pcm):
@@ -72,7 +72,7 @@ async def test_stop_during_reload_preserves_captured_audio(tmp_path):
 
     task = asyncio.create_task(
         record(
-            Config(backend="voxtral-local", output="stdout", correction={"enabled": False}),
+            Config(backend="qwen-local", output="stdout", correction={"enabled": False}),
             backend,
             stop,
             state,
@@ -230,7 +230,7 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
     backend.finish = finish
     backend.emit = None
 
-    async def begin(emit):
+    async def begin(emit, terms=()):
         backend.emit = emit
         if not revisable:
             emit("Send it to key")

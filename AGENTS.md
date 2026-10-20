@@ -18,13 +18,11 @@ recording pipeline.
 
 ## Backends
 
-- `qwen-local`: Qwen3-ASR 1.7B through patched qwen-asr on ROCm for AMD RDNA 3
-  or newer, the default package's backend. The experimental `#qwen-cuda`
-  package builds the same patches and worker on upstream's CUDA backend.
-  Vocabulary terms are spelling hints.
-- `voxtral-local`: Voxtral Mini Realtime 4B Q4_K through voxtral.cpp and Vulkan,
-  in the `#voxtral` package for GPUs without ROCm.
-  Nix supplies each native runtime and model.
+- `qwen-local`: Qwen3-ASR 1.7B through Voxmasq's own llama.cpp worker on
+  Vulkan, the default package's backend and the only local one. The
+  experimental `#qwen-cuda` package builds the same worker on llama.cpp's CUDA
+  backend. Vocabulary terms are spelling hints. Nix supplies the worker, Mesa's
+  Vulkan drivers, and the GGUF model.
 - `voxtral-api`: hosted Voxtral through Mistral, using an API key. The API-only
   Nix package has no local inference dependencies.
 - `muse-api`: Meta Muse Voice Transcribe realtime, using a separate API key.
@@ -48,7 +46,8 @@ for lifecycle and protocol details.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
   and inotify reloading of spoken instruction files.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
-- `voxmasq/backends/`: backend registry and inference adapters.
+- `voxmasq/backends/`: backend registry and inference adapters; `qwen.py`
+  drives the local worker over its private pipe protocol.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   and the pi priority-tier extension.
 - `voxmasq/instructions.py`: built-in spoken instructions and edge matching.
@@ -56,7 +55,7 @@ for lifecycle and protocol details.
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
   and live typing with Backspace patches.
-- `native/`: native workers and patches to pinned voxtral.cpp and qwen-asr sources.
+- `native/qwen/`: the Qwen streaming worker, built against pinned llama.cpp.
 - `nix/`, `flake.nix`: runtime, model, packages, NixOS and Home Manager modules,
   development shell, and checks. `pyproject.toml` holds the version; the flake reads it
   and a test keeps `voxmasq/__init__.py` and `CHANGELOG.md` in step.
@@ -73,6 +72,6 @@ for lifecycle and protocol details.
 - Update behavior docs and examples when user-visible behavior changes.
 - Run Python tools through `nix develop -c`.
 - For code changes, run `nix flake check`, which runs Ruff and pytest.
-  For packaging or native changes, also run `nix build . .#voxtral .#api .#qwen-cuda`.
+  For packaging or native changes, also run `nix build . .#api .#qwen-cuda`.
 - Keep verification proportional. Documentation-only edits need a diff review.
   Live inference and desktop checks are described in `docs/validation.md`.

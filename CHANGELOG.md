@@ -9,12 +9,13 @@ First public release.
   a terminal demo that runs the same pipeline. The daemon logs the dictation
   backend and the correction engine and model at startup and after each
   configuration change.
-- Local backends: `qwen-local`, Qwen3-ASR 1.7B through a pinned, patched
-  qwen-asr runtime on ROCm for AMD RDNA 3 or newer GPUs, in the default
-  package; and `voxtral-local`, Voxtral Mini Realtime 4B Q4_K through a pinned,
-  patched voxtral.cpp on Vulkan, in the `#voxtral` package. An experimental
-  `#qwen-cuda` package builds `qwen-local` for NVIDIA GPUs. Local models load
-  lazily, buffer speech while loading, and support idle unloading.
+- Local backend: `qwen-local`, Qwen3-ASR 1.7B through Voxmasq's own streaming
+  worker on pinned llama.cpp, on Vulkan for AMD, Intel, and NVIDIA GPUs, in the
+  default package, which carries Mesa's Vulkan drivers. An experimental
+  `#qwen-cuda` package builds the worker on CUDA for NVIDIA GPUs. The model
+  loads lazily in a few seconds, buffers speech while loading, and supports
+  idle unloading. On slow GPUs its steps grow so the stream keeps up, and it
+  never drops its context to re-anchor.
 - Hosted backends: Mistral Voxtral realtime, Meta Muse Voice Transcribe,
   Inworld STT-1, and streaming models through Vercel AI Gateway,
   MAI-Transcribe-2 by default. Hosted backends capture during connection
@@ -47,7 +48,7 @@ First public release.
 - Interactive setup that installs a Keymasq push-to-talk superkey, and
   `doctor` checks for tools, credentials, the GPU, the correction engine, the
   overlay, and Keymasq.
-- Nix packages for Qwen (default), Voxtral, and hosted backends only, a
+- Nix packages for Qwen (default) and hosted backends only, a
   systemd user service, NixOS and Home Manager modules, and prebuilt inference
   runtimes from the `nyrda.cachix.org` binary cache. Models come from Hugging
   Face with pinned checksums.

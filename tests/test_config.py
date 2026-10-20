@@ -10,11 +10,7 @@ def test_generic_backend_config_roundtrip(tmp_path):
     config = Config(
         backend="voxtral-api",
         backends={
-            "voxtral-local": {
-                "chunk_ms": 320,
-                "idle_timeout_seconds": 0,
-                "transcription_delay_ms": 240,
-            },
+            "qwen-local": {"chunk_ms": 320, "idle_timeout_seconds": 0},
             "voxtral-api": {"api_key_file": "/private/key"},
             "muse-api": {"api_key_file": "/private/meta-key", "sample_rate": 24000},
         },
@@ -58,15 +54,13 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
     "config",
     [
         Config(backend="unknown"),
-        Config(backends={"voxtral-local": {"idle_timeout_seconds": -1}}),
-        Config(backends={"voxtral-local": {"threads": 0}}),
+        Config(backends={"qwen-local": {"idle_timeout_seconds": -1}}),
         Config(notifications={"enabled": "yes"}),
         Config(notifications={"unknown": True}),
         Config(notifications=False),
         Config(backends={"voxtral-api": {"api_key": "never-store-inline"}}),
-        Config(backends={"voxtral-local": {"threads": True}}),
         Config(keymasq={"ordered": "yes"}),
-        Config(backends={"voxtral-local": {"chunk_ms": 17}}),
+        Config(backends={"qwen-local": {"chunk_ms": 17}}),
         Config(keymasq={"insert": "stream"}),
         Config(keymasq={"paste_shortcut": "<shortcut:ctrl+v>"}),
         Config(correction={"engine": "openai"}),
@@ -105,19 +99,6 @@ def test_instruction_overrides_keep_builtin_effects():
     assert catalog["send"] == {"say": ["over"], "at": "end", "after": "<enter>"}
     assert catalog["type"]["say"] == ["type", "type out"]
     assert "copy" not in catalog
-
-
-@pytest.mark.parametrize("delay", [80, 160, 240, 320, 480, 1200, 2400])
-def test_local_transcription_delay(delay):
-    config = Config(backends={"voxtral-local": {"transcription_delay_ms": delay}})
-    assert config.validate().options()["transcription_delay_ms"] == delay
-    assert Config().options()["transcription_delay_ms"] == 480
-
-
-@pytest.mark.parametrize("delay", [0, -80, 81, 1280, 2320, 2480, True, "240"])
-def test_invalid_transcription_delay(delay):
-    with pytest.raises(ValueError):
-        Config(backends={"voxtral-local": {"transcription_delay_ms": delay}}).validate()
 
 
 def test_private_credentials_and_environment_override(tmp_path, monkeypatch):
@@ -196,23 +177,14 @@ async def test_doctor_reads_actual_keymasq_connection_field(tmp_path, monkeypatc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("code", [0, 1])
-@pytest.mark.parametrize(
-    "backend,model,worker,flag,check",
-    [
-        ("voxtral-local", "VOXMASQ_MODEL", "voxtral-live-worker", "--check-vulkan", "vulkan"),
-        ("qwen-local", "VOXMASQ_QWEN_MODEL", "qwen-live-worker", "--check-gpu", "gpu"),
-    ],
-)
-async def test_doctor_checks_gpu_for_local_backends(
-    code, backend, model, worker, flag, check, monkeypatch, tmp_path, capsys
-):
+async def test_doctor_checks_gpu_for_the_local_backend(code, monkeypatch, tmp_path, capsys):
     import asyncio
     import json
     from argparse import Namespace
 
     from voxmasq.cli import dispatch
 
-    monkeypatch.setenv(model, "/model")
+    monkeypatch.setenv("VOXMASQ_QWEN_MODEL", "/model")
     monkeypatch.setattr("shutil.which", lambda name: "/tool/" + name)
     calls = []
 
@@ -229,11 +201,11 @@ async def test_doctor_checks_gpu_for_local_backends(
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
     path = tmp_path / "config.toml"
-    save(Config(backend=backend, output="stdout"), path)
+    save(Config(backend="qwen-local", output="stdout"), path)
     assert await dispatch(Namespace(command="doctor", config=path)) == (0 if code == 0 else 1)
-    assert calls[0][:2] == (worker, flag)
+    assert calls[0][:2] == ("qwen-live-worker", "--check-gpu")
     checks = json.loads(capsys.readouterr().out)["checks"]
-    assert checks[check] == (code == 0)
+    assert checks["gpu"] == (code == 0)
 
 
 @pytest.mark.asyncio

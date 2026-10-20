@@ -157,12 +157,10 @@ GPU_CHECKS = {
         "--check-gpu",
         "gpu",
         (
-            "qwen-local needs an AMD RDNA 3 or newer GPU with ROCm, or an NVIDIA GPU with the "
-            "qwen-cuda package; on other GPUs, install the voxtral package and run "
-            "`voxmasq backend set voxtral-local`"
+            "qwen-local needs a GPU with a Vulkan driver, or an NVIDIA GPU with the qwen-cuda "
+            "package; without one, use a hosted backend"
         ),
     ),
-    "voxtral-local": ("voxtral-live-worker", "--check-vulkan", "vulkan", None),
 }
 
 
