@@ -203,8 +203,8 @@ Chinese, Japanese, and Korean.
 Mistral's hosted Voxtral realtime endpoint using model
 `voxtral-mini-transcribe-realtime-3`, Voxtral Mini Transcribe Realtime 3, a
 public preview, with a requested 480 ms streaming delay. Audio is 16 kHz mono
-`pcm_s16le`; chunks default to 160 ms. Text arrives as append-only deltas,
-like local inference, and can be typed live with correction off.
+`pcm_s16le`; chunks default to 160 ms. Text arrives as append-only deltas and
+can be typed live with correction off.
 
 Your vocabulary terms and replacement targets are sent as the session's
 `context_bias` before any audio. They bias spelling without forcing it, and
