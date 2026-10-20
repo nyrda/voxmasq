@@ -46,6 +46,30 @@ def app(tmp_path, monkeypatch):
     return d
 
 
+@pytest.mark.asyncio
+async def test_correction_preparations_run_one_after_another(app, monkeypatch):
+    from voxmasq import correction
+
+    events, release = [], asyncio.Event()
+
+    async def prepare(settings):
+        events.append(("start", settings["engine"] if settings else None))
+        if len(events) == 1:
+            await release.wait()
+        events.append(("end", settings["engine"] if settings else None))
+
+    monkeypatch.setattr(correction, "prepare", prepare)
+    app.config.correction = {"engine": "codex"}
+    first = asyncio.create_task(app.prepare_correction())
+    await asyncio.sleep(0)
+    app.config.correction = {"enabled": False}
+    second = asyncio.create_task(app.prepare_correction(first))
+    await asyncio.sleep(0.01)
+    release.set()
+    await second
+    assert events == [("start", "codex"), ("end", "codex"), ("start", None), ("end", None)]
+
+
 def test_each_recording_logs_its_providers(app, capsys):
     app.config.correction = {"engine": "codex"}
     app.set_state("recording")

@@ -211,10 +211,13 @@ class Daemon:
                 await self.backend.close()
                 print("Voxmasq: unloaded idle backend", file=sys.stderr, flush=True)
 
-    async def prepare_correction(self):
+    async def prepare_correction(self, previous=None):
         """Start the Codex app server ahead of recordings, or stop it when unused."""
         from . import correction
 
+        # Run after the previous preparation, so it cannot start a server this one retires.
+        if previous:
+            await asyncio.gather(previous, return_exceptions=True)
         try:
             await correction.prepare(self.config.corrector())
         except Exception as error:
@@ -241,7 +244,7 @@ class Daemon:
             await self.initialize_backend()
             save(config, self.path)
             print(f"Voxmasq: {providers(config)}", file=sys.stderr, flush=True)
-            self.preparing = asyncio.create_task(self.prepare_correction())
+            self.preparing = asyncio.create_task(self.prepare_correction(self.preparing))
             self.error = None
             self.set_state("idle")
         except Exception as error:
