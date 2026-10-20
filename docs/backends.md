@@ -17,7 +17,7 @@ upload audio while you dictate.
 | **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
 | **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
 | **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
-| **B** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48 | You want an EU endpoint |
+| **A** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48 | You want an EU endpoint, or dictate with correction off |
 
 Inworld's corrected figure comes from before its vocabulary hints. Mistral's
 figures are Voxtral Mini Transcribe Realtime 3 with the benchmark vocabulary as
@@ -35,14 +35,15 @@ context bias, measured on October 20 and corrected like the others.
   [pricing](https://dev.meta.ai/docs/pricing-rate-limits).
 - **Inworld** takes your vocabulary as hints and spells your terms second
   best among the hosted backends (27 of 37), at the lowest price. Its overall
-  accuracy on recordings with a term is level with MAI. It waits about 2.3 seconds after
-  you stop for its stream to close.
+  accuracy on recordings with a term is level with MAI. It waits about 2.3
+  seconds after you stop for its stream to close.
 - **Mistral** takes your vocabulary as context bias and spells your terms
   best of all backends (35 of 37), so its draft alone is as good as
-  `qwen-local`'s and MAI's. After correction that lead is gone: the correction
-  pass fixes term spellings anyway, and Realtime 3's remaining mistakes are
-  real words, such as "rewrites" for "revises", that read as plausible. It is
-  also the most expensive and waits about 2 seconds after you stop. It is the
+  `qwen-local`'s and MAI's. After correction that lead is gone, and it lands
+  level with Muse and Inworld, within noise: the correction pass fixes term
+  spellings anyway, and Realtime 3's remaining mistakes are real words, such
+  as "rewrites" for "revises", that read as plausible. It is also the most
+  expensive and waits about 2 seconds after you stop. It is the
   only backend with an EU endpoint (`region = "eu"`), which returned the same
   transcripts. Use it for EU processing, with correction off, or if you
   already pay Mistral. See

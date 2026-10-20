@@ -112,7 +112,7 @@ provider; `qwen-local` is free and keeps audio on your machine.
 | **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
 | **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **B** | `voxtral-api` | You want an EU endpoint. Realtime 3 takes your vocabulary as context bias and spells your terms best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour |
+| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
 cannot transcribe while you speak. See
