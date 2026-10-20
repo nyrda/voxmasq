@@ -20,7 +20,7 @@ flowchart LR
     Qwen --> Draft[Draft transcript]
     API --> Draft
     Draft --> Overlay[Overlay process]
-    Draft -->|correction on| Correction[pi or Claude Code session]
+    Draft -->|correction on| Correction[pi, Claude Code, or Codex session]
     Correction --> Output[Final text output]
     Draft -->|correction off| Live[Live output]
     Output --> Clipboard[wl-copy clipboard]
@@ -56,9 +56,9 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `vocabulary_cli.py` provides mapping commands and the terminal trainer.
 - `training.py` owns private training recordings on the daemon connection.
 - `notifications.py` sends optional desktop state notifications asynchronously.
-- `correction.py` runs the warm pi or Claude Code session and applies its patches.
+- `correction.py` runs the warm pi, Claude Code, or Codex session and applies its patches.
 - `instructions.py` holds the built-in spoken instructions, their prompt section, and the edge matching that removes them from the text.
-- `pi_fast.ts` is a pi extension that requests OpenAI's priority service tier for OpenAI models.
+- `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
 - `keymasq.py` writes the Voxmasq push-to-talk superkey for Keymasq during setup.
@@ -288,7 +288,7 @@ Keymasq configuration and lifecycle are entirely user-owned.
 
 ## Correction pass
 
-`[correction]` selects an engine, `pi` by default or `claude`. Neither is
+`[correction]` selects an engine, `pi` by default, `claude`, or `codex`. None is
 packaged; the configured `command`, by default the engine name, must be on the
 daemon's `PATH` and already logged in. Recording starts one session per
 recording, in parallel with capture:
@@ -296,14 +296,19 @@ recording, in parallel with capture:
 - pi: `pi --mode rpc --no-session --session-id voxmasq-correction --no-tools ...`
   with the configured model and thinking level. pi keys the provider's prompt
   cache by session ID, so the fixed ID lets every recording reuse the cached
-  prompt; `--no-session` still keeps no history on disk. With `fast = true` it
-  loads `pi_fast.ts`, which adds `service_tier: "priority"` to requests for
+  prompt; `--no-session` still keeps no history on disk. With `speed = "fast"`
+  or `"ultrafast"` it loads `pi_fast.ts`, which adds the tier from
+  `VOXMASQ_SERVICE_TIER`, `priority` or `ultrafast`, to requests for
   pi's `openai` and `openai-codex` providers. Other providers, such as
   Anthropic, reject that value, so their requests pass unchanged.
 - Claude Code: `claude -p --input-format stream-json --output-format stream-json`
   with no tools, no session persistence, and the configured model and effort.
+- Codex: an ephemeral thread on `codex app-server`, which speaks JSON-RPC over
+  stdio. The system prompt replaces Codex's base instructions, and each turn
+  sets the configured reasoning effort. Unlike the other engines, the process
+  outlives the recording; see below.
 
-Both receive a system prompt that starts with fixed text: the rules, common
+All receive a system prompt that starts with fixed text: the rules, common
 developer terms, and example patches. It is over 1024 tokens, the minimum
 providers cache, and ends with the parts users change: known terms, which are
 vocabulary replacement targets and terms, and the spoken instructions. A
@@ -352,6 +357,40 @@ the configured phrases at that edge, longest phrase first. The model can only
 choose configured instructions; their controls come from the configuration,
 and the dictated text stays escaped or pasted.
 
+### Codex app server
+
+The daemon starts one `codex app-server` when it starts or its configuration
+selects Codex, and stops it on shutdown or when another engine is selected.
+`voxmasq correct` starts and stops its own. Each recording opens a thread with
+`thread/start` (`ephemeral`, sandbox `read-only`, approval `never`), sends its
+turns with `turn/start`, and takes the last `agentMessage` item before
+`turn/completed`. Closing the session interrupts a running turn and
+unsubscribes. Requests from the server, such as approvals or questions, are
+answered with an error. After 100 threads the server is restarted between
+recordings, since each finished thread leaves a few megabytes behind. If it
+exits, the next recording starts a new one.
+
+Codex reads the user's own configuration, so the server starts with `-c`
+overrides that turn off hooks, plugins, apps, skills instructions, memories,
+the shell and other agent features, web search, `AGENTS.md` files, the
+permission and environment context, and each MCP server named in
+`$CODEX_HOME/config.toml`. Feature names go through `-c features.NAME=false`,
+which Codex accepts with a warning when a name is unknown. The model catalog,
+not the configuration, gives current models multi-agent and code-mode tools,
+so Voxmasq copies the model's entry from `$CODEX_HOME/models_cache.json` without
+them into `codex-models.json` in its runtime directory and passes it as
+`model_catalog_json`. This cut GPT-6.1 Sol requests from about 5,600 to 1,900
+input tokens. Without a cached entry, or if Codex rejects the copy, the server
+runs with its own catalog.
+
+`speed` chooses the service tier. Codex silently runs a tier the account does
+not have at standard speed, so after `initialize` Voxmasq reads the model's
+`serviceTiers` from `model/list` and requests the first it offers: for
+`ultrafast` the `ultrafast` tier, else `priority`; for `fast`, `priority`; for
+`standard`, `default`, which also overrides a `service_tier` in the user's
+Codex configuration. The tier `thread/start` reports is the result's
+`correction_tier`.
+
 Output combines the instructions: every `before` in spoken order, the pasted or
 typed text, then every `after`, in one tracked, ordered request. After a paste
 shortcut it waits `paste_settle_ms` before `after` controls, since applications
@@ -367,7 +406,7 @@ A rejected reply keeps only its own chunk as drafted; a failed session keeps
 every chunk it has not answered. Result metrics include `correction_seconds`,
 `correction_chunks`, `correction_early_chunks` (cut while recording),
 `correction_discarded_chunks` (dropped by revisions), `correction_edits`,
-`correction_skipped_edits`, and `correction_error`. The session is closed
+`correction_skipped_edits`, `correction_tier` (Codex), and `correction_error`. The session is closed
 after every recording, including cancellation. Training and empty recordings
 skip correction.
 

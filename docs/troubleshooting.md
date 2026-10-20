@@ -10,10 +10,14 @@ journalctl --user -u voxmasq.service -n 100
 systemctl --user status voxmasq.service
 ```
 
-The journal names the active providers when the daemon starts and after each
-configuration change, for example
-`Voxmasq: dictation qwen-local; correction pi, model openai-codex/gpt-6.1-sol, reasoning low, fast`.
-`fast` means pi requests the priority tier, which only OpenAI providers get.
+The journal names the active providers when the daemon starts, after each
+configuration change, and at the start of each recording, for example
+`Voxmasq: recording with dictation qwen-local; correction pi, model openai-codex/gpt-6.1-sol, reasoning low, fast`.
+Training recordings name only the dictation backend, since they skip correction.
+`fast` or `ultrafast` means pi or Codex requests that tier, which only OpenAI
+providers get. If your plan lacks Ultrafast, Codex logs
+`Voxmasq: Codex offers no ultrafast tier for MODEL; using priority` at the
+first recording.
 `voxtral-api` also names its endpoint region, such as `region eu`.
 
 ## Service unit not found
@@ -128,15 +132,15 @@ chunks corrected before it were kept and the rest of the draft was delivered
 without correction. After a rejected reply, only that chunk kept its draft.
 Check, in order:
 
-- `voxmasq doctor`: `checks.correction` false means the engine command (`pi`
-  or `claude`) is not on the daemon's `PATH`. Install it, or set `command`
+- `voxmasq doctor`: `checks.correction` false means the engine command (`pi`,
+  `claude`, or `codex`) is not on the daemon's `PATH`. Install it, or set `command`
   under `[correction]` to its absolute path. Doctor uses your terminal's
   `PATH`, which can differ from the service's; compare with
   `systemctl --user show-environment`.
 - `voxmasq correct "test"`: runs one correction in your terminal and prints the
   error in its JSON report. Failures here usually mean the engine is not logged
-  in. Run `pi` and log in with the `openai-codex` provider, or run `claude` and
-  log in, then retry.
+  in. Run `pi` and log in with the `openai-codex` provider, run `claude` and
+  log in, or run `codex login`, then retry.
 - A timeout: `correction_error` is `Correction timed out`. Raise
   `timeout_seconds` or pick a faster model or lower `reasoning`.
 - `Correction changed too much of the draft` or `Correction reply has no patch`:

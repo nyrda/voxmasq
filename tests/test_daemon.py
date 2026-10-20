@@ -46,6 +46,20 @@ def app(tmp_path, monkeypatch):
     return d
 
 
+def test_each_recording_logs_its_providers(app, capsys):
+    app.config.correction = {"engine": "codex"}
+    app.set_state("recording")
+    app.set_state("idle")
+    app.training = True
+    app.set_state("recording")
+    corrected = "correction codex, model gpt-6.1-sol, reasoning low, fast"
+    assert capsys.readouterr().err.splitlines() == [
+        f"Voxmasq: recording with dictation qwen-local; {corrected}",
+        "Voxmasq: idle",
+        "Voxmasq: recording with dictation qwen-local",
+    ]
+
+
 @pytest.mark.asyncio
 async def test_repeated_start_and_stop_no_surprise_recording(app, monkeypatch):
     flushing = asyncio.Event()
@@ -345,6 +359,11 @@ async def test_configure_logs_the_new_providers(app, capsys):
     request.backends = {"voxtral-api": {"region": "eu"}}
     await app.command({"command": "configure", "config": request.as_dict()})
     assert "Voxmasq: dictation voxtral-api, region eu; correction pi" in capsys.readouterr().err
+    request.correction = {"engine": "codex", "speed": "ultrafast"}
+    await app.command({"command": "configure", "config": request.as_dict()})
+    assert "correction codex, model gpt-6.1-sol, reasoning low, ultrafast\n" in (
+        capsys.readouterr().err
+    )
 
 
 @pytest.mark.asyncio

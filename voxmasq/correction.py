@@ -1,12 +1,13 @@
-"""Transcript correction through a warm pi or Claude Code session.
+"""Transcript correction through a warm pi, Claude Code, or Codex session.
 
 The session starts with the recording and sends a short warm-up turn, so the
-process, login, and connection are ready when dictation stops. The system
-prompt starts with fixed rules and examples long enough for providers to cache,
-so later recordings and the warm-up itself read them cheaply. Drafts arrive as
-chunks: finished sentences while the user speaks, and the remainder at stop.
-The model replies with a patch instead of rewritten text, and lists the spoken
-instructions it heard, such as "send".
+process, login, and connection are ready when dictation stops. Codex sessions
+are threads on one app server that the daemon keeps running between recordings.
+The system prompt starts with fixed rules and examples long enough for providers
+to cache, so later recordings and the warm-up itself read them cheaply. Drafts
+arrive as chunks: finished sentences while the user speaks, and the remainder at
+stop. The model replies with a patch instead of rewritten text, and lists the
+spoken instructions it heard, such as "send".
 """
 
 import asyncio
@@ -15,11 +16,14 @@ import contextlib
 import json
 import os
 import re
+import sys
 import time
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import instructions
+from .config import atomic_write, runtime_dir
 from .process import terminate
 
 FAST_EXTENSION = Path(__file__).with_name("pi_fast.ts")
@@ -209,9 +213,10 @@ class Session:
         await terminate(process)
 
 
-async def spawn(argv):
+async def spawn(argv, env=None):
     return await asyncio.create_subprocess_exec(
         *argv,
+        env=env,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
@@ -222,7 +227,7 @@ async def spawn(argv):
 
 
 class PiSession(Session):
-    """pi in RPC mode; `fast` requests the priority service tier for OpenAI models."""
+    """pi in RPC mode; `speed` requests a faster service tier for OpenAI models."""
 
     def __init__(self, settings, system):
         self.argv = [
@@ -245,13 +250,22 @@ class PiSession(Session):
             "--system-prompt",
             system,
         ]
-        if settings["fast"]:
+        # pi_fast.ts sets the tier only for OpenAI providers.
+        provider, _, model = settings["model"].partition("/")
+        self.tier = None
+        if provider in {"openai", "openai-codex"}:
+            speed = settings["speed"]
+            if speed == "ultrafast" and model not in ULTRAFAST_MODELS:
+                speed = "fast"
+            self.tier = PI_TIERS[speed]
+        if settings["speed"] != "standard":
             self.argv[3:3] = ["--extension", str(FAST_EXTENSION)]
         self.process = None
         self.counter = 0
 
     async def start(self):
-        self.process = await spawn(self.argv)
+        env = {**os.environ, "VOXMASQ_SERVICE_TIER": self.tier} if self.tier else None
+        self.process = await spawn(self.argv, env)
         await self.ask(WARMUP)
 
     async def ask(self, text):
@@ -333,7 +347,351 @@ class ClaudeSession(Session):
         raise RuntimeError("claude exited")
 
 
-SESSIONS = {"pi": PiSession, "claude": ClaudeSession}
+# Codex features a correction never uses. Hooks and plugins would run the user's own
+# commands and MCP servers for every thread, and the tools add thousands of tokens to
+# each request. Unknown features only draw a warning, so older Codex versions still start.
+CODEX_FEATURES = (
+    "apps",
+    "browser_use",
+    "computer_use",
+    "goals",
+    "hooks",
+    "image_generation",
+    "in_app_browser",
+    "memories",
+    "multi_agent",
+    "plugins",
+    "shell_snapshot",
+    "shell_tool",
+    "skill_search",
+    "sleep_tool",
+    "tool_suggest",
+    "unified_exec",
+    "view_image",
+)
+CODEX_SETTINGS = {
+    "include_apps_instructions": "false",
+    "include_collaboration_mode_instructions": "false",
+    "include_environment_context": "false",
+    "include_permissions_instructions": "false",
+    "project_doc_max_bytes": "0",
+    "skills.include_instructions": "false",
+    "web_search": '"disabled"',
+    # Release a finished thread soon after its session unsubscribes.
+    "thread_unload_delay_secs": "1",
+}
+# The model catalog, not the configuration, gives current models multi-agent and
+# code-mode tools. A copy of the catalog entry without them cuts each request from
+# about 5,600 to 1,900 tokens.
+CODEX_CATALOG = {
+    "tool_mode": "default",
+    "multi_agent_version": "disabled",
+    "experimental_supported_tools": [],
+    "apply_patch_tool_type": None,
+}
+# Each finished thread leaves a few megabytes behind in the app server, so it is
+# restarted, between recordings, after this many.
+CODEX_THREADS = 100
+# Tier ids, or names as Codex shows them, in order of preference for each speed.
+CODEX_TIERS = {
+    "standard": (),
+    "fast": (("priority", "fast"),),
+    "ultrafast": (("ultrafast", "ultrafast"), ("priority", "fast")),
+}
+
+
+def codex_home():
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def toml_key(name):
+    return name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
+
+
+def codex_argv(command, catalog):
+    argv = [command]
+    for name in CODEX_FEATURES:
+        argv += ["-c", f"features.{name}=false"]
+    for key, value in CODEX_SETTINGS.items():
+        argv += ["-c", f"{key}={value}"]
+    # Codex starts every configured MCP server for each thread; an empty table does
+    # not replace the user's, so each one is turned off by name.
+    try:
+        with (codex_home() / "config.toml").open("rb") as source:
+            servers = tomllib.load(source).get("mcp_servers") or {}
+    except (OSError, ValueError):
+        servers = {}
+    for name in servers:
+        argv += ["-c", f"mcp_servers.{toml_key(name)}.enabled=false"]
+    if catalog:
+        argv += ["-c", f"model_catalog_json={json.dumps(str(catalog))}"]
+    return [*argv, "app-server"]
+
+
+def codex_catalog(model):
+    """Write the model's cached catalog entry without agent tools; None if not cached."""
+    try:
+        with (codex_home() / "models_cache.json").open() as source:
+            models = json.load(source)["models"]
+        entry = next(m for m in models if m.get("slug") == model)
+        path = runtime_dir() / "codex-models.json"
+        atomic_write(path, json.dumps({"models": [{**entry, **CODEX_CATALOG}]}))
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, RuntimeError):
+        return None
+    return path
+
+
+class CodexServer:
+    """`codex app-server` over stdio, shared by the Codex sessions of all recordings."""
+
+    def __init__(self, command, model):
+        self.key = (command, model)
+        self.process = None
+        self.reader = None
+        self.ready = None
+        self.counter = 0
+        self.pending = {}
+        # Each session's notifications, by thread ID.
+        self.threads = {}
+        self.tiers = None
+        self.active = 0
+        self.served = 0
+        self.noted = False
+
+    async def start(self):
+        catalog = codex_catalog(self.key[1])
+        try:
+            await self._launch(catalog)
+        except Exception:
+            if not catalog:
+                raise
+            # A catalog this Codex version cannot read: run with its own instead.
+            await self.close()
+            await self._launch(None)
+
+    async def _launch(self, catalog):
+        self.process = await spawn(codex_argv(self.key[0], catalog))
+        self.reader = asyncio.create_task(self._read(self.process))
+        await self.request("initialize", {"clientInfo": {"name": "voxmasq", "version": "1"}})
+        self._send({"method": "initialized"})
+        cursor = None
+        while True:
+            page = await self.request("model/list", {"cursor": cursor, "includeHidden": True})
+            for model in page.get("data", []):
+                if self.key[1] in (model.get("model"), model.get("id")):
+                    self.tiers = model.get("serviceTiers") or []
+            cursor = page.get("nextCursor")
+            if self.tiers is not None or not cursor:
+                break
+
+    def failed(self):
+        if self.ready is None or not self.ready.done():
+            return False
+        if self.ready.cancelled() or self.ready.exception():
+            return True
+        return self.reader.done()
+
+    def tier(self, speed):
+        """The service tier to request: the first the model offers, else standard."""
+        wanted = CODEX_TIERS[speed]
+        if self.tiers is None:
+            # A model missing from the list; Codex drops a tier it does not offer.
+            return wanted[0][0] if wanted else "default"
+        for names in wanted:
+            for tier in self.tiers:
+                if tier.get("id") == names[0] or str(tier.get("name")).lower() == names[1]:
+                    if names != wanted[0] and not self.noted:
+                        self.noted = True
+                        print(
+                            f"Voxmasq: Codex offers no {speed} tier for {self.key[1]}; "
+                            f"using {tier.get('id')}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                    return tier["id"]
+        return "default"
+
+    def _send(self, message):
+        if self.process and not self.process.stdin.is_closing():
+            self.process.stdin.write(json.dumps(message).encode() + b"\n")
+
+    async def request(self, method, params):
+        if self.process is None or self.process.stdin.is_closing() or self.reader.done():
+            raise RuntimeError("codex exited")
+        self.counter += 1
+        future = asyncio.get_running_loop().create_future()
+        self.pending[self.counter] = future
+        self._send({"id": self.counter, "method": method, "params": params})
+        await self.process.stdin.drain()
+        return await future
+
+    async def _read(self, process):
+        try:
+            while line := await process.stdout.readline():
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if "method" not in message:
+                    future = self.pending.pop(message.get("id"), None)
+                    if future is None or future.done():
+                        continue
+                    if "error" in message:
+                        error = message["error"].get("message") or "Codex request failed"
+                        future.set_exception(RuntimeError(error))
+                    else:
+                        future.set_result(message.get("result") or {})
+                elif "id" in message:
+                    # Approvals and questions: a correction has nothing to run or ask.
+                    error = {"code": -32601, "message": "Voxmasq does not support this"}
+                    self._send({"id": message["id"], "error": error})
+                elif queue := self.threads.get((message.get("params") or {}).get("threadId")):
+                    queue.put_nowait(message)
+        finally:
+            for future in self.pending.values():
+                if not future.done():
+                    future.set_exception(RuntimeError("codex exited"))
+            self.pending.clear()
+            for queue in self.threads.values():
+                queue.put_nowait(None)
+
+    async def release(self):
+        self.active -= 1
+        if self.active == 0 and self.served >= CODEX_THREADS and CODEX["server"] is self:
+            await retire()
+
+    async def close(self):
+        if self.process is None:
+            return
+        process, self.process = self.process, None
+        if not process.stdin.is_closing():
+            process.stdin.close()
+        try:
+            await asyncio.wait_for(process.wait(), 2)
+        except TimeoutError:
+            pass
+        await terminate(process)
+        if self.reader:
+            await asyncio.gather(self.reader, return_exceptions=True)
+
+
+# The running Codex app server, owned by the daemon or the `correct` command.
+CODEX = {"server": None}
+
+
+async def codex_server(command, model):
+    server = CODEX["server"]
+    if server and (server.key != (command, model) or server.failed()):
+        await retire()
+    if CODEX["server"] is None:
+        server = CODEX["server"] = CodexServer(command, model)
+        server.ready = asyncio.ensure_future(server.start())
+    server = CODEX["server"]
+    await asyncio.shield(server.ready)
+    return server
+
+
+async def prepare(settings):
+    """Start the Codex app server ahead of the first recording, or stop an unused one."""
+    if settings and settings["engine"] == "codex":
+        await codex_server(settings["command"], settings["model"])
+    else:
+        await retire()
+
+
+async def retire():
+    server, CODEX["server"] = CODEX["server"], None
+    if server is None:
+        return
+    if server.ready and not server.ready.done():
+        server.ready.cancel()
+        await asyncio.gather(server.ready, return_exceptions=True)
+    await server.close()
+
+
+class CodexSession(Session):
+    """An ephemeral thread on the shared Codex app server."""
+
+    def __init__(self, settings, system):
+        self.settings = settings
+        self.system = system
+        self.server = None
+        self.thread = None
+        self.turn = None
+        self.tier = None
+        self.events = asyncio.Queue()
+
+    async def start(self):
+        server = await codex_server(self.settings["command"], self.settings["model"])
+        server.active += 1
+        server.served += 1
+        self.server = server
+        cwd = os.environ.get("XDG_RUNTIME_DIR") or "/"
+        result = await server.request(
+            "thread/start",
+            {
+                "model": self.settings["model"],
+                "serviceTier": server.tier(self.settings["speed"]),
+                "cwd": cwd,
+                "approvalPolicy": "never",
+                "sandbox": "read-only",
+                "baseInstructions": self.system,
+                "ephemeral": True,
+            },
+        )
+        self.thread = result["thread"]["id"]
+        self.tier = result.get("serviceTier") or "default"
+        server.threads[self.thread] = self.events
+        await self.ask(WARMUP)
+
+    async def ask(self, text):
+        params = {
+            "threadId": self.thread,
+            "input": [{"type": "text", "text": text, "text_elements": []}],
+            "effort": self.settings["reasoning"],
+        }
+        result = await self.server.request("turn/start", params)
+        self.turn = result["turn"]["id"]
+        reply = None
+        while event := await self.events.get():
+            params = event.get("params") or {}
+            if params.get("turnId", params.get("turn", {}).get("id")) != self.turn:
+                continue
+            if event["method"] == "item/completed" and params["item"]["type"] == "agentMessage":
+                reply = params["item"].get("text") or ""
+            elif event["method"] == "turn/completed":
+                self.turn = None
+                turn = params["turn"]
+                if turn.get("status") != "completed":
+                    error = (turn.get("error") or {}).get("message")
+                    raise RuntimeError(error or f"Codex turn {turn.get('status')}")
+                if reply is None:
+                    raise RuntimeError("Codex finished without a reply")
+                return reply
+        raise RuntimeError("codex exited")
+
+    async def close(self):
+        server, self.server = self.server, None
+        if server is None:
+            return
+        if self.thread:
+            with contextlib.suppress(Exception):
+                if self.turn:
+                    # A correction that timed out or was cancelled stops using the plan.
+                    params = {"threadId": self.thread, "turnId": self.turn}
+                    await asyncio.wait_for(server.request("turn/interrupt", params), 2)
+                await asyncio.wait_for(
+                    server.request("thread/unsubscribe", {"threadId": self.thread}), 2
+                )
+        server.threads.pop(self.thread, None)
+        await server.release()
+
+
+# The service_tier pi_fast.ts sends to OpenAI providers for each speed.
+PI_TIERS = {"standard": "default", "fast": "priority", "ultrafast": "ultrafast"}
+# The OpenAI API rejects ultrafast for other models, so they get fast instead.
+ULTRAFAST_MODELS = {"gpt-6-astra", "gpt-6.1-sol"}
+SESSIONS = {"pi": PiSession, "claude": ClaudeSession, "codex": CodexSession}
 
 
 @dataclass(eq=False)
@@ -447,6 +805,8 @@ class Corrector:
             "correction_edits": sum(c.applied for c in self.chunks),
             "correction_skipped_edits": sum(c.skipped for c in self.chunks),
         }
+        if tier := getattr(self.session, "tier", None):
+            self.metrics["correction_tier"] = tier
         if self.error:
             self.metrics["correction_error"] = self.error
         # Each correction replaces its chunk; the whitespace between chunks stays.

@@ -94,7 +94,7 @@ before dictating sensitive material. Live API checks, including
 The correction pass is separate from the backend. When it is enabled, which is
 the default, the draft transcript text, your vocabulary terms and replacement
 targets, and the phrases of your spoken instructions go to the correction
-engine's provider through your own pi or Claude Code login, with
+engine's provider through your own pi, Claude Code, or Codex login, with
 any backend, including `qwen-local`. No audio is sent. That provider's terms
 and your plan's usage limits apply; each recording makes a short warm-up
 request plus one request per corrected chunk. Most of each request is a fixed

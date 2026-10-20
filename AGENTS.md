@@ -6,7 +6,7 @@ Voxmasq is a Linux streaming dictation app packaged with Nix. It has a `voxmasq`
 CLI and a `voxmasq.service` systemd user service running `voxmasq daemon`.
 The daemon captures audio through PipeWire and shows the backend's draft in a
 layer-shell overlay. With correction on (default), nothing is typed while
-recording: pi or Claude Code patches the draft, finished sentences while you
+recording: pi, Claude Code, or Codex patches the draft, finished sentences while you
 speak and the rest after stop, then the final text is delivered once, copied to
 the clipboard and pasted or typed through an existing Keymasq session, or
 printed to stdout. Spoken instructions at the start
@@ -51,7 +51,7 @@ for lifecycle and protocol details.
 - `voxmasq/backends/`: backend registry and inference adapters; `qwen.py`
   drives the local worker over its private pipe protocol.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
-  and the pi priority-tier extension.
+  the shared Codex app server, and the pi priority-tier extension.
 - `voxmasq/instructions.py`: built-in spoken instructions and edge matching.
 - `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
   GTK 4 overlay.
