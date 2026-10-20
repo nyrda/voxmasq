@@ -4,9 +4,11 @@ import os
 import sys
 import textwrap
 import wave
+from pathlib import Path
 
 import pytest
 
+from voxmasq import correction
 from voxmasq.backends import Transcript
 from voxmasq.cli import correct
 from voxmasq.config import Config
@@ -14,9 +16,9 @@ from voxmasq.correction import apply_patch, system_prompt
 from voxmasq.instructions import BUILTIN
 from voxmasq.recording import record
 
-# Stand-ins for the pi and Claude Code CLIs. Each speaks its tool's line protocol,
-# logs every received message, and answers drafts with the replies in $PATCH, in
-# order, repeating the last one.
+# Stand-ins for the pi, Claude Code, and Codex CLIs. Each speaks its tool's line
+# protocol, logs every received message, and answers drafts with the replies in
+# $PATCH, in order, repeating the last one.
 FAKE = {
     "pi": """
         for line in sys.stdin:
@@ -35,13 +37,57 @@ FAKE = {
             print(json.dumps({"type": "result", "is_error": False, "result": patch(message)}),
                   flush=True)
     """,
+    # `codex app-server`; the model offers the service tiers in $TIERS.
+    "codex": """
+        if os.environ.get("REJECT_CATALOG") and any("model_catalog_json" in a for a in sys.argv):
+            sys.exit("cannot read the model catalog")
+        tiers = json.loads(os.environ.get("TIERS", '["priority"]'))
+        names = {"priority": "Fast", "ultrafast": "Ultrafast"}
+        threads = {}
+        def send(message):
+            print(json.dumps(message), flush=True)
+        for line in sys.stdin:
+            request = json.loads(line)
+            method, params = request.get("method"), request.get("params", {})
+            result = {}
+            if method == "model/list":
+                offered = [{"id": t, "name": names[t]} for t in tiers]
+                result = {"data": [{"model": "gpt-6.1-sol", "serviceTiers": offered}]}
+            elif method == "thread/start":
+                thread = f"thread-{len(threads) + 1}"
+                threads[thread] = params
+                tier = params["serviceTier"] if params["serviceTier"] in tiers else None
+                result = {"thread": {"id": thread}, "serviceTier": tier}
+            elif method == "thread/unsubscribe":
+                log(None, unsubscribed=params["threadId"])
+            elif method == "turn/start":
+                thread, text = params["threadId"], params["input"][0]["text"]
+                start = threads[thread]
+                log(text, thread=thread, system=start["baseInstructions"], tier=start["serviceTier"])
+                turn = {"id": f"{thread}-turn-{drafts}", "status": "completed"}
+                send({"id": request["id"], "result": {"turn": {"id": turn["id"]}}})
+                reply = patch(text)
+                if text.startswith("<draft>") and os.environ.get("FAIL_TURN"):
+                    turn.update(status="failed", error={"message": os.environ["FAIL_TURN"]})
+                else:
+                    item = {"type": "agentMessage", "text": reply}
+                    send({"method": "item/completed",
+                          "params": {"threadId": thread, "turnId": turn["id"], "item": item}})
+                send({"method": "turn/completed", "params": {"threadId": thread, "turn": turn}})
+                continue
+            if "id" in request:
+                send({"id": request["id"], "result": result})
+    """,
 }
 COMMON = """
     import json, os, sys, time
     drafts = 0
-    def log(message):
+    def log(message, **extra):
+        entry = {"argv": sys.argv[1:], "pid": os.getpid(), "message": message,
+                 "tier_env": os.environ.get("VOXMASQ_SERVICE_TIER"),
+                 "home": os.environ.get("CODEX_HOME"), **extra}
         with open(os.environ["LOG"], "a") as f:
-            f.write(json.dumps({"argv": sys.argv[1:], "message": message}) + "\\n")
+            f.write(json.dumps(entry) + "\\n")
     def patch(message):
         global drafts
         if not message.startswith("<draft>"):
@@ -133,7 +179,7 @@ async def dictate(tmp_path, capsys, backend, correction, seconds=1, instructions
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", ["pi", "claude"])
+@pytest.mark.parametrize("name", ["pi", "claude", "codex"])
 async def test_warm_session_corrects_final_draft(tmp_path, capsys, engine, name):
     command = engine(name, "<patch>\nthe demon -> the daemon\n</patch>")
     backend = Backend(["Restart the demon ", "via key mask."])
@@ -148,7 +194,8 @@ async def test_warm_session_corrects_final_draft(tmp_path, capsys, engine, name)
     assert calls[0]["message"].startswith("Setup check")
     assert calls[1]["message"] == "<draft>Restart the demon via Keymasq.</draft>"
     assert calls[0]["argv"] == calls[1]["argv"]
-    prompt = calls[0]["argv"][calls[0]["argv"].index("--system-prompt") + 1]
+    argv = calls[0]["argv"]
+    prompt = calls[0]["system"] if name == "codex" else argv[argv.index("--system-prompt") + 1]
     assert "Keymasq" in prompt and "Hyprland" in prompt
 
 
@@ -166,6 +213,121 @@ async def test_pi_sessions_share_a_session_id_and_load_the_priority_extension(
     # pi keys the provider's prompt cache by session ID, so recordings must reuse it.
     assert "--no-session" in first
     assert first[first.index("--session-id") + 1] == second[second.index("--session-id") + 1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reject", [False, True])
+async def test_codex_recordings_share_one_app_server_without_agent_extras(
+    tmp_path, capsys, engine, monkeypatch, reject
+):
+    home = Path(os.environ["CODEX_HOME"])
+    home.mkdir()
+    (home / "config.toml").write_text(
+        '[mcp_servers.docs]\ncommand = "docs"\n[mcp_servers."my.tools"]\ncommand = "tools"\n'
+    )
+    cached = {"slug": "gpt-6.1-sol", "base_instructions": "x", "tool_mode": "code_mode_only"}
+    (home / "models_cache.json").write_text(json.dumps({"models": [cached]}))
+    if reject:
+        monkeypatch.setenv("REJECT_CATALOG", "1")
+    command = engine("codex", "<patch>\nFine -> Fine\n</patch>")
+    for _ in range(2):
+        out, _, _ = await dictate(
+            tmp_path, capsys, Backend(["Fine."]), {"engine": "codex", "command": command}
+        )
+        assert out == "Fine.\n"
+    calls = engine.calls()
+    turns = [c for c in calls if c["message"]]
+    # Each recording gets its own thread and warm-up turn on the same process.
+    assert len({c["pid"] for c in calls}) == 1
+    assert [c["thread"] for c in turns] == ["thread-1"] * 2 + ["thread-2"] * 2
+    assert [c["unsubscribed"] for c in calls if not c["message"]] == ["thread-1", "thread-2"]
+    argv = calls[0]["argv"]
+    assert {"features.hooks=false", "features.plugins=false"} <= set(argv)
+    assert {"mcp_servers.docs.enabled=false", 'mcp_servers."my.tools".enabled=false'} <= set(argv)
+    catalog = [a.partition("=")[2] for a in argv if a.startswith("model_catalog_json=")]
+    if reject:
+        # A Codex version that cannot read the catalog runs with its own.
+        assert catalog == []
+    else:
+        (entry,) = json.loads(Path(json.loads(catalog[0])).read_text())["models"]
+        assert entry["tool_mode"] == "default" and entry["multi_agent_version"] == "disabled"
+        assert entry["base_instructions"] == "x"
+
+
+@pytest.mark.asyncio
+async def test_codex_runs_in_its_own_home_that_shares_the_login(tmp_path, capsys, engine):
+    home = Path(os.environ["CODEX_HOME"])
+    home.mkdir()
+    (home / "auth.json").write_text("{}")
+    (home / "AGENTS.md").write_text("Always answer in French.")
+    (home / "config.toml").write_text('[mcp_servers.docs]\ncommand = "docs"\n')
+    command = engine("codex", "<patch>\n</patch>")
+    await dictate(tmp_path, capsys, Backend(["Fine."]), {"engine": "codex", "command": command})
+    call = engine.calls()[0]
+    # The user's AGENTS.md, hooks, and configuration stay in their own home.
+    isolated = Path(os.environ["XDG_RUNTIME_DIR"]) / "voxmasq" / "codex-home"
+    assert call["home"] == str(isolated)
+    assert (isolated / "auth.json").readlink() == home / "auth.json"
+    assert not any(arg.startswith("mcp_servers.") for arg in call["argv"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tiers, speed, tier",
+    [
+        (["priority"], "fast", "priority"),
+        (["priority", "ultrafast"], "ultrafast", "ultrafast"),
+        # Codex would silently drop a tier the plan lacks and run at standard speed.
+        (["priority"], "ultrafast", "priority"),
+        (["priority", "ultrafast"], "standard", "default"),
+        ([], "fast", "default"),
+    ],
+)
+async def test_codex_requests_the_fastest_tier_the_plan_offers(
+    tmp_path, capsys, engine, monkeypatch, tiers, speed, tier
+):
+    monkeypatch.setenv("TIERS", json.dumps(tiers))
+    command = engine("codex", "<patch>\n</patch>")
+    config = Config(correction={"engine": "codex", "command": command, "speed": speed})
+    assert await correct(config, tmp_path / "config.toml", "Fine.") == 0
+    assert engine.calls()[0]["tier"] == tier
+    report = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert report["correction_tier"] == tier
+    assert correction.CODEX["server"] is None
+
+
+@pytest.mark.asyncio
+async def test_failed_codex_turn_delivers_the_draft(tmp_path, capsys, engine, monkeypatch):
+    monkeypatch.setenv("FAIL_TURN", "You've hit your usage limit.")
+    command = engine("codex", "<patch>\nKeep -> Lose\n</patch>")
+    out, result, _ = await dictate(
+        tmp_path, capsys, Backend(["Keep this draft."]), {"engine": "codex", "command": command}
+    )
+    assert out == "Keep this draft.\n"
+    assert result["correction_error"] == "You've hit your usage limit."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "model, speed, tier",
+    [
+        ("openai/gpt-6.1-sol", "ultrafast", "ultrafast"),
+        ("openai-codex/gpt-6-astra", "ultrafast", "ultrafast"),
+        # The OpenAI API rejects ultrafast for other models.
+        ("openai/gpt-6-sol", "ultrafast", "priority"),
+        ("openai/gpt-6.1-sol", "fast", "priority"),
+        ("anthropic/claude-sonnet-5-5", "ultrafast", None),
+    ],
+)
+async def test_pi_requests_ultrafast_only_from_models_that_have_it(
+    tmp_path, capsys, engine, model, speed, tier
+):
+    command = engine("pi", "<patch>\n</patch>")
+    config = Config(correction={"command": command, "model": model, "speed": speed})
+    assert await correct(config, tmp_path / "config.toml", "Fine.") == 0
+    assert engine.calls()[0]["tier_env"] == tier
+    report = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert report.get("correction_tier") == tier
 
 
 def test_terms_and_instructions_follow_a_cacheable_prefix():

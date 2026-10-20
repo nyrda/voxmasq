@@ -363,7 +363,7 @@ async def correct(config, path, text):
     settings = config.corrector()
     if settings is None:
         raise ValueError("Correction is disabled; set correction.enabled = true")
-    from .correction import Corrector
+    from .correction import Corrector, retire
     from .vocabulary import load as load_vocabulary
     from .vocabulary import path_for, replace
 
@@ -379,6 +379,7 @@ async def correct(config, path, text):
         result = await corrector.finish(text)
     finally:
         await corrector.close()
+        await retire()
     result, spoken = corrector.split(result)
     print(result)
     report = {

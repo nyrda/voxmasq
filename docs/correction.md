@@ -48,8 +48,9 @@ grammar, summarize, translate, or answer the dictation.
 ## Choose a model
 
 The pass runs through a command-line agent you install and log into yourself:
-[pi](https://github.com/badlogic/pi-mono) or
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code). Use the access you
+[pi](https://github.com/badlogic/pi-mono),
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code), or
+[Codex](https://developers.openai.com/codex/cli). Use the access you
 already have. The top models are within noise of each other on accuracy, so
 speed and price decide.
 
@@ -57,12 +58,17 @@ speed and price decide.
 | --- | --- | --- | --- | --- | --- |
 | A ChatGPT subscription | `pi` (default) | `openai-codex/gpt-6.1-sol` (default) | 87% | 2.3 s | In your plan |
 | A Claude subscription | `claude` | `claude-sonnet-5-5` | 87% | 1.5 s | In your plan |
+| A ChatGPT subscription and Codex | `codex` | `gpt-6.1-sol` (default) | Not benchmarked | Not benchmarked | In your plan |
 | An OpenRouter API key | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84 to 86% | 0.8 to 1.1 s | About $0.30 |
 | An Anthropic API key | `pi` | `anthropic/claude-sonnet-5-5` | 85% | 1.6 s | $1.24 |
 | An xAI subscription | `pi` | `xai/grok-4.5` | 85% | 2.1 s | In your plan |
 
 Subscriptions bill no tokens; corrections count toward your plan's usage
 limits. API prices are what the provider reported with a warm prompt cache.
+Codex runs the same model and prompt as pi's default. On eight short drafts,
+each run twice, it took a median 1.7 seconds after stop against 1.45 for Claude
+Code with Sonnet 5.5 on the same drafts; see
+[validation](validation.md#codex-correction-engine-october-21-2026).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-models-dark.svg">
@@ -127,8 +133,57 @@ else is needed. The default configuration is:
 engine = "pi"
 model = "openai-codex/gpt-6.1-sol"
 reasoning = "low"
-fast = true # the priority service tier, for OpenAI models only
+speed = "fast" # the priority service tier, for OpenAI models only
 ```
+
+### ChatGPT subscription through Codex
+
+Install the Codex CLI, run `codex login`, and select it:
+
+```toml
+[correction]
+engine = "codex"
+speed = "fast" # or "ultrafast" on plans that offer it, or "standard"
+```
+
+The service runs `codex app-server` itself and keeps it running between
+recordings, so a recording only opens a thread on it. It runs with its own
+Codex home in Voxmasq's runtime directory that links only your login, so your
+Codex configuration, hooks, MCP servers, plugins, skills, and `AGENTS.md`
+files are not used, and agent tools are turned off. If your login is not in
+`~/.codex/auth.json`, for example in the system keyring, it uses your own
+Codex home with those features turned off instead, but Codex still applies
+your global `AGENTS.md` there. Correction threads are ephemeral, so they do
+not appear in your Codex history.
+
+`speed` picks the service tier. Fast, the default, generates up to twice as fast and
+counts 2.5 times the standard rate against your plan's included usage.
+Ultrafast is faster still and counts 8 times; OpenAI offers it on ChatGPT Pro
+$500 and eligible Enterprise and Edu plans, for GPT-6.1 Sol and GPT-6 Astra.
+Codex silently runs a tier your plan lacks at standard speed, so Voxmasq asks
+it which tiers the model offers and falls back from Ultrafast to Fast. The
+service log notes the fallback, and `voxmasq correct` reports the tier used as
+`correction_tier`. Ultrafast was not measured through a subscription; see the
+OpenAI API below for its speed.
+
+### OpenAI API, Ultrafast
+
+Ultrafast is open to every OpenAI API account for GPT-6.1 Sol and GPT-6 Astra.
+Log into pi with your OpenAI API key, then:
+
+```toml
+[correction]
+engine = "pi"
+model = "openai/gpt-6.1-sol"
+speed = "ultrafast"
+```
+
+On ten drafts it took a median 0.92 seconds after stop, against 1.21 on Fast;
+see [validation](validation.md#pi-ultrafast-on-the-openai-api-october-21-2026).
+API requests are billed per token, and Ultrafast costs more than Fast. pi
+requests Ultrafast only from GPT-6.1 Sol and GPT-6 Astra, since the API rejects
+it for other models, and Fast from other OpenAI models. The same setting works
+with pi's `openai-codex` provider on plans that offer Ultrafast.
 
 ### Claude subscription
 
@@ -183,8 +238,8 @@ reasoning = "low"
 ### Anthropic API
 
 Log into pi with your Anthropic API key, then set
-`model = "anthropic/claude-sonnet-5-5"` with `engine = "pi"`. `fast = true`
-only affects OpenAI models, so it can stay.
+`model = "anthropic/claude-sonnet-5-5"` with `engine = "pi"`. `speed` only
+affects OpenAI models, so it can stay.
 
 ## Speed
 
@@ -196,7 +251,8 @@ took a median 1.35 and 2.3 seconds to finalize theirs. The engine starts
 with the recording, together with a short warm-up request.
 Process startup, login, and the connection happen while you speak, so they
 only add to the wait for dictations shorter than that startup, about 1 to 3
-seconds.
+seconds. Codex's app server starts with the service instead, which saves
+about a second of that startup.
 
 Correction also runs while you speak, with every backend. Once the draft up
 to a sentence end has stood unchanged for 2.5 seconds of audio, the finished
@@ -253,22 +309,22 @@ providers from retaining or training on your text.
 ```toml
 [correction]
 enabled = true # false types text live while you speak instead
-engine = "pi" # or "claude"
+engine = "pi" # or "claude" or "codex"
 # command = "/absolute/path/to/pi"
 # model = "openai-codex/gpt-6.1-sol"
 # reasoning = "low"
-fast = true # pi with OpenAI models only: priority tier
+speed = "fast" # OpenAI's service tier: "standard", "fast", or "ultrafast"
 timeout_seconds = 20
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | Correct the draft while you speak and after stop; `false` types text live through Keymasq instead |
-| `engine` | `"pi"` | `pi` or `claude`. Neither is packaged; install and log in yourself |
+| `engine` | `"pi"` | `pi`, `claude`, or `codex`. None is packaged; install and log in yourself |
 | `command` | engine name | Executable to run; set an absolute path if the service cannot find it |
-| `model` | `openai-codex/gpt-6.1-sol` for pi, `claude-sonnet-5-5` for Claude | Any model the engine accepts |
-| `reasoning` | `low` | pi: `off`, `minimal`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `max` |
-| `fast` | `true` | pi with OpenAI models only: request the priority service tier; other providers are unaffected |
+| `model` | `openai-codex/gpt-6.1-sol` for pi, `claude-sonnet-5-5` for Claude, `gpt-6.1-sol` for Codex | Any model the engine accepts |
+| `reasoning` | `low` | pi: `off`, `minimal`, `low`, `medium`, `high`. Claude: `low`, `medium`, `high`, `max`. Codex: `low`, `medium`, `high`, `xhigh`, `max` |
+| `speed` | `"fast"` | OpenAI's service tier: `standard`, `fast`, or `ultrafast`. pi uses it with OpenAI models only, and requests `ultrafast` only from GPT-6.1 Sol and GPT-6 Astra, `fast` from others. Codex falls back to `fast` when your plan lacks Ultrafast. Claude ignores it |
 | `timeout_seconds` | `20` | 1 to 300. On timeout, chunks not yet corrected are delivered as drafted |
 
 Turning correction off switches to live typing: text is typed while you speak,

@@ -654,6 +654,67 @@ same key, resolved to the same `-3-0-4` model, and returned the biased
 transcript above. These are single checks of the protocol and the bias, not
 an accuracy benchmark.
 
+### pi Ultrafast on the OpenAI API, October 21, 2026
+
+pi 1.3.0 with an OpenAI API key, `openai/gpt-6.1-sol` at low reasoning. Raw
+Responses API calls first: GPT-6.1 Sol answered `ultrafast` with
+`service_tier: ultrafast` and `priority` with `fast`, while GPT-6 Sol failed
+with "Invalid service_tier argument", hence the model list. The ChatGPT
+backend behind pi's `openai-codex` provider, and pi's `openai` OAuth login,
+accepted `ultrafast` and `priority` on a plan without Ultrafast and rejected
+unknown values, but reported `default` for every tier, so they cannot confirm
+which tier ran.
+
+Ten drafts, the eight of the Codex check below and two of the prompt's
+examples, each through a new session as in a recording, alternating which
+tier went first:
+
+| Tier | Correction after stop, median (mean, max) | Ready after |
+| --- | --- | --- |
+| Ultrafast | 0.92 s (1.01, 1.38) | 1.37 s |
+| Fast | 1.21 s (1.63, 3.50) | 1.52 s |
+
+Both tiers made the same corrections, all right, and both heard "send".
+
+Limits: ten drafts per tier in one session of a few minutes.
+
+### Codex correction engine, October 21, 2026
+
+Codex CLI 0.163.0 with a ChatGPT subscription, GPT-6.1 Sol at low reasoning.
+Requests were captured by pointing a probe thread at a local Responses
+endpoint, and timings come from the app server's own events.
+
+- A default app-server thread, on a configuration with hooks, skills, plugins,
+  and three MCP servers, sent about 13,000 input tokens per turn, of which the
+  correction prompt is about 1,300, and ran the user's session hook and MCP
+  servers for each thread. The `-c` overrides cut it to 5,600 tokens with no
+  hook or MCP startup; the trimmed model catalog cut it to 1,900. Over 12
+  turns, the catalog lowered the median turn from 1.70 to 1.56 seconds.
+- One app server for every recording, against one per recording: the first
+  turn of a new thread took 2.3 instead of 3.2 seconds, and starting the
+  process took 0.7 seconds more. Memory grew from 102 to 134 MB over 8
+  threads, which is why the server restarts after 100. Threads answered
+  normally after 120, 300, and 600 seconds without a turn.
+- `serviceTier` `ultrafast`, which the plan lacks, and an unknown tier both
+  ran at standard speed without an error; `fast` was taken as `priority`.
+  Voxmasq's fallback then requested `priority`, and `standard` requested
+  `default`. Ultrafast itself was not available to test.
+- Eight short drafts, five from [the correction pass](correction.md#what-it-fixes)
+  and three like the prompt's examples, each twice, one at a time and
+  alternating engines, each through
+  a new session as in a recording, with the app server kept running: Codex
+  took a median 1.69 seconds after the draft (max 3.06), Claude Code with
+  Sonnet 5.5 1.45 seconds (max 5.41). Sessions were ready after a median 2.32
+  and 1.76 seconds. Both produced the same corrections except for
+  capitalization, and both heard "send" in the one draft that had it.
+- `voxmasq demo` with the JFK sample on `qwen-local` corrected through Codex in
+  1.46 seconds after stop with `correction_tier` `priority`. The daemon
+  started the app server at startup, and shutdown reaped it.
+
+Limits: short drafts on one machine and one evening, no accuracy benchmark on
+the private recordings, and pi could not be compared because it was not logged
+in.
+
 ### Correction while speaking, October 13, 2026
 
 Live checks replayed the 10 longest cccbench clips, 46 to 50 seconds of 39C3

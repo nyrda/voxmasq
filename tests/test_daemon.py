@@ -47,6 +47,44 @@ def app(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_correction_preparations_run_one_after_another(app, monkeypatch):
+    from voxmasq import correction
+
+    events, release = [], asyncio.Event()
+
+    async def prepare(settings):
+        events.append(("start", settings["engine"] if settings else None))
+        if len(events) == 1:
+            await release.wait()
+        events.append(("end", settings["engine"] if settings else None))
+
+    monkeypatch.setattr(correction, "prepare", prepare)
+    app.config.correction = {"engine": "codex"}
+    first = asyncio.create_task(app.prepare_correction())
+    await asyncio.sleep(0)
+    app.config.correction = {"enabled": False}
+    second = asyncio.create_task(app.prepare_correction(first))
+    await asyncio.sleep(0.01)
+    release.set()
+    await second
+    assert events == [("start", "codex"), ("end", "codex"), ("start", None), ("end", None)]
+
+
+def test_each_recording_logs_its_providers(app, capsys):
+    app.config.correction = {"engine": "codex"}
+    app.set_state("recording")
+    app.set_state("idle")
+    app.training = True
+    app.set_state("recording")
+    corrected = "correction codex, model gpt-6.1-sol, reasoning low, fast"
+    assert capsys.readouterr().err.splitlines() == [
+        f"Voxmasq: recording with dictation qwen-local; {corrected}",
+        "Voxmasq: idle",
+        "Voxmasq: recording with dictation qwen-local",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_repeated_start_and_stop_no_surprise_recording(app, monkeypatch):
     flushing = asyncio.Event()
     release = asyncio.Event()
@@ -345,6 +383,11 @@ async def test_configure_logs_the_new_providers(app, capsys):
     request.backends = {"voxtral-api": {"region": "eu"}}
     await app.command({"command": "configure", "config": request.as_dict()})
     assert "Voxmasq: dictation voxtral-api, region eu; correction pi" in capsys.readouterr().err
+    request.correction = {"engine": "codex", "speed": "ultrafast"}
+    await app.command({"command": "configure", "config": request.as_dict()})
+    assert "correction codex, model gpt-6.1-sol, reasoning low, ultrafast\n" in (
+        capsys.readouterr().err
+    )
 
 
 @pytest.mark.asyncio

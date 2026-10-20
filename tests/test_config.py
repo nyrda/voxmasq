@@ -66,6 +66,8 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(correction={"engine": "openai"}),
         Config(correction={"reasoning": "max"}),
         Config(correction={"engine": "claude", "reasoning": "off"}),
+        Config(correction={"engine": "codex", "reasoning": "minimal"}),
+        Config(correction={"speed": "ludicrous"}),
         Config(correction={"timeout_seconds": 0}),
         Config(correction={"batch_seconds": -1}),
         Config(overlay={"style": "banner"}),

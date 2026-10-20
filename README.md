@@ -132,7 +132,7 @@ and for access, pricing, languages, and privacy.
 | For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested. No CPU fallback |
 | For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental, untested on NVIDIA hardware |
 | [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | To paste or type into apps and for the hotkey |
-| pi or Claude Code, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
+| pi, Claude Code, or Codex, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
 | A compositor with wlr-layer-shell | Optional, for the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it |
 
 Nix pins the Python environment, builds the llama.cpp inference worker,
@@ -206,6 +206,10 @@ Claude Code, which defaults to Sonnet 5.5:
 [correction]
 engine = "claude"
 ```
+
+With a ChatGPT subscription you can also use Codex, `engine = "codex"`, which
+runs GPT-6.1 Sol on the Fast tier. `speed = "ultrafast"` is faster still, on
+plans that offer it or through pi with an OpenAI API key.
 
 Test it with `voxmasq correct "the draft I want to check"`. Without an engine,
 dictation still works and pastes the uncorrected draft. See
@@ -293,7 +297,7 @@ the model while idle, notifications, and credentials, and the
   saves audio to disk.
 - With correction on, the draft text, your vocabulary terms and replacement
   targets, and the phrases of your spoken instructions go to the correction
-  engine's provider through your own pi or Claude Code login, even with local
+  engine's provider through your own pi, Claude Code, or Codex login, even with local
   recognition. Turn correction off to keep transcripts local.
 - Logs contain state and timings, not transcripts. Pasting replaces your
   clipboard with the dictation.

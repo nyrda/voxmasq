@@ -7,8 +7,8 @@ First public release.
 - Streaming dictation daemon and CLI over a private Unix socket, with
   `start`, `stop`, `toggle`, `cancel`, `status`, and `shutdown` controls, and
   a terminal demo that runs the same pipeline. The daemon logs the dictation
-  backend and the correction engine and model at startup and after each
-  configuration change.
+  backend and the correction engine and model at startup, after each
+  configuration change, and with each recording.
 - Local backend: `qwen-local`, Qwen3-ASR 1.7B through Voxmasq's own streaming
   worker on pinned llama.cpp, on Vulkan for AMD, Intel, and NVIDIA GPUs, in the
   default package, which carries Mesa's Vulkan drivers. An experimental
@@ -23,15 +23,19 @@ First public release.
   MAI-Transcribe-2 by default. Hosted backends capture during connection
   setup; Muse, Inworld, Vercel, and Qwen produce revisable drafts.
 - Correction pass through a warm pi session, GPT-6.1 Sol with low reasoning
-  and the priority tier by default, or Claude Code with Sonnet 5.5, started
-  with the recording. It corrects finished sentences while you speak, with
+  and the priority tier by default, Claude Code with Sonnet 5.5, or Codex,
+  started with the recording. Codex runs as one app server that the service
+  keeps between recordings, without the user's hooks, MCP servers, plugins,
+  skills, or agent tools, and requests the Fast tier, or Ultrafast where the
+  plan offers it. It corrects finished sentences while you speak, with
   every backend, and the rest after stop, so long dictations wait about as
   long as short ones; a revision that changes sent text corrects that chunk
   again. It sends draft text, not audio, applies exact-match patch edits, and
   falls back to the draft on failure or timeout. The prompt's
   fixed part comes first and pi keeps one session ID, so recordings share the
-  provider's prompt cache. `fast = true` adds the priority tier for OpenAI
-  providers.
+  provider's prompt cache. `speed = "fast"` adds the priority tier for OpenAI
+  providers, and `speed = "ultrafast"` the ultrafast tier for GPT-6.1 Sol and
+  GPT-6 Astra.
 - With correction on, the final text is delivered once: copied to the
   clipboard and primary selection, then pasted through Keymasq 0.20.0 or
   newer, typed (`insert = "type"`), or only copied (`insert = "clipboard"`).

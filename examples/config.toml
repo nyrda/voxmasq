@@ -44,15 +44,15 @@ enabled = true # the overlay replaces all but error notifications while it runs
 # Correct the draft: finished sentences while you speak, the rest after stop.
 # Sends draft text, not audio, to the engine's provider.
 # Names to spell correctly are terms in vocabulary.toml, next to this file.
-# pi and Claude Code are not packaged; install and log in to them separately.
+# pi, Claude Code, and Codex are not packaged; install and log in to them separately.
 # docs/correction.md recommends a model for each subscription or API key.
 [correction]
 enabled = true # false types text live while you speak instead
-engine = "pi" # or "claude"
+engine = "pi" # or "claude" or "codex"
 # command = "/absolute/path/to/pi" # default: the engine name on PATH
-# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5"
-# reasoning = "low" # pi: off, minimal, low (default), medium, high; claude: low (default), medium, high, max
-fast = true # pi with OpenAI models only: request the priority service tier
+# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5", codex: "gpt-6.1-sol"
+# reasoning = "low" # pi: off, minimal, low (default), medium, high; claude: low (default), medium, high, max; codex: low (default), medium, high, xhigh, max
+speed = "fast" # OpenAI service tier for pi's OpenAI models and Codex: standard, fast, or ultrafast
 timeout_seconds = 20 # 1-300; on timeout, chunks not yet corrected are delivered as drafted
 
 # Spoken instructions at the start or end of a dictation, with correction on,

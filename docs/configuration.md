@@ -57,8 +57,8 @@ simpler. Keep keys out of CLI arguments, TOML values, and repositories.
 ```toml
 [correction]
 enabled = true # false types text live while you speak instead
-engine = "pi" # or "claude"
-# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5"
+engine = "pi" # or "claude" or "codex"
+# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5", codex: "gpt-6.1-sol"
 reasoning = "low"
 ```
 

@@ -96,7 +96,7 @@ after an idle interval. API mode has no idle inference connection. Service stop,
 text first, call `voxmasq stop --wait` before stopping the service.
 
 The service inherits the systemd user manager's environment. The correction
-engine (`pi` or `claude`) must be on that `PATH`, and the overlay needs
+engine (`pi`, `claude`, or `codex`) must be on that `PATH`, and the overlay needs
 `WAYLAND_DISPLAY`. Many sessions import these at login; if yours does not, run
 `systemctl --user import-environment PATH WAYLAND_DISPLAY` and restart the
 service, or set `command` under `[correction]` to an absolute path.
@@ -260,8 +260,8 @@ voxmasq overlay --style caption --state correcting
 the text of a recording that just stopped. It prints the result on stdout, with
 [spoken instructions](instructions.md) removed, and a
 JSON report on stderr with the engine, model, `warm_seconds` for session
-startup and warm-up, the correction metrics, and `instructions`, the names of
-any instructions it found. Vocabulary replacements apply to the text first,
+startup and warm-up, the correction metrics, `correction_tier`, the service tier
+Codex used, and `instructions`, the names of any instructions it found. Vocabulary replacements apply to the text first,
 and terms and replacement targets are included as known terms. It does not need the daemon. Exit status is 1 when
 correction failed; the uncorrected text is still printed. It sends the text to the
 engine's provider.

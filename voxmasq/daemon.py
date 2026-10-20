@@ -22,13 +22,15 @@ from .watch import changes
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
 
 
-def providers(config):
+def providers(config, correction=True):
     """The dictation backend and correction engine, with their models, for the log."""
     text = f"dictation {config.backend}"
     if model := config.options().get("model"):
         text += f", model {model}"
     if region := config.options().get("region"):
         text += f", region {region}"
+    if not correction:
+        return text
     settings = config.corrector()
     if settings is None:
         return text + "; correction off"
@@ -36,10 +38,13 @@ def providers(config):
         f"; correction {settings['engine']}, model {settings['model']}, "
         f"reasoning {settings['reasoning']}"
     )
-    # pi_fast.ts requests the priority tier only from OpenAI providers.
+    # pi_fast.ts requests a tier only from OpenAI providers.
     provider = settings["model"].partition("/")[0]
-    if settings["engine"] == "pi" and settings["fast"] and provider in {"openai", "openai-codex"}:
-        text += ", fast"
+    openai = settings["engine"] == "codex" or (
+        settings["engine"] == "pi" and provider in {"openai", "openai-codex"}
+    )
+    if openai and settings["speed"] != "standard":
+        text += f", {settings['speed']}"
     return text
 
 
@@ -60,6 +65,7 @@ class Daemon:
         self.recording_id = None
         self.notifications = Notifications(config.notifications.get("enabled", True))
         self.indicator = Indicator(config.indicator()) if config.indicator() else None
+        self.preparing = None
 
     def overlay_active(self):
         return self.indicator is not None and not self.indicator.failed
@@ -92,7 +98,11 @@ class Daemon:
                 self.notifications.show("Finishing…", ongoing=True)
             elif state == "error":
                 self.notifications.show("Dictation failed. Run voxmasq status for details.")
-        print(f"Voxmasq: {state}", file=sys.stderr, flush=True)
+        line = f"Voxmasq: {state}"
+        if state == "recording" and state != previous:
+            # Training recordings are never corrected.
+            line += f" with {providers(self.config, correction=not self.training)}"
+        print(line, file=sys.stderr, flush=True)
 
     async def _record(self, *, sink=None):
         attempted_inference = False
@@ -201,6 +211,18 @@ class Daemon:
                 await self.backend.close()
                 print("Voxmasq: unloaded idle backend", file=sys.stderr, flush=True)
 
+    async def prepare_correction(self, previous=None):
+        """Start the Codex app server ahead of recordings, or stop it when unused."""
+        from . import correction
+
+        # Run after the previous preparation, so it cannot start a server this one retires.
+        if previous:
+            await asyncio.gather(previous, return_exceptions=True)
+        try:
+            await correction.prepare(self.config.corrector())
+        except Exception as error:
+            print(f"Voxmasq: correction engine did not start: {error}", file=sys.stderr, flush=True)
+
     async def initialize_backend(self):
         self.backend.validate()
         if not BACKENDS[self.config.backend].capture_during_prepare:
@@ -222,6 +244,7 @@ class Daemon:
             await self.initialize_backend()
             save(config, self.path)
             print(f"Voxmasq: {providers(config)}", file=sys.stderr, flush=True)
+            self.preparing = asyncio.create_task(self.prepare_correction(self.preparing))
             self.error = None
             self.set_state("idle")
         except Exception as error:
@@ -372,6 +395,7 @@ class Daemon:
             for sig in (signal.SIGINT, signal.SIGTERM):
                 loop.add_signal_handler(sig, self.shutdown.set)
             opener = asyncio.create_task(self.initialize_backend())
+            self.preparing = asyncio.create_task(self.prepare_correction())
             stopper = asyncio.create_task(self.shutdown.wait())
             watcher = asyncio.create_task(self.watch_instructions())
             try:
@@ -408,6 +432,12 @@ class Daemon:
                     with contextlib.suppress(asyncio.CancelledError):
                         await self.active
                 await self.backend.close()
+                from .correction import retire
+
+                if self.preparing:
+                    self.preparing.cancel()
+                    await asyncio.gather(self.preparing, return_exceptions=True)
+                await retire()
                 if self.indicator:
                     await self.indicator.close()
                 await self.notifications.close()

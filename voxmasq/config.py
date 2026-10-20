@@ -72,7 +72,10 @@ ENGINES = {
     # Default model and reasoning level for each correction engine.
     "pi": ("openai-codex/gpt-6.1-sol", "low", ("off", "minimal", "low", "medium", "high")),
     "claude": ("claude-sonnet-5-5", "low", ("low", "medium", "high", "max")),
+    "codex": ("gpt-6.1-sol", "low", ("low", "medium", "high", "xhigh", "max")),
 }
+# OpenAI service tiers, for pi's OpenAI providers and Codex.
+SPEEDS = ("standard", "fast", "ultrafast")
 OVERLAY_STYLES = ("pill", "wave", "orb", "caption")
 INSERT_MODES = ("paste", "type", "clipboard")
 KEYMASQ_FIELDS = {
@@ -91,7 +94,7 @@ CORRECTION_FIELDS = {
     "command": str,
     "model": str,
     "reasoning": str,
-    "fast": bool,
+    "speed": str,
     "timeout_seconds": int,
     # No longer used: finished sentences are corrected while speaking. Older files still load.
     "batch_seconds": int,
@@ -170,7 +173,7 @@ class Config:
             "command": self.correction.get("command") or engine,
             "model": self.correction.get("model") or model,
             "reasoning": self.correction.get("reasoning") or reasoning,
-            "fast": self.correction.get("fast", True),
+            "speed": self.correction.get("speed", "fast"),
             "timeout_seconds": self.correction.get("timeout_seconds", 20),
             "instructions": merge_instructions(self.instructions),
         }
@@ -224,12 +227,15 @@ class Config:
         check_table("correction", self.correction, CORRECTION_FIELDS)
         engine = self.correction.get("engine", "pi")
         if engine not in ENGINES:
-            raise ValueError("correction.engine must be pi or claude")
+            raise ValueError("correction.engine must be pi, claude, or codex")
         reasoning = self.correction.get("reasoning")
         if reasoning and reasoning not in ENGINES[engine][2]:
             raise ValueError(
                 f"correction.reasoning for {engine} must be one of {', '.join(ENGINES[engine][2])}"
             )
+        speed = self.correction.get("speed", "fast")
+        if speed not in SPEEDS:
+            raise ValueError(f"correction.speed must be one of {', '.join(SPEEDS)}")
         if not 1 <= self.correction.get("timeout_seconds", 20) <= 300:
             raise ValueError("correction.timeout_seconds must be between 1 and 300")
         check_table("overlay", self.overlay, OVERLAY_FIELDS)
