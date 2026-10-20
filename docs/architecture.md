@@ -120,11 +120,12 @@ and the decoded text without its last five tokens, which stay open for
 revision. Positions the KV cache shares with the previous step are kept, so
 usually only the partial window and the text are prefilled. The KV cache is
 sized from these limits and the prompt, 768 positions without hints. Commits,
-the overlap check, repetition suppression, and recovery resets follow qwen-asr.
-Two differences: the worker never re-anchors periodically, which dropped the
-cached audio and lost or repeated text, and a step that decodes fewer tokens
+the overlap check, repetition suppression, and recovery resets follow qwen-asr,
+with three differences. The worker never re-anchors periodically, which dropped
+the cached audio and lost or repeated text. A step that decodes fewer tokens
 than it rolled back keeps the committed text instead of emitting its end
-again.
+again. The final step always commits, where a recovery reset would discard
+its text.
 
 A step encodes whole seconds, at least one and at most one 8-second window. It
 takes every whole second that arrived while the previous step ran, so a fast

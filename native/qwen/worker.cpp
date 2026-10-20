@@ -158,15 +158,16 @@ int main(int argc, char **argv) {
     auto started = std::chrono::steady_clock::now();
     std::unique_ptr<qasr::Engine> engine;
     prefer_device_memory();
+    // llama.cpp would fall back to the CPU, which is slower than real time.
     options.device = gpu();
+    if (!options.device) fail("No supported GPU available");
     try {
         engine = std::make_unique<qasr::Engine>(options);
     } catch (const std::exception &error) {
         fail(std::string("Cannot load model: ") + error.what());
     }
-    if (options.device)
-        fprintf(stderr, "qwen-live-worker: %s (%s)\n", ggml_backend_dev_name(options.device),
-                ggml_backend_dev_description(options.device));
+    fprintf(stderr, "qwen-live-worker: %s (%s)\n", ggml_backend_dev_name(options.device),
+            ggml_backend_dev_description(options.device));
     event('L', std::to_string(seconds_since(started)));
     // Warm up on silence of every length a step can encode, one to eight seconds,
     // so the first recording meets no uncompiled shapes.

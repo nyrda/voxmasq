@@ -447,7 +447,8 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
         const int advance = candidate_len - (int)stable.size();
         stagnant = !is_final && n_generated >= max_new && advance <= 1 ? stagnant + 1 : 0;
         const char *reset = nullptr;
-        if ((period > 0 && reps >= kDegenMinRepeats) || stagnant >= kStaleChunks || dropped >= 8) {
+        // The final chunk always commits: a reset there would discard its text.
+        if (!is_final && ((period > 0 && reps >= kDegenMinRepeats) || stagnant >= kStaleChunks || dropped >= 8)) {
             reanchor(full_end);
             stagnant = 0;
             reset = "recovery";
