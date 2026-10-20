@@ -17,7 +17,7 @@ upload audio while you dictate.
 | **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
 | **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
 | **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
-| **B** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48 | You need an EU endpoint, or dictate with correction off |
+| **B** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48 | You want an EU endpoint |
 
 Inworld's corrected figure comes from before its vocabulary hints. Mistral's
 figures are Voxtral Mini Transcribe Realtime 3 with the benchmark vocabulary as
