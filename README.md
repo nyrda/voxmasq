@@ -38,7 +38,7 @@ the correction pass:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.3%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.1%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.2%, 2.5%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
 </picture>
 
 The model sends back edits to the draft, not a new text. Edits that do not
@@ -112,7 +112,7 @@ provider; `qwen-local` is free and keeps audio on your machine.
 | **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
 | **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour |
+| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour, $0.53 on the EU endpoint |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
 cannot transcribe while you speak. See

@@ -46,7 +46,7 @@
    "context_bias": true,
    "endpoint": "global",
    "date": "2026-10-20",
-   "draft_wer": 6.35,
+   "draft_wer": 6.354,
    "draft_wer_english": 7.66,
    "draft_wer_german": 2.76,
    "draft_wer_with_term": 7.1,

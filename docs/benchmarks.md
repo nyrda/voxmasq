@@ -75,7 +75,7 @@ about 3 points are noise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.1%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.2%, 2.5%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
 </picture>
 
 Corrected with GPT-6.1 Sol:
