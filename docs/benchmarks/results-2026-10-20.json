@@ -1,6 +1,6 @@
 {
  "date": "2026-10-20",
- "description": "Additions to results-2026-10-09.json: qwen-local on its llama.cpp worker, Mistral's Voxtral Mini Transcribe Realtime 3 on the same 91 recordings, more correction models with the previous prompt on six backends' drafts, and a repeat of the Claude speed test. Aggregates only; the recordings are private.",
+ "description": "Additions to results-2026-10-09.json: Codex as a correction engine, qwen-local on its llama.cpp worker, Mistral's Voxtral Mini Transcribe Realtime 3 on the same 91 recordings, more correction models with the previous prompt on six backends' drafts, and a repeat of the Claude speed test. Aggregates only; the recordings are private.",
  "scoring": "As in results-2026-10-09.json. WER ignores case, punctuation, and number words, against the reference text after instruction matching. pass: whole text and spoken instructions right. terms_spelled: vocabulary terms said in a recording that appear exactly in its draft. after_audio_seconds: from the end of the paced audio to the final draft.",
  "voxtral_api": [
   {
@@ -288,5 +288,50 @@
    "same_drafts_as_qwen_asr": 73
   }
  ],
- "qwen_local_correction_note": "corrected_*: GPT-6.1 Sol, low, priority tier, with the current prompt."
+ "qwen_local_correction_note": "corrected_*: GPT-6.1 Sol, low, priority tier, with the current prompt.",
+ "codex": {
+  "description": "GPT-6.1 Sol, low, Fast tier, through the codex engine on 2026-10-21, with the same system prompt and warm-up as the pi rows of results-2026-10-09.json. Quality: one correction per draft on the same 455 drafts, run in parallel. Speed: the same 30 drafts one at a time, side by side with pi and Claude Code on 2026-10-21 01:43 CEST.",
+  "quality": {
+   "wer": 2.8,
+   "pass": 85.9,
+   "instructions": 100.0,
+   "false_instructions": 0,
+   "missed_instructions": 0,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "median_seconds": 1.43,
+   "p90_seconds": 2.02,
+   "versus_pi": {
+    "codex_better": 2,
+    "codex_worse": 6,
+    "sign_test_p": 0.29
+   }
+  },
+  "speed": [
+   {
+    "model": "gpt-6.1-sol",
+    "engine": "codex",
+    "median": 1.478,
+    "p90": 1.955,
+    "max": 2.364,
+    "startup": 2.205
+   },
+   {
+    "model": "gpt-6.1-sol",
+    "engine": "pi",
+    "median": 1.519,
+    "p90": 2.138,
+    "max": 3.603,
+    "startup": 1.884
+   },
+   {
+    "model": "claude-sonnet-5-5",
+    "engine": "claude",
+    "median": 1.4,
+    "p90": 1.508,
+    "max": 2.149,
+    "startup": 1.74
+   }
+  ]
+ }
 }

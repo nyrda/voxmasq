@@ -3,7 +3,7 @@
 How much the correction pass helps, which model to use for it, how the
 speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026,
 except the runs added on October 18 to 21: Mistral's Realtime 3, `qwen-local`
-on its llama.cpp worker, and more correction models. The aggregate numbers
+on its llama.cpp worker, the Codex engine, and more correction models. The aggregate numbers
 behind the charts are in
 [`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
 and `python3 docs/benchmarks/charts.py` redraws the charts from it. The later
@@ -105,9 +105,10 @@ the fewest dictations fully right after correction; see
 
 ### Accuracy
 
-All 455 drafts per model. Claude subscription rows run through Claude Code;
-all others through pi. Errors are corrections that failed or timed out, which
-deliver the uncorrected draft.
+All 455 drafts per model. Claude subscription rows run through Claude Code,
+the Codex row through Codex on October 21 with the same prompt, and all others
+through pi. Errors are corrections that failed or timed out, which deliver the
+uncorrected draft.
 
 | Model | Access | Reasoning | Fully right | WER | Instructions right | Invented instructions | Broke a right draft | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -115,6 +116,7 @@ deliver the uncorrected draft.
 | Sonnet 5.5 | Claude subscription | low | 87% | 2.7% | 98% | 0 | 0 | 0 |
 | Opus 5.5 | Claude subscription | low | 87% | 2.6% | 100% | 1 | 0 | 0 |
 | GPT-6.1 Sol | ChatGPT subscription | low | 87% | 2.5% | 100% | 0 | 0 | 0 |
+| GPT-6.1 Sol | ChatGPT subscription, Codex | low | 86% | 2.8% | 100% | 0 | 0 | 0 |
 | DeepSeek V4.1 Flash | OpenRouter API, CoreWeave | low | 86% | 2.9% | 99% | 1 | 1 | 2 |
 | Opus 5.5 | Anthropic API | low | 86% | 2.7% | 98% | 1 | 0 | 0 |
 | Sonnet 5.5 | Anthropic API | low | 85% | 2.7% | 94% | 0 | 0 | 0 |
@@ -125,6 +127,10 @@ deliver the uncorrected draft.
 | Haiku 5.5 | Anthropic API | medium | 78% | 4.2% | 81% | 10 | 2 | 0 |
 | Haiku 5.5 | Anthropic API | low | 77% | 4.1% | 79% | 10 | 3 | 0 |
 
+- Codex and pi ran GPT-6.1 Sol with the same prompt and the Fast tier. Codex
+  got 2 dictations right that pi got wrong, and 6 the other way round, within
+  noise. It was a little more conservative, leaving "shift plus insert"
+  unconverted three times.
 - Claude Code scored slightly above pi for the same Anthropic model, mostly on
   spoken instructions. Claude Code adds about 2,000 tokens of its own context to
   each request.
@@ -180,6 +186,21 @@ lower load may account for part of it. Through the Anthropic API both models
 got faster on nearly every draft: Sonnet 5.5 from a 1.57 to a 0.95-second
 median, Opus 5.5 from 1.95 to 1.37 seconds. Through Claude Code, Sonnet went
 from 1.51 to 1.30 seconds and Opus did not change, at 2.02 seconds.
+
+On October 21 at 01:43 CEST, Codex ran the same 30 drafts side by side with
+pi and Claude Code, GPT-6.1 Sol at low with the Fast tier through both Codex
+and pi:
+
+| Model | Engine | Median | 90th percentile | Slowest | Startup |
+| --- | --- | --- | --- | --- | --- |
+| Sonnet 5.5 | Claude Code | 1.40 s | 1.51 s | 2.15 s | 1.74 s |
+| GPT-6.1 Sol | Codex | 1.48 s | 1.96 s | 2.36 s | 2.21 s |
+| GPT-6.1 Sol | pi | 1.52 s | 2.14 s | 3.60 s | 1.88 s |
+
+Codex was as fast as pi with the same model, with a shorter tail; its startup,
+a thread and a warm-up turn on the running app server, took 0.3 seconds
+longer and overlaps your speech. pi's median was 2.26 seconds on October 9, so
+part of the difference from the table above is the hour.
 
 ## Transcribing while you speak
 

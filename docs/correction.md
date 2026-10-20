@@ -58,16 +58,19 @@ speed and price decide.
 | --- | --- | --- | --- | --- | --- |
 | A ChatGPT subscription | `pi` (default) | `openai-codex/gpt-6.1-sol` (default) | 87% | 2.3 s | In your plan |
 | A Claude subscription | `claude` | `claude-sonnet-5-5` | 87% | 1.5 s | In your plan |
-| A ChatGPT subscription and Codex | `codex` | `gpt-6.1-sol` (default) | Not benchmarked | Not benchmarked | In your plan |
+| A ChatGPT subscription and Codex | `codex` | `gpt-6.1-sol` (default) | 86% | 1.5 s | In your plan |
 | An OpenRouter API key | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84 to 86% | 0.8 to 1.1 s | About $0.30 |
 | An Anthropic API key | `pi` | `anthropic/claude-sonnet-5-5` | 85% | 1.6 s | $1.24 |
 | An xAI subscription | `pi` | `xai/grok-4.5` | 85% | 2.1 s | In your plan |
 
 Subscriptions bill no tokens; corrections count toward your plan's usage
 limits. API prices are what the provider reported with a warm prompt cache.
-Codex runs the same model and prompt as pi's default. On eight short drafts,
-each run twice, it took a median 1.7 seconds after stop against 1.45 for Claude
-Code with Sonnet 5.5 on the same drafts; see
+Codex runs the same model and prompt as pi's default and scored the same
+within noise, 86% against 87%. Side by side on October 21, it took a median
+1.48 seconds after stop, pi 1.52, and Claude Code with Sonnet 5.5 1.40, and
+its slowest of 30 corrections took 2.4 seconds against pi's 3.6. pi's 2.3
+seconds above is from October 9; see
+[benchmarks](benchmarks.md#speed-and-price) and
 [validation](validation.md#codex-correction-engine-october-21-2026).
 
 <picture>
@@ -85,7 +88,7 @@ within noise.
 
 | Tier | Model | Fully right | Why |
 | --- | --- | --- | --- |
-| **S** | GPT-6.1 Sol | 87% | Every instruction right, never broke a right draft, no errors. The default |
+| **S** | GPT-6.1 Sol | 86 to 87% | Every instruction right, never broke a right draft, no errors, through pi or Codex. The default |
 | **S** | Sonnet 5.5 | 85 to 87% | As accurate, and faster than Opus. Slightly better through Claude Code than pi |
 | **S** | Opus 5.5 | 86 to 87% | As accurate as Sonnet, but slower and dearer; fine if you have it |
 | **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers. Its October 17 checkpoint scored the same † |
