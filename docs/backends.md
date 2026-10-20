@@ -56,13 +56,16 @@ Free, with audio kept on your machine.
 
 | Tier | Backend | Draft WER | Corrected | Use it when |
 | --- | --- | --- | --- | --- |
-| **S** | `qwen-local` | 6.9% | 2.3% | You have a GPU with a Vulkan driver |
+| **S** | `qwen-local` | 6.1% | 2.2% | You have a GPU with a Vulkan driver |
 
-`qwen-local` takes your vocabulary as spelling hints and spells 31 of 37
-terms right, second only to Mistral's Realtime 3 with context bias. It is the
-only local backend: Voxtral Mini Realtime, the other local model benchmarked,
-had a weaker draft, 8.9% against 6.9%, and fell further behind on recordings
-with a technical term.
+`qwen-local` takes your vocabulary as spelling hints and spells 30 of 37
+terms right, second only to Mistral's Realtime 3 with context bias. Its
+figures come from its llama.cpp worker on October 21, which beat the qwen-asr
+runtime it replaced; see
+[benchmarks](benchmarks.md#qwen-local-on-llamacpp). It is the only local
+backend: Voxtral Mini Realtime, the other local model benchmarked, had a
+weaker draft than qwen-asr in the same run, 8.9% against 6.9%, and fell
+further behind on recordings with a technical term.
 
 ### Tested, not supported
 

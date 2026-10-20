@@ -10,9 +10,10 @@ additions are in
 [`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json).
 
 `qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
-since been removed. The llama.cpp worker that replaced qwen-asr, with its
-periodic re-anchor turned on, gave a byte-identical transcript on one clip.
-Without it, as the worker runs, transcripts matched or improved: see
+since been removed. On October 21 the 91 recordings were run again through the
+llama.cpp worker that replaced qwen-asr, which did better on every measure but
+one term; its rows are marked, and [below](#qwen-local-on-llamacpp) compares
+the two. See also
 [validation](validation.md#qwen-local-on-llamacpp-october-20-2026).
 
 ## Summary
@@ -81,7 +82,8 @@ Corrected with GPT-6.1 Sol:
 | Backend | Draft WER | Corrected WER | Draft fully right | Corrected fully right |
 | --- | --- | --- | --- | --- |
 | `voxtral-local`, since removed | 8.9% | 3.0% | 55% | 86% |
-| `qwen-local` | 6.9% | 2.3% | 67% | 86% |
+| `qwen-local`, qwen-asr, since replaced | 6.9% | 2.3% | 67% | 86% |
+| `qwen-local`, llama.cpp worker, October 21 | 6.1% | 2.2% | 70% | 87% |
 | `muse-api` | 10.1% | 2.5% | 55% | 88% |
 | `inworld-api` | 8.6% | 2.8% | 64% | 86% |
 | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 68% | 89% |
@@ -203,8 +205,9 @@ final draft:
 | 33 s | 0.24 s | 5.49 s |
 | 55 s | 0.37 s | 9.40 s |
 
-Over the 91 benchmark recordings, `qwen-local` needed 0.21 seconds of
-processing per second of audio and `voxtral-local` 0.18. The hosted backends
+Over the 91 benchmark recordings, `qwen-local` needed 0.12 seconds of
+processing per second of audio on its llama.cpp worker, 0.21 on qwen-asr, and
+`voxtral-local` 0.18. The hosted backends
 delivered their final text a median 0.19 seconds after the audio ended for
 Muse, 0.38 for Vercel with MAI-Transcribe-2, 2.14 for Mistral's Realtime 3
 (1.35 with its previous model), and 2.28 for Inworld, which waits for its
@@ -218,7 +221,8 @@ Realtime 3:
 
 | Backend | Draft WER, all / English / German | Fully right |
 | --- | --- | --- |
-| `qwen-local` | 6.9 / 8.3 / 3.1% | 67% |
+| `qwen-local`, llama.cpp worker, October 21 | 6.1 / 7.2 / 3.1% | 70% |
+| `qwen-local`, qwen-asr, since replaced | 6.9 / 8.3 / 3.1% | 67% |
 | `voxtral-local`, since removed | 8.9 / 10.1 / 5.9% | 55% |
 | `voxtral-api`, Realtime 3 with context bias | 6.4 / 7.7 / 2.8% | 66% |
 | `voxtral-api`, Realtime 3 without a vocabulary | 9.9 / 11.3 / 5.9% | 55% |
@@ -252,7 +256,7 @@ an empty vocabulary, and with the vocabulary through the EU endpoint:
 
 Context bias is the whole gain: without a vocabulary, Realtime 3's draft is no
 better than 2602's. With it, Realtime 3 spells more of your terms than any
-other backend, where `qwen-local` spelled 31 and Inworld 27 of 37, and it
+other backend, where `qwen-local` spelled 30 and Inworld 27 of 37, and it
 never wrote a term that was not said. The EU endpoint returned the same
 transcript for all 91 recordings. Finalizing took about 0.8 seconds longer
 than with 2602.
@@ -267,6 +271,28 @@ what context bias improves; Realtime 3's remaining mistakes are plausible
 real words, such as "rewrites" for "revises", "integration test is" for
 "integration tests are", or "op style" for "orb style", that no model can
 tell from what was said.
+
+### qwen-local on llama.cpp
+
+`qwen-local` moved from antirez's qwen-asr on ROCm to Voxmasq's own llama.cpp
+worker on Vulkan. On October 21 the 91 recordings were played through it at
+speaking pace on an RX 7900 XT, with the same vocabulary as spelling hints.
+The qwen-asr drafts were made faster than real time, so its wait after stop is
+not comparable.
+
+| `qwen-local` | Draft WER, all / English / German | With a term / without | Fully right | Terms spelled right | Corrected WER | Corrected fully right | Processing per second of audio |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| qwen-asr on ROCm, October 5 | 6.9 / 8.3 / 3.1% | 7.1 / 6.8% | 67% | 31 of 37 | 2.3% | 86% | 0.21 s |
+| llama.cpp worker on Vulkan | 6.1 / 7.2 / 3.1% | 6.6 / 5.7% | 70% | 30 of 37 | 2.2% | 87% | 0.12 s |
+
+Corrected with GPT-6.1 Sol and the current prompt, as in
+[correction by backend](#correction-by-backend). 73 of the 91 drafts were the
+same. Of the other 18, eight differ only in capitalization, punctuation, or
+number style, and five lost a word that qwen-asr wrote twice, such as
+"headers headers" or "a a poem". The recording without speech no longer
+produced "Sint.", one recording lost "Hyprland", one gained "systemd", and
+two changed a word. The worker had its draft ready a median 0.14 seconds
+after the audio ended, 0.25 seconds at the 90th percentile.
 
 ### Inworld vocabulary hints
 

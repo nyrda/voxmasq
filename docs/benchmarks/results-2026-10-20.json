@@ -1,6 +1,6 @@
 {
  "date": "2026-10-20",
- "description": "Additions to results-2026-10-09.json: Mistral's Voxtral Mini Transcribe Realtime 3 on the same 91 recordings, more correction models with the previous prompt on six backends' drafts, and a repeat of the Claude speed test. Aggregates only; the recordings are private.",
+ "description": "Additions to results-2026-10-09.json: qwen-local on its llama.cpp worker, Mistral's Voxtral Mini Transcribe Realtime 3 on the same 91 recordings, more correction models with the previous prompt on six backends' drafts, and a repeat of the Claude speed test. Aggregates only; the recordings are private.",
  "scoring": "As in results-2026-10-09.json. WER ignores case, punctuation, and number words, against the reference text after instruction matching. pass: whole text and spoken instructions right. terms_spelled: vocabulary terms said in a recording that appear exactly in its draft. after_audio_seconds: from the end of the paced audio to the final draft.",
  "voxtral_api": [
   {
@@ -245,5 +245,48 @@
     "median_2026_10_09": 2.016
    }
   ]
- }
+ },
+ "qwen_local": [
+  {
+   "runtime": "qwen-asr on ROCm",
+   "date": "2026-10-05",
+   "paced": false,
+   "draft_wer": 6.91,
+   "draft_wer_english": 8.29,
+   "draft_wer_german": 3.1,
+   "draft_wer_with_term": 7.1,
+   "draft_wer_without_term": 6.8,
+   "draft_pass": 67.0,
+   "terms_spelled": [
+    31,
+    37
+   ],
+   "corrected_wer": 2.3,
+   "corrected_pass": 85.7,
+   "processing_per_audio_second": 0.21
+  },
+  {
+   "runtime": "llama.cpp worker on Vulkan",
+   "date": "2026-10-21",
+   "paced": true,
+   "gpu": "RX 7900 XT",
+   "draft_wer": 6.08,
+   "draft_wer_english": 7.16,
+   "draft_wer_german": 3.1,
+   "draft_wer_with_term": 6.6,
+   "draft_wer_without_term": 5.7,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    30,
+    37
+   ],
+   "corrected_wer": 2.21,
+   "corrected_pass": 86.8,
+   "processing_per_audio_second": 0.117,
+   "after_audio_median_seconds": 0.14,
+   "after_audio_p90_seconds": 0.25,
+   "same_drafts_as_qwen_asr": 73
+  }
+ ],
+ "qwen_local_correction_note": "corrected_*: GPT-6.1 Sol, low, priority tier, with the current prompt."
 }
