@@ -218,7 +218,7 @@ async def test_idle_timeout_disabled_then_evicts_and_restarts(app, monkeypatch):
     app.idle_since -= 10
     await app.evict_idle_backend()
     assert app.backend.ready
-    app.config.backends = {"voxtral-local": {"idle_timeout_seconds": 5}}
+    app.config.backends = {"qwen-local": {"idle_timeout_seconds": 5}}
     app.set_state("recording")
     await app.evict_idle_backend()
     assert app.backend.ready
@@ -243,7 +243,7 @@ async def test_idle_timeout_disabled_then_evicts_and_restarts(app, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_start_waits_for_eviction_to_finish(app, monkeypatch):
-    app.config.backends = {"voxtral-local": {"idle_timeout_seconds": 1}}
+    app.config.backends = {"qwen-local": {"idle_timeout_seconds": 1}}
     app.idle_since -= 2
     closing = asyncio.Event()
     release = asyncio.Event()
@@ -269,7 +269,7 @@ async def test_start_waits_for_eviction_to_finish(app, monkeypatch):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "name, prepares",
-    [("voxtral-local", 0), ("voxtral-api", 1), ("muse-api", 1), ("inworld-api", 1)],
+    [("qwen-local", 0), ("voxtral-api", 1), ("muse-api", 1), ("inworld-api", 1)],
 )
 async def test_service_startup_defers_local_inference(
     tmp_path, monkeypatch, capsys, name, prepares
@@ -312,7 +312,7 @@ async def test_selecting_local_backend_keeps_it_unloaded(app, monkeypatch):
 
     monkeypatch.setattr(backend, "prepare", prepare)
     monkeypatch.setattr(BackendSpec, "create", lambda spec, config: backend)
-    await app.command({"command": "backend", "backend": "voxtral-local"})
+    await app.command({"command": "backend", "backend": "qwen-local"})
     assert app.state == "idle" and not app.backend.ready
 
 

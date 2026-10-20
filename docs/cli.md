@@ -43,10 +43,9 @@ an input and enable the service:
 }
 ```
 
-On NVIDIA GPUs, set
+To run `qwen-local` through CUDA on NVIDIA, set
 `services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.qwen-cuda;`
-(experimental), on other GPUs without ROCm `.voxtral`, or `.api` for hosted
-backends only.
+(experimental), or `.api` for hosted backends only.
 The NixOS module defines the user service for every user; the Home Manager
 module covers one. Configuration and credentials stay in `~/.config/voxmasq`
 and are managed with `voxmasq setup` and the configuration commands, not by
@@ -139,7 +138,6 @@ configured backend with `backend set` when ready to use it.
 ```sh
 voxmasq backend list
 voxmasq backend configure qwen-local
-voxmasq backend configure voxtral-local
 voxmasq backend configure voxtral-api
 voxmasq backend configure muse-api
 voxmasq backend configure inworld-api
@@ -155,16 +153,13 @@ selects the PipeWire default.
 Use generic field assignment for noninteractive configuration:
 
 ```sh
-voxmasq backend configure voxtral-local --set chunk_ms 320
-voxmasq backend configure voxtral-local --set transcription_delay_ms 240
+voxmasq backend configure qwen-local --set idle_timeout_seconds 300
 voxmasq backend configure voxtral-api --set api_key_file /private/path/key
 ```
 
-Local `transcription_delay_ms` defaults to 480. It accepts multiples of 80 from
-80 through 1200, plus 2400. Lower values let the model emit text earlier but can
-reduce accuracy. Try 320 or 240 before reducing it further. This is model
-lookahead, not a guarantee of time from recording start to first text.
-`chunk_ms` controls audio delivery separately and still defaults to 160.
+`chunk_ms` controls how audio is delivered to the backend, 160 ms by default
+for `qwen-local`. It does not change how often the local model decodes, which
+is once a second, or every few seconds on a slow GPU.
 
 Credentials are entered interactively with hidden input, or read from a private
 file. `MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`, and `AI_GATEWAY_API_KEY` are read by
@@ -226,8 +221,8 @@ The interactive demo uses Enter to start and stop. Timings, prompts, and the
 uncorrected draft, as `Draft: ...`, go to stderr; the final text goes to stdout.
 The demo shows the overlay and runs the correction pass when they are enabled.
 `--no-correction` skips correction and prints text live as it is recognized,
-like `output = "stdout"` with correction off: append-only backends stream
-text, and `qwen-local`, Muse, Inworld, and Vercel print their final transcript once.
+like `output = "stdout"` with correction off: `voxtral-api` streams text, and
+`qwen-local`, Muse, Inworld, and Vercel print their final transcript once.
 The timing JSON includes the correction metrics. `--seconds` records once immediately.
 WAV replay is paced by sample count unless `--fast` is selected. Use paced
 replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample
@@ -235,8 +230,7 @@ rate: 16 kHz for Qwen, Voxtral, and Inworld, 24 kHz for Muse by default, and Ver
 configured `sample_rate`. Select Muse's 16 kHz setting
 to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
 the selected backend's configuration, including credentials, then checks
-configured tools, a supported GPU (`gpu`) when `qwen-local` is selected or a Vulkan
-device (`vulkan`) when `voxtral-local` is, the streaming model (`model`) for
+configured tools, a supported GPU (`gpu`) when `qwen-local` is selected, the streaming model (`model`) for
 `vercel-api`, and the
 Keymasq connection when that output is selected. It also checks that the
 correction engine's command is on `PATH` (`correction`) and the overlay

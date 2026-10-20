@@ -47,25 +47,22 @@
             p.pygobject3
             p.pycairo
           ]);
-          # qwen-local, the default: ROCm runtime and Qwen3-ASR 1.7B weights.
-          qwenRuntime = pkgs.callPackage ./nix/qwen-asr.nix { };
-          qwenModel = pkgs.callPackage ./nix/qwen-asr-model.nix { };
-          # Best-effort qwen-local on NVIDIA. The CUDA toolkit and cuBLAS are
+          # qwen-local, the default: the llama.cpp worker on Vulkan and the
+          # Qwen3-ASR 1.7B GGUF weights.
+          qwenRuntime = pkgs.callPackage ./nix/qwen.nix { };
+          qwenModel = pkgs.callPackage ./nix/qwen-model.nix { };
+          # The same worker on CUDA for NVIDIA. The CUDA toolkit and cuBLAS are
           # unfree, so only this runtime uses a nixpkgs that allows them.
-          qwenCudaRuntime = pkgs.callPackage ./nix/qwen-asr-cuda.nix {
+          qwenCudaRuntime = pkgs.callPackage ./nix/qwen.nix {
             pkgs = import nixpkgs {
               inherit system;
               config.allowUnfree = true;
             };
-            inherit qwenRuntime;
+            backend = "cuda";
           };
-          # voxtral-local, for GPUs without ROCm: Vulkan runtime and Q4_K weights.
-          runtime = pkgs.callPackage ./nix/voxtral.nix { };
-          model = pkgs.callPackage ./nix/voxtral-model.nix { };
           package =
             {
               withQwen ? true,
-              withVoxtral ? false,
               qwen ? qwenRuntime,
             }:
             pkgs.stdenvNoCC.mkDerivation {
@@ -91,10 +88,9 @@
                 cp ${./THIRD_PARTY.md} $out/share/doc/voxmasq/THIRD_PARTY.md
                 mkdir -p $out/share/doc/voxmasq/native
                 cp ${./native/LICENSE.model} $out/share/doc/voxmasq/native/LICENSE.model
-                ${pkgs.lib.optionalString withQwen "cp ${./native/LICENSE.qwen-asr} $out/share/doc/voxmasq/native/LICENSE.qwen-asr"}
-                ${pkgs.lib.optionalString withVoxtral ''
-                  cp ${./native/LICENSE.voxtral.cpp} $out/share/doc/voxmasq/native/LICENSE.voxtral.cpp
-                  cp ${./native/LICENSE.ggml} $out/share/doc/voxmasq/native/LICENSE.ggml
+                ${pkgs.lib.optionalString withQwen ''
+                  cp ${./native/LICENSE.llama.cpp} $out/share/doc/voxmasq/native/LICENSE.llama.cpp
+                  cp ${./native/LICENSE.qwen-asr} $out/share/doc/voxmasq/native/LICENSE.qwen-asr
                 ''}
                 cp -r ${./docs} $out/share/doc/voxmasq/docs
                 cp -r ${./examples} $out/share/doc/voxmasq/examples
@@ -107,17 +103,14 @@
                 makeWrapper ${python}/bin/python $out/bin/voxmasq \
                   --add-flags '-m voxmasq' \
                   --prefix PYTHONPATH : $out/lib/voxmasq \
-                  --set VOXMASQ_DEFAULT_BACKEND ${
-                    if withQwen then
-                      "qwen-local"
-                    else if withVoxtral then
-                      "voxtral-local"
-                    else
-                      "voxtral-api"
-                  } \
+                  --set VOXMASQ_DEFAULT_BACKEND ${if withQwen then "qwen-local" else "voxtral-api"} \
                   --set VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
                   ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_MODEL ${qwenModel}"} \
-                  ${pkgs.lib.optionalString withVoxtral "--set VOXMASQ_MODEL ${model}"} \
+                  ${
+                    pkgs.lib.optionalString (
+                      withQwen && qwen ? driverFiles
+                    ) "--suffix VK_ADD_DRIVER_FILES : ${qwen.driverFiles}"
+                  } \
                   --prefix PATH : ${
                     pkgs.lib.makeBinPath (
                       [
@@ -126,7 +119,6 @@
                         pkgs.wl-clipboard
                       ]
                       ++ pkgs.lib.optional (withQwen && !(qwen ? libraryPath)) qwen
-                      ++ pkgs.lib.optional withVoxtral runtime
                     )
                   } \
                   ${pkgs.lib.optionalString (withQwen && qwen ? libraryPath) "--prefix PATH : $out/libexec/voxmasq"}
@@ -142,7 +134,7 @@
                 wrapProgram $out/bin/voxmasq-overlay "''${gappsWrapperArgs[@]}"
               '';
               meta = {
-                description = "Streaming dictation with local Qwen3-ASR or Voxtral, or hosted realtime APIs";
+                description = "Streaming dictation with local Qwen3-ASR or hosted realtime APIs";
                 mainProgram = "voxmasq";
                 license = pkgs.lib.licenses.mit;
                 platforms = systems;
@@ -152,14 +144,8 @@
         {
           default = package { };
           voxmasq = package { };
-          voxtral = package {
-            withQwen = false;
-            withVoxtral = true;
-          };
           qwen-cuda = package { qwen = qwenCudaRuntime; };
           api = package { withQwen = false; };
-          voxtral-runtime = runtime;
-          voxtral-model = model;
           qwen-runtime = qwenRuntime;
           qwen-cuda-runtime = qwenCudaRuntime;
           qwen-model = qwenModel;

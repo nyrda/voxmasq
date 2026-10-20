@@ -42,9 +42,8 @@ binary; see [service](cli.md#service).
 - Hand-edited `~/.config/voxmasq/config.toml` or a file in
   `~/.config/voxmasq/instructions/` with an unknown field or value.
   `voxmasq backend configure BACKEND --set FIELD VALUE` validates each change.
-- Wrong backend selected: `qwen-local` needs the default package,
-  `voxtral-local` needs the `#voxtral` package, and the `#api` package only
-  supports hosted backends.
+- Wrong backend selected: `qwen-local` needs the default or `#qwen-cuda`
+  package; the `#api` package only supports hosted backends.
 
 Restart the service after hand-editing `config.toml`. Instruction files apply
 when saved; an invalid one shows a notification and keeps the previous
@@ -61,18 +60,18 @@ the installed profile binary, usually `~/.nix-profile/bin/voxmasq`.
 ## No supported GPU for qwen-local
 
 `checks.gpu` is false on `qwen-local`. The default package's worker needs a
-wave32 AMD GPU (RDNA 3 or newer), the `amdgpu` kernel driver with `/dev/kfd`,
-and about 2.8 GiB free VRAM. It builds for gfx1100 through gfx1102, gfx1150,
-gfx1151, gfx1200, and gfx1201. On NVIDIA, install the experimental
-`#qwen-cuda` package, which needs the NVIDIA driver and a Turing or newer GPU
-(compute capability 7.5). On other GPUs, install the `#voxtral` package and
-run `voxmasq backend set voxtral-local`, or use a hosted backend.
+GPU with a Vulkan driver and about 2.8 GiB free VRAM. `doctor` prints the
+devices the worker found. The package brings Mesa's drivers for AMD, Intel,
+and NVIDIA (NVK), and also loads the system's drivers, such as NVIDIA's own.
+To see why a driver did not load, add the Vulkan loader's errors to the check:
 
-## No Vulkan device
+```sh
+VK_LOADER_DEBUG=error voxmasq doctor
+```
 
-`checks.vulkan` is false on `voxtral-local`. Verify a Vulkan driver exists and
-that the GPU has about 2.8 GiB free. Tested on NixOS with AMD RADV; NVIDIA is
-untested and there is no CPU fallback. Hosted backends do not need Vulkan:
+On NVIDIA, the experimental `#qwen-cuda` package uses CUDA instead and needs
+the NVIDIA driver and a Turing or newer GPU (compute capability 7.5). There is
+no CPU fallback. Hosted backends need no GPU:
 
 ```sh
 voxmasq backend configure voxtral-api

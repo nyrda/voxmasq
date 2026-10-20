@@ -35,7 +35,6 @@ THEMES = {
 }
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
 BACKENDS = {
-    "voxtral-local": "voxtral-local",
     "qwen-local": "qwen-local",
     "muse-api": "muse-api",
     "inworld-api": "inworld-api",
@@ -83,7 +82,8 @@ def svg(width, height, title, body):
 
 
 def backends_chart():
-    rows = DATA["backends"]
+    # The results also hold voxtral-local, a backend Voxmasq no longer ships.
+    rows = [row for row in DATA["backends"] if row["backend"] in BACKENDS]
     left, right, top, step = 210, 40, 78, 34
     width = 720
     height = top + step * len(rows) + 46

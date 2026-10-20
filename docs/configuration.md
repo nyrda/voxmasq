@@ -22,9 +22,8 @@ voxmasq microphone list
 voxmasq microphone set
 ```
 
-Each package selects its local backend by default: `qwen-local` in the default
-and `#qwen-cuda` packages, and `voxtral-local` in `#voxtral`. The `#api` package defaults to
-`voxtral-api`. Switching to a hosted backend releases the local worker and its
+The default and `#qwen-cuda` packages select `qwen-local` by default, and the
+`#api` package `voxtral-api`. Switching to a hosted backend releases the local worker and its
 GPU memory. See [CLI configuration commands](cli.md#configuration-commands)
 for every backend's settings and [backends](backends.md) for access and
 pricing.

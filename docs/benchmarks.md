@@ -6,6 +6,12 @@ aggregate numbers behind the charts are in
 [`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
 and `python3 docs/benchmarks/charts.py` redraws the charts from it.
 
+`qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
+since been removed. The llama.cpp worker that replaced qwen-asr, with its
+periodic re-anchor turned on, gave a byte-identical transcript on one clip.
+Without it, as the worker runs, transcripts matched or improved: see
+[validation](validation.md#qwen-local-on-llamacpp-october-20-2026).
+
 ## Summary
 
 - The correction pass cut the word error rate (WER) from 8.0% to 2.5% across
@@ -64,14 +70,14 @@ about 3 points are noise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: voxtral-local 8.9%, qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 3.0%, 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
 </picture>
 
 Corrected with GPT-6.1 Sol:
 
 | Backend | Draft WER | Corrected WER | Draft fully right | Corrected fully right |
 | --- | --- | --- | --- | --- |
-| `voxtral-local` | 8.9% | 3.0% | 55% | 86% |
+| `voxtral-local`, since removed | 8.9% | 3.0% | 55% | 86% |
 | `qwen-local` | 6.9% | 2.3% | 67% | 86% |
 | `muse-api` | 10.1% | 2.5% | 55% | 88% |
 | `inworld-api` | 8.6% | 2.8% | 64% | 86% |
@@ -199,7 +205,7 @@ corrected again on October 9:
 | Backend | Draft WER, all / English / German | Fully right |
 | --- | --- | --- |
 | `qwen-local` | 6.9 / 8.3 / 3.1% | 67% |
-| `voxtral-local` | 8.9 / 10.1 / 5.9% | 55% |
+| `voxtral-local`, since removed | 8.9 / 10.1 / 5.9% | 55% |
 | `voxtral-api` | 9.9 / 11.8 / 4.5% | 53% |
 | `muse-api` | 10.1 / 11.7 / 5.9% | 55% |
 | `inworld-api` | 8.6 / 9.8 / 5.2% | 64% |
@@ -260,7 +266,7 @@ about 0.7 points here, so these are rough:
 | Qwen3-ASR 1.7B without hints | 6.6% | Yes, as `qwen-local` | With hints: 2.9% |
 | Parakeet TDT 0.6B v3 | 7.4% | No | |
 | Cohere's ASR model, Q8, through voxtype | 7.4% | No | Language set per clip, its best case |
-| `voxtral-local` | 8.1% | Yes | Supported, for reference |
+| `voxtral-local` | 8.1% | Yes | Removed after this benchmark |
 | Whisper large-v3-turbo, through voxtype | 9.6% | No | 8.1% with a vocabulary prompt |
 | `muse-api` and `voxtral-api` | 9.6% | Yes | Supported, for reference |
 | GPT-Live through Codex | 11.0% | Yes | Spoke a reply to five of six dictations |
