@@ -332,6 +332,46 @@
     "max": 2.149,
     "startup": 1.74
    }
-  ]
+  ],
+  "luna": {
+   "description": "GPT-6 Luna, medium, Fast tier, through the codex engine on 2026-10-21, one correction at a time, on the 455 drafts; speed side by side with pi on 2026-10-21 03:47 CEST.",
+   "quality": {
+    "wer": 3.96,
+    "pass": 81.5,
+    "instructions": 95.8,
+    "false_instructions": 0,
+    "missed_instructions": 4,
+    "broke_correct_drafts": 2,
+    "errors": 7,
+    "timed_out_corrections": [
+     4,
+     274
+    ],
+    "versus_pi": {
+     "codex_better": 9,
+     "codex_worse": 12,
+     "sign_test_p": 0.66
+    }
+   },
+   "speed": [
+    {
+     "engine": "codex",
+     "median": 1.338,
+     "p90": 1.939,
+     "max": 20.001,
+     "timeouts": 1,
+     "startup": 2.87
+    },
+    {
+     "engine": "pi",
+     "median": 3.136,
+     "p90": 4.249,
+     "max": 5.019,
+     "timeouts": 0,
+     "startup": 3.99
+    }
+   ],
+   "concurrency": "Several Luna turns at once on one Codex app server stalled: in the first, parallel run 80 of 242 corrections timed out. GPT-6.1 Sol through Codex and Luna through pi did not."
+  }
  }
 }

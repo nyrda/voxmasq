@@ -106,7 +106,7 @@ the fewest dictations fully right after correction; see
 ### Accuracy
 
 All 455 drafts per model. Claude subscription rows run through Claude Code,
-the Codex row through Codex on October 21 with the same prompt, and all others
+the Codex rows through Codex on October 21 with the same prompt, and all others
 through pi. Errors are corrections that failed or timed out, which deliver the
 uncorrected draft.
 
@@ -124,6 +124,7 @@ uncorrected draft.
 | Grok 4.7 | xAI subscription | low | 85% | 3.2% | 93% | 0 | 0 | 27 |
 | DeepSeek V4.1 Flash | OpenRouter API, Together | low | 84% | 3.3% | 96% | 1 | 1 | 0 |
 | GPT-6 Luna | ChatGPT subscription | medium | 82% | 3.7% | 97% | 0 | 1 | 0 |
+| GPT-6 Luna | ChatGPT subscription, Codex | medium | 82% | 4.0% | 96% | 0 | 2 | 7 |
 | Haiku 5.5 | Anthropic API | medium | 78% | 4.2% | 81% | 10 | 2 | 0 |
 | Haiku 5.5 | Anthropic API | low | 77% | 4.1% | 79% | 10 | 3 | 0 |
 
@@ -131,6 +132,12 @@ uncorrected draft.
   got 2 dictations right that pi got wrong, and 6 the other way round, within
   noise. It was a little more conservative, leaving "shift plus insert"
   unconverted three times.
+- GPT-6 Luna at medium scored the same through Codex as through pi, 82%: 9
+  dictations better and 12 worse. Through Codex, 4 of its 274 corrections, and
+  7 of the 455 drafts they cover, timed out after Codex accepted the prompt and
+  then sent nothing; pi had none. Codex ran Luna one correction at a time,
+  because several Luna turns at once on one app server stalled far more often,
+  which Sol did not.
 - Claude Code scored slightly above pi for the same Anthropic model, mostly on
   spoken instructions. Claude Code adds about 2,000 tokens of its own context to
   each request.
@@ -201,6 +208,11 @@ Codex was as fast as pi with the same model, with a shorter tail; its startup,
 a thread and a warm-up turn on the running app server, took 0.3 seconds
 longer and overlaps your speech. pi's median was 2.26 seconds on October 9, so
 part of the difference from the table above is the hour.
+
+GPT-6 Luna at medium, side by side at 03:47 the same night, was more than
+twice as fast through Codex: a median 1.34 seconds against 3.14 through pi,
+and 1.94 against 4.25 seconds at the 90th percentile. One of Codex's 30
+corrections timed out. Its startup took 2.87 seconds, pi's 3.99.
 
 ## Transcribing while you speak
 

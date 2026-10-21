@@ -95,7 +95,7 @@ within noise.
 | **A** | Grok 4.5 | 85% | Accurate, but 2.1 s; for xAI subscribers |
 | **A** | GPT-6 Astra † | 88% | As accurate as Sol, but slower; Sol covers the same subscription |
 | **A** | Gemini 3.8 Flash | 87% | Tested on `qwen-local` drafts only. Through Vercel nothing was cached, which made it $2.64 per 1,000 dictations |
-| **B** | GPT-6 Luna, medium | 82% | Clearly behind, and the slowest at 3.6 s. At low reasoning, 77% † |
+| **B** | GPT-6 Luna, medium | 82% | Clearly behind. The slowest through pi at 3.6 s; through Codex 1.3 s, but 4 of 274 corrections timed out. At low reasoning, 77% † |
 | **B** | Grok 4.7 | 85% | Accurate, but 27 timeouts when corrections ran at once, and a slow tail |
 | **B** | Muse Spark 1.3 † | 84% | Accurate enough, but a slow tail: a tenth of corrections took over 7 s |
 | **B** | Beam † | 81% | Free on OpenCode Go for now and fast, 1.0 s, and never acted on an unsaid instruction or broke a right draft, but leaves more mistakes in; the free tier rate-limits |
