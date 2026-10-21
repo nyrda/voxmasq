@@ -69,6 +69,16 @@ def test_absent_modifiers_folder_starts_with_editable_defaults(tmp_path, monkeyp
     assert not folder.exists()
 
 
+def test_default_modifiers_leave_out_what_instructions_already_use(tmp_path):
+    folder = tmp_path / "instructions"
+    folder.mkdir()
+    (folder / "path.toml").write_text('say = ["go to"]\nat = "start"\nbefore = "x"\n')
+    (folder / "web.toml").write_text('say = ["address"]\nat = "start"\nbefore = "x"\n')
+    # A configuration that worked before modifiers still loads.
+    assert set(load(tmp_path / "config.toml").modifiers) == {"translate", "clean-up"}
+    assert {file.stem for file in (tmp_path / "modifiers").iterdir()} == {"translate", "clean-up"}
+
+
 @pytest.mark.parametrize(
     ("name", "text", "error"),
     [

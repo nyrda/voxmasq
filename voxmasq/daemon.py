@@ -22,8 +22,9 @@ from .watch import changes
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
 # The folders beside config.toml that apply when saved: their label and loader.
 FOLDERS = {
-    "instructions": ("Spoken instructions", load_files),
-    "modifiers": ("Modifiers", load_modifiers),
+    "instructions": ("Spoken instructions", lambda folder, config: load_files(folder)),
+    # Defaults seeded into a removed folder leave out what the instructions use.
+    "modifiers": ("Modifiers", lambda folder, config: load_modifiers(folder, config.instructions)),
 }
 
 
@@ -182,7 +183,7 @@ class Daemon:
                 # Recordings keep the configuration they started with.
                 async with self.lock:
                     try:
-                        files = await asyncio.to_thread(loader, folder)
+                        files = await asyncio.to_thread(loader, folder, self.config)
                         config = dataclasses.replace(self.config, **{kind: files})
                         config.validate_instructions()
                     except (OSError, ValueError) as error:

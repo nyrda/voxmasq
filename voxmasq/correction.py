@@ -867,6 +867,10 @@ class Corrector:
             # Only this chunk keeps its draft; the session answers the next one.
             chunk.error = str(error)
             return
+        if chunk.complete and spoken is not None:
+            # The modifiers heard before stay, should the model leave them out this time.
+            named = {name for name, _ in spoken}
+            spoken = [pair for pair in chunk.heard if pair[0] not in named] + spoken
         chunk.spoken = spoken
         if any(not self.modifiers[name]["stream"] for name in said):
             self.whole = True
@@ -923,8 +927,11 @@ class Corrector:
 
     def missed(self, spoken):
         """Whether a spoken modifier may not have reached all of the text: correction
-        failed, and the model reported one or `split` found one in `spoken`."""
-        return bool(self.error) and bool(self.reported or set(spoken) & set(self.modifiers))
+        failed after one was heard, or `split` matched one exactly that the model never
+        reported, so it was never applied. Modifiers that are always on apply regardless."""
+        found = set(spoken) & set(self.modifiers) - set(self.always)
+        heard = self.reported - set(self.always)
+        return bool(found - heard) or bool(self.error and (found or heard))
 
     def split(self, text):
         """Remove spoken instructions from the finished text; return it and their names."""

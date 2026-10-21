@@ -364,16 +364,35 @@ def load_files(folder):
     return table
 
 
-def seed_modifiers(folder):
+def default_modifiers(instructions):
+    """The packaged modifiers without those whose name or phrases the instructions
+    already use, so adding them never invalidates a working configuration. Raises
+    ValueError when the instructions are invalid themselves."""
+    Config(instructions=instructions).validate_instructions()
+    chosen = {}
+    for name, entry in load_files(DEFAULT_MODIFIERS).items():
+        try:
+            Config(
+                instructions=instructions, modifiers={**chosen, name: entry}
+            ).validate_instructions()
+        except ValueError:
+            continue
+        chosen[name] = entry
+    return chosen
+
+
+def seed_modifiers(folder, instructions):
     """Create an absent modifiers folder with the default modifiers. The user owns it
     afterwards: deleted files stay deleted, and deleting the folder restores them."""
     if folder.exists():
         return
+    names = default_modifiers(instructions)
     folder.parent.mkdir(parents=True, exist_ok=True)
     # Filled under a hidden name, so the folder never appears half written.
     staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}.", dir=folder.parent))
     try:
-        for source in sorted(DEFAULT_MODIFIERS.glob("*.toml")):
+        for name in names:
+            source = DEFAULT_MODIFIERS / f"{name}.toml"
             atomic_write(staging / source.name, source.read_text())
         # Fails if the folder appeared meanwhile; that one is kept.
         os.rename(staging, folder)
@@ -381,19 +400,26 @@ def seed_modifiers(folder):
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def load_modifiers(folder):
+def load_modifiers(folder, instructions):
     """Modifiers from the folder, which starts with the defaults. If it cannot be created,
-    as in a read-only configuration, the defaults apply from the package."""
-    with contextlib.suppress(OSError):
-        seed_modifiers(folder)
-    return load_files(folder if folder.exists() else DEFAULT_MODIFIERS)
+    as in a read-only configuration, the defaults apply from the package. With invalid
+    instructions the folder waits, so their error is reported instead."""
+    with contextlib.suppress(OSError, ValueError):
+        seed_modifiers(folder, instructions)
+    if folder.exists():
+        return load_files(folder)
+    try:
+        return default_modifiers(instructions)
+    except ValueError:
+        return {}
 
 
 def load(path=None):
     path = path or config_path()
+    instructions = load_files(path.parent / "instructions")
     files = {
-        "instructions": load_files(path.parent / "instructions"),
-        "modifiers": load_modifiers(path.parent / "modifiers"),
+        "instructions": instructions,
+        "modifiers": load_modifiers(path.parent / "modifiers", instructions),
     }
     if not path.exists():
         return Config(**files).validate()

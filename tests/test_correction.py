@@ -499,7 +499,8 @@ TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text i
             ["Path home Anna. ", *[""] * 18, "Projects"],
             [
                 "<text>Path /home/anna.</text>\n<instructions>\npath: Path\n</instructions>",
-                "<text>Path /home/anna/projects</text>\n<instructions>\npath: Path\n</instructions>",
+                # The model leaves the modifier out of its list this time.
+                "<text>Path /home/anna/projects</text>\n<instructions>\n</instructions>",
             ],
             [
                 "<draft>Path home Anna.</draft>",
@@ -533,21 +534,45 @@ async def test_modifiers_change_the_whole_text(
     assert rule in argv[argv.index("--system-prompt") + 1]
 
 
+HEARD = "<instructions>\ntranslate: Translate to English\n</instructions>"
+ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
+
+
 @pytest.mark.asyncio
-async def test_text_a_reported_modifier_missed_is_only_copied(tmp_path, capsys, engine, delivered):
-    # The first reply drops the modifier's phrase, so it cannot be found in the text;
-    # the second is rejected, so that chunk stays German.
-    command = engine(
-        "pi",
-        [
-            (
-                "<text>Good morning.</text>\n"
-                "<instructions>\ntranslate: Translate to English\n</instructions>"
-            ),
-            "Sure! Here you go.",
-        ],
-    )
-    deltas = ["Translate to English, guten Morgen. ", *[""] * 18, "Bis bald, send"]
+@pytest.mark.parametrize(
+    "replies, deltas, sent",
+    [
+        # Applied to all of the text: pasted, and "send" presses Enter.
+        (
+            [
+                (
+                    "<text>Translate to English, good morning, send.</text>\n"
+                    "<instructions>\ntranslate: Translate to English\nsend: send\n</instructions>"
+                )
+            ],
+            ["Translate to English, guten Morgen, send"],
+            [("clipboard", "good morning"), ENTER],
+        ),
+        # The first reply drops the modifier's phrase, so it cannot be found in the
+        # text; the second is rejected, so that chunk stays German.
+        (
+            [f"<text>Good morning.</text>\n{HEARD}", "Sure! Here you go."],
+            ["Translate to English, guten Morgen. ", *[""] * 18, "Bis bald, send"],
+            [("clipboard", "Good morning. Bis bald")],
+        ),
+        # A patch without an instruction list: the phrase is matched exactly, but
+        # the model never applied the modifier.
+        (
+            ["<patch>\n</patch>"],
+            ["Translate to English, guten Morgen, send"],
+            [("clipboard", "guten Morgen")],
+        ),
+    ],
+)
+async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
+    tmp_path, capsys, engine, delivered, replies, deltas, sent
+):
+    command = engine("pi", replies)
     await dictate(
         tmp_path,
         capsys,
@@ -558,8 +583,8 @@ async def test_text_a_reported_modifier_missed_is_only_copied(tmp_path, capsys, 
         keymasq={"session_socket": "/unused"},
         modifiers={"translate": TRANSLATE},
     )
-    # Half a translation is only copied: no paste, and no Enter for "send".
-    assert delivered == [("clipboard", "Good morning. Bis bald")]
+    # Otherwise the text is only copied: no paste, and no Enter for "send".
+    assert delivered == sent
 
 
 @pytest.mark.asyncio

@@ -21,7 +21,8 @@ instructions, as in "translate to English, guild chat, guten Morgen, send".
 Each modifier is a file in the `modifiers` folder next to `config.toml`, by
 default `~/.config/voxmasq/modifiers/`. When the folder does not exist,
 Voxmasq creates it with the four modifiers above, so you can read how they
-work and adapt them:
+work and adapt them. It leaves out any whose name or phrase one of your
+instructions already uses, so a working configuration stays valid.
 
 - Edit a file to change its phrases or its rule.
 - Delete a file to remove that modifier; it stays deleted.
@@ -81,9 +82,11 @@ To clean up every dictation, add `always = true` to `clean-up.toml`. Saying
 ## When a modifier fails
 
 If correction fails, times out, or a reply is rejected, a modifier you said
-may have changed only part of the text, or none of it. Voxmasq then only
-copies the text to the clipboard and sends nothing to the application, not
-even the keys of instructions such as "send". The overlay says Copied
+may have changed only part of the text, or none of it. The same holds when
+the model's reply named no modifier but the phrase is found exactly as
+configured. Voxmasq then only copies the text to the clipboard and sends
+nothing to the application, not even the keys of instructions such as
+"send". The overlay says Copied
 uncorrected. An `always` modifier that fails is handled like a failed
 correction: what was corrected is kept, and the rest is pasted as drafted.
 

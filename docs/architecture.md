@@ -279,7 +279,9 @@ Spoken instructions are user-written files in the `instructions` folder next to
 `modifiers` folder beside it. The one file write outside configuration
 commands seeds that folder: when it does not exist, reading the configuration
 copies the packaged defaults into a hidden folder and renames it into place,
-so it never appears half written. Copies are written as new private files, not
+so it never appears half written. Defaults whose name or phrases an existing
+instruction uses are left out, so seeding never invalidates a working
+configuration; with invalid instructions the folder is not created yet. Copies are written as new private files, not
 with the read-only modes of the Nix store. If the folder cannot be created,
 the packaged defaults apply directly.
 
@@ -382,9 +384,12 @@ quarter to four times the chunk's; otherwise it is rejected like a reply
 without a patch. A modifier with `stream = false` stops early cuts, from the
 start when it always applies, or once the first chunk's reply lists it. In
 that case the chunks already sent are dropped at stop, and the whole draft
-goes as one chunk in `<draft complete></draft>`. If correction failed in any
-chunk and a modifier was found at the start, by the model or by exact
-matching, the text is delivered to the clipboard only.
+goes as one chunk in `<draft complete></draft>`; modifiers its reply leaves
+out of its list are kept from before. The text is delivered to the clipboard
+only when a spoken modifier may have missed part of it: correction failed in
+any chunk after the model reported one or exact matching found one, or exact
+matching found one the model never reported, which it therefore never
+applied. Always-on modifiers never cause this.
 
 ### Codex app server
 
