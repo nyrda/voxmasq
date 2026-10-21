@@ -14,7 +14,7 @@ import tomli_w
 from .backends import BACKENDS
 from .instructions import BUILTIN as BUILTIN_INSTRUCTIONS
 from .instructions import merge as merge_instructions
-from .instructions import pattern
+from .instructions import pattern, words
 
 
 def config_dir():
@@ -272,11 +272,11 @@ class Config:
                 raise ValueError(f"instructions/{name}.toml needs say")
         phrases = {}
 
-        def check_phrases(label, name, say, at):
+        def check_phrases(label, name, say, at, slots=False):
             if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
                 raise ValueError(f"{label}: say must be at most 16 short phrases")
             for phrase in say:
-                want = pattern(phrase)
+                want = pattern(phrase) if slots else words(phrase)
                 if not any(want):
                     raise ValueError(f"{label}: say has a phrase without words")
                 # A slot matches any word, so phrases that can match the same words collide.
@@ -329,7 +329,7 @@ class Config:
                 raise ValueError(
                     f"{label} needs a prompt of at most 2000 characters without control characters"
                 )
-            check_phrases(label, name, entry.get("say", []), "start")
+            check_phrases(label, name, entry.get("say", []), "start", slots=True)
 
     def as_dict(self):
         """Settings stored in config.toml; instructions have their own files."""

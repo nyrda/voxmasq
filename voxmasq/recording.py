@@ -176,8 +176,8 @@ async def record(
             if text:
                 state("correcting")
                 text = await corrector.finish(current())
-                metrics.update(corrector.metrics)
                 text, spoken = corrector.split(text)
+                metrics.update(corrector.metrics)
                 if spoken:
                     metrics["instructions"] = spoken
                 # Modifiers already changed the text; only instructions affect delivery.

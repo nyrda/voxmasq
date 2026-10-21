@@ -42,7 +42,7 @@ name: phrase
 
 MODIFIERS = """
 
-Modifiers are instructions that change the text itself, and their rules override the rules above where they conflict, for example to translate or rephrase. A modifier is said at the very start of the dictation, among the instructions there, or always applies, and it covers the whole dictation. A word in braces in a phrase stands for whatever the user says in its place, and the same word in braces in the rule means that. Modifiers:
+Modifiers are instructions that change the text itself, and their rules override the rules above where they conflict, for example to translate or rephrase. A modifier is said at the very start of the dictation, among the instructions there, or always applies, and it covers the whole dictation. A word in braces in a modifier's phrase stands for whatever the user says in its place, and the same word in braces in its rule means that. Modifiers:
 {lines}
 
 Recognize modifiers like instructions, only where they are addressed to the tool, and list them in the same instruction list. A message can name the modifiers heard in earlier chunks inside <modifiers></modifiers>; they apply to the newest chunk too. A draft marked <draft complete> holds the whole dictation again and replaces the earlier chunks.
@@ -134,7 +134,8 @@ def _exact(keys, head, tail, choices, forward):
         best = None
         for name, entry in choices.items():
             for phrase in entry["say"]:
-                want = pattern(phrase)
+                # Slots are a modifier feature; instruction phrases match literally.
+                want = pattern(phrase) if "prompt" in entry else words(phrase)
                 start = head if forward else tail - len(want)
                 found = keys[start : start + len(want)]
                 matches = (

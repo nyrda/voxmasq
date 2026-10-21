@@ -366,8 +366,9 @@ edge of the corrected text, in spoken order. A reply without a usable list, a
 failed chunk, or a phrase that does not match falls back to exact matching of
 the configured phrases at that edge, longest phrase first. The model can only
 choose configured instructions; their controls come from the configuration,
-and the dictated text stays escaped or pasted. A `{word}` in a phrase matches
-any one word in exact matching.
+and the dictated text stays escaped or pasted. A `{word}` in a modifier's
+phrase matches any one word in exact matching; in an instruction's phrase it is
+a literal word.
 
 Modifiers follow the instructions in the system prompt, each with its phrases,
 whether it always applies, and its rule, which overrides the fixed rules. They
@@ -386,12 +387,14 @@ since the rule needs the whole text; with only always-on modifiers a patch is
 accepted. A modifier with `stream = false` stops early cuts, from the
 start when it always applies, or once the first chunk's reply lists it. In
 that case the chunks already sent are dropped at stop, and the whole draft
-goes as one chunk in `<draft complete></draft>`; modifiers its reply leaves
-out of its list are kept from before. The text is delivered to the clipboard
+goes as one chunk in `<draft complete></draft>`; start instructions and
+modifiers heard before are kept if its reply leaves them out of its list. The text is delivered to the clipboard
 only when a spoken modifier may have missed part of it: correction failed in
 any chunk after the model reported one or exact matching found one, or exact
 matching found one the model never reported, which it therefore never
-applied. Always-on modifiers never cause this.
+applied. Always-on modifiers never cause this. It counts as a correction
+error, so results report `correction_error` and `voxmasq correct` exits with
+status 1.
 
 ### Codex app server
 

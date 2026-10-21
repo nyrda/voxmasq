@@ -496,15 +496,21 @@ TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text i
         # Heard after a chunk went out early: the whole dictation goes again in one turn.
         (
             {"path": {"say": ["path"], "prompt": "Write it as a path.", "stream": False}},
-            ["Path home Anna. ", *[""] * 18, "Projects"],
+            ["Path, copy, home Anna. ", *[""] * 18, "Projects"],
             [
-                "<text>Path /home/anna.</text>\n<instructions>\npath: Path\n</instructions>",
-                # The model leaves the modifier out of its list this time.
-                "<text>Path /home/anna/projects</text>\n<instructions>\n</instructions>",
+                (
+                    "<text>Path, copy, /home/anna.</text>\n"
+                    "<instructions>\npath: Path\ncopy: copy\n</instructions>"
+                ),
+                # The model leaves what it heard at the start out of its list this time.
+                "<text>Path, copy, /home/anna/projects</text>\n<instructions>\n</instructions>",
             ],
             [
-                "<draft>Path home Anna.</draft>",
-                "<modifiers>\npath: Path\n</modifiers>\n<draft complete>Path home Anna. Projects.</draft>",
+                "<draft>Path, copy, home Anna.</draft>",
+                (
+                    "<modifiers>\npath: Path\n</modifiers>\n"
+                    "<draft complete>Path, copy, home Anna. Projects.</draft>"
+                ),
             ],
             "/home/anna/projects\n",
         ),
@@ -618,6 +624,18 @@ async def test_reply_for_a_chunk_a_revision_dropped_is_ignored(engine, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_correct_command_fails_when_a_spoken_modifier_was_not_applied(
+    tmp_path, capsys, engine
+):
+    # A patch without an instruction list: the phrase is matched exactly, untranslated.
+    command = engine("pi", "<patch>\n</patch>")
+    config = Config(correction={"command": command}, modifiers={"translate": TRANSLATE})
+    assert await correct(config, tmp_path / "config.toml", "Translate to English, hallo") == 1
+    out, err = capsys.readouterr()
+    assert out == "hallo\n" and "not applied" in err
+
+
+@pytest.mark.asyncio
 async def test_correct_command_applies_replacements_like_a_recording(tmp_path, capsys, engine):
     command = engine("pi", "<patch>\n</patch>\n<instructions>\n</instructions>")
     (tmp_path / "vocabulary.toml").write_text('[replacements]\n"key mask" = "Keymasq"\n')
@@ -638,6 +656,12 @@ async def test_correct_command_applies_replacements_like_a_recording(tmp_path, c
 def test_patch_applies_only_unique_exact_edits(reply, text, counts):
     draft = "a b c d" if "B C" in text else "a b a"
     assert apply_patch(draft, reply) == (text, *counts)
+
+
+def test_whole_text_can_hold_its_own_closing_tag():
+    reply = "<text>Wrap it in <text></text> tags.</text>\n<instructions>\n</instructions>"
+    text = apply_reply("Pack es in <text></text> Tags.", reply, rewrite=True)[0]
+    assert text == "Wrap it in <text></text> tags."
 
 
 def test_modified_text_can_change_length_but_not_become_an_answer():

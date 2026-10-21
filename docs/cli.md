@@ -263,7 +263,7 @@ JSON report on stderr with the engine, model, `warm_seconds` for session
 startup and warm-up, the correction metrics, `correction_tier`, the service tier
 Codex used, and `instructions`, the names of any instructions and modifiers it found. Vocabulary replacements apply to the text first,
 and terms and replacement targets are included as known terms. It does not need the daemon. Exit status is 1 when
-correction failed; the uncorrected text is still printed. It sends the text to the
+correction failed or a spoken modifier was not applied; the text is still printed. It sends the text to the
 engine's provider.
 
 `overlay` previews the overlay with synthetic speech and levels, without a

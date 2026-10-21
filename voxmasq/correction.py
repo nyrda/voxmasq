@@ -168,7 +168,8 @@ def apply_reply(chunk, reply, rewrite=False, required=False):
     patch. Return the text, the edit counts, and whether the chunk was rewritten.
 
     `required` refuses a patch: a spoken modifier's rule needs the whole text."""
-    match = re.search(r"<text>(.*?)</text>", reply, re.DOTALL)
+    # To the last closing tag, as the text itself can hold one.
+    match = re.search(r"<text>(.*)</text>", reply, re.DOTALL)
     if match and rewrite:
         text = match.group(1).strip()
         # Translation changes the length, but less than an answer or an emptied chunk.
@@ -818,9 +819,12 @@ class Corrector:
                 return
 
     def _heard(self):
-        """The modifiers the model heard in the first chunk, as `(name, phrase)` pairs."""
+        """The start instructions and modifiers the model heard in the first chunk, as
+        `(name, phrase)` pairs."""
         spoken = self.chunks[0].spoken if self.chunks else None
-        return [(name, phrase) for name, phrase in spoken or () if name in self.modifiers]
+        return [
+            (name, phrase) for name, phrase in spoken or () if self.catalog[name]["at"] == "start"
+        ]
 
     def _cut(self, end, early, complete=False, heard=None):
         text = self.cutter.text
@@ -834,13 +838,13 @@ class Corrector:
             self.chunks.append(chunk)
             self.turn = asyncio.create_task(self._correct(chunk))
 
-    @staticmethod
-    def _message(chunk):
+    def _message(self, chunk):
         message = f"<draft{' complete' if chunk.complete else ''}>{chunk.draft}</draft>"
-        if not chunk.heard:
+        heard = [(name, phrase) for name, phrase in chunk.heard if name in self.modifiers]
+        if not heard:
             return message
         # Named with every chunk, rather than left for the model to remember.
-        named = "\n".join(f"{name}: {phrase}" for name, phrase in chunk.heard)
+        named = "\n".join(f"{name}: {phrase}" for name, phrase in heard)
         return f"<modifiers>\n{named}\n</modifiers>\n{message}"
 
     async def _correct(self, chunk):
@@ -866,7 +870,7 @@ class Corrector:
         said = [n for n, _ in spoken or () if n in self.modifiers] if chunk.first else []
         self.reported.update(said)
         # Only modifiers that are always on may fall back to a patch.
-        required = bool(chunk.heard or said)
+        required = bool(said) or any(name in self.modifiers for name, _ in chunk.heard)
         try:
             chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = apply_reply(
                 chunk.draft, reply, bool(self.always) or required, required
@@ -876,9 +880,10 @@ class Corrector:
             chunk.error = str(error)
             return
         if chunk.complete and spoken is not None:
-            # The modifiers heard before stay, should the model leave them out this time.
-            named = {name for name, _ in spoken}
-            spoken = [pair for pair in chunk.heard if pair[0] not in named] + spoken
+            # What was heard at the start before stays, in its order, should the model
+            # leave some of it out this time.
+            known = {name for name, _ in chunk.heard}
+            spoken = chunk.heard + [pair for pair in spoken if pair[0] not in known]
         chunk.spoken = spoken
         if any(not self.modifiers[name]["stream"] for name in said):
             self.whole = True
@@ -942,12 +947,16 @@ class Corrector:
         return bool(found - heard) or bool(self.error and (found or heard))
 
     def split(self, text):
-        """Remove spoken instructions from the finished text; return it and their names."""
+        """Remove spoken instructions and modifiers from the finished text; return it and
+        their names. A spoken modifier that may have missed part of it is an error."""
         if not self.catalog or not text:
             return text, []
         first = self.chunks[0].spoken if self.chunks else None
         last = self.chunks[-1].spoken if self.chunks else None
-        return instructions.resolve(text, self.catalog, first, last)
+        text, spoken = instructions.resolve(text, self.catalog, first, last)
+        if self.missed(spoken) and not self.error:
+            self.error = self.metrics["correction_error"] = "A spoken modifier was not applied"
+        return text, spoken
 
     async def close(self):
         tasks = [t for t in (self.turn, self.starting) if t]

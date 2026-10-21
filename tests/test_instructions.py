@@ -3,7 +3,11 @@ import pytest
 from voxmasq.config import Config
 from voxmasq.instructions import resolve
 
-GUILD = {"guild": {"say": ["guild chat", "in guild chat"], "at": "start", "before": "<macro:G>"}}
+GUILD = {
+    "guild": {"say": ["guild chat", "in guild chat"], "at": "start", "before": "<macro:G>"},
+    # Braces are only slots in modifiers; here they are a literal word.
+    "deploy": {"say": ["deploy {target}"], "at": "start", "before": "<macro:D>"},
+}
 TRANSLATE = {"translate": {"say": ["translate to {language}"], "prompt": "Translate."}}
 
 
@@ -25,6 +29,8 @@ TRANSLATE = {"translate": {"say": ["translate to {language}"], "prompt": "Transl
         ("Copy, 🙂", None, "🙂", ["copy"]),
         # Modifiers are start phrases too; a slot matches the word said in its place.
         ("Translate to French, guild chat, hi. Send.", None, "hi.", ["translate", "guild", "send"]),
+        ("Deploy production now.", None, "Deploy production now.", []),
+        ("Deploy target, now.", None, "now.", ["deploy"]),
     ],
 )
 def test_configured_phrases_are_removed_from_their_edge(text, ends, rest, names):
