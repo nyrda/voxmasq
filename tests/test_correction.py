@@ -596,11 +596,12 @@ async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
 
 
 @pytest.mark.asyncio
-async def test_reply_for_a_chunk_a_revision_dropped_is_ignored(engine, monkeypatch):
-    # The first chunk's reply names the modifier, but arrives after a revision dropped
-    # the chunk; the whole draft's reply then names none.
+@pytest.mark.parametrize("answered", [False, True])
+async def test_replies_for_chunks_a_revision_dropped_do_not_count(engine, monkeypatch, answered):
+    # The first chunk's reply names the modifier, but a revision drops the chunk while
+    # the turn runs or after it answered; the whole draft's reply then names none.
     command = engine("pi", [f"<text>Good.</text>\n{HEARD}", "<patch>\n</patch>"])
-    monkeypatch.setenv("DELAY", "0.3")
+    monkeypatch.setenv("DELAY", "0" if answered else "0.3")
     config = Config(correction={"command": command}, modifiers={"translate": TRANSLATE})
     corrector = Corrector(config.validate().corrector())
     corrector.start()
@@ -608,7 +609,10 @@ async def test_reply_for_a_chunk_a_revision_dropped_is_ignored(engine, monkeypat
         await corrector.starting
         corrector.update("Translate to English, gut. ", 0)
         corrector.update("Translate to English, gut. ", 3)
-        await asyncio.sleep(0.1)
+        if answered:
+            await corrector.turn
+        else:
+            await asyncio.sleep(0.1)
         corrector.update("Translate to English, guten Morgen, send", 3.2)
         _, spoken = corrector.split(
             await corrector.finish("Translate to English, guten Morgen, send.")

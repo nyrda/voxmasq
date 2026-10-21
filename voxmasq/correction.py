@@ -748,8 +748,9 @@ SESSIONS = {"pi": PiSession, "claude": ClaudeSession, "codex": CodexSession}
 class Chunk:
     """A span of the draft, sent as one turn; `text` is its correction once it arrives.
 
-    `heard` holds the modifiers said in the first chunk, named again with this one;
-    a `complete` chunk is the whole dictation sent again in one turn.
+    `heard` holds the start instructions and modifiers heard in the first chunk, whose
+    modifiers are named again with this one; a `complete` chunk is the whole dictation sent again in one turn. `said` holds the
+    modifiers a first chunk's reply reported, even if the reply was then rejected.
     """
 
     start: int
@@ -763,6 +764,7 @@ class Chunk:
     applied: int = 0
     skipped: int = 0
     rewritten: bool = False
+    said: list = field(default_factory=list)
     spoken: list | None = None
     error: str | None = None
 
@@ -776,8 +778,6 @@ class Corrector:
         self.catalog = {**(settings.get("instructions") or {}), **self.modifiers}
         self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
         self.always = [name for name, entry in self.modifiers.items() if entry["always"]]
-        # Modifiers the model reported at the start, even in a reply that was then rejected.
-        self.reported = set()
         # A modifier that skips streaming gets the whole dictation in one turn at stop.
         self.whole = any(not self.modifiers[name]["stream"] for name in self.always)
         self.cutter = Cutter()
@@ -868,7 +868,7 @@ class Corrector:
                 spoken = instructions.parse(reply, self.catalog)
         # Modifiers are said at the start, so only the first chunk's list can add one.
         said = [n for n, _ in spoken or () if n in self.modifiers] if chunk.first else []
-        self.reported.update(said)
+        chunk.said = said
         # Only modifiers that are always on may fall back to a patch.
         required = bool(said) or any(name in self.modifiers for name, _ in chunk.heard)
         try:
@@ -943,7 +943,8 @@ class Corrector:
         failed after one was heard, or `split` matched one exactly that the model never
         reported, so it was never applied. Modifiers that are always on apply regardless."""
         found = set(spoken) & set(self.modifiers) - set(self.always)
-        heard = self.reported - set(self.always)
+        # From the current first chunk, so reports of chunks a revision dropped do not count.
+        heard = set(self.chunks[0].said if self.chunks else ()) - set(self.always)
         return bool(found - heard) or bool(self.error and (found or heard))
 
     def split(self, text):
