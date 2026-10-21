@@ -345,7 +345,8 @@ audio, so re-running the 91 recordings isolated the client's changes:
 
 The hints improved 18 drafts and worsened 3. They also stopped Inworld from
 starting six recordings without a term with an invented "Yeah.", "E.", or
-"T.". For comparison, `qwen-local` spelled 31 of the 37 terms right. See
+"T.". For comparison, `qwen-local` spelled 30 of the 37 terms right on its
+llama.cpp worker, 31 on qwen-asr. See
 [validation](validation.md#inworld-vocabulary-hints-and-shutdown-october-9-2026)
 for the shutdown change.
 
