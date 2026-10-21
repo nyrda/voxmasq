@@ -771,6 +771,8 @@ class Corrector:
         self.catalog = {**(settings.get("instructions") or {}), **self.modifiers}
         self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
         self.always = [name for name, entry in self.modifiers.items() if entry["always"]]
+        # Modifiers the model reported at the start, even in a reply that was then rejected.
+        self.reported = set()
         # A modifier that skips streaming gets the whole dictation in one turn at stop.
         self.whole = any(not self.modifiers[name]["stream"] for name in self.always)
         self.cutter = Cutter()
@@ -855,6 +857,7 @@ class Corrector:
                 spoken = instructions.parse(reply, self.catalog)
         # Modifiers are said at the start, so only the first chunk's list can add one.
         said = [n for n, _ in spoken or () if n in self.modifiers] if chunk.first else []
+        self.reported.update(said)
         rewrite = bool(self.always or chunk.heard or said)
         try:
             chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = apply_reply(
@@ -917,6 +920,11 @@ class Corrector:
             self._cut(end, early=False)
         if self.turn:
             await self.turn
+
+    def missed(self, spoken):
+        """Whether a spoken modifier may not have reached all of the text: correction
+        failed, and the model reported one or `split` found one in `spoken`."""
+        return bool(self.error) and bool(self.reported or set(spoken) & set(self.modifiers))
 
     def split(self, text):
         """Remove spoken instructions from the finished text; return it and their names."""

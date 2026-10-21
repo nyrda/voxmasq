@@ -28,3 +28,32 @@ def offline_tools(tmp_path_factory, monkeypatch):
     if server and server.process:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(server.process.pid, signal.SIGKILL)
+
+
+@pytest.fixture
+def delivered(monkeypatch):
+    """What reaches the clipboard and Keymasq, in order."""
+    from voxmasq import output
+
+    sent = []
+
+    async def copy(text):
+        sent.append(("clipboard", text))
+
+    class Session:
+        async def connect(self, path):
+            return self
+
+        async def request(self, payload):
+            sent.append(("keymasq", payload["text"]))
+            return {"playback_id": "test"}
+
+        async def completion(self, ident):
+            pass
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(output, "copy", copy)
+    monkeypatch.setattr(output, "Session", Session)
+    return sent

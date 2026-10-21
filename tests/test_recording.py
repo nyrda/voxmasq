@@ -186,35 +186,6 @@ async def test_revisions_recompute_vocabulary_and_training_snapshot(tmp_path):
     assert result["characters"] == 7
 
 
-@pytest.fixture
-def delivered(monkeypatch):
-    """What reaches the clipboard and Keymasq, in order."""
-    from voxmasq import output
-
-    sent = []
-
-    async def copy(text):
-        sent.append(("clipboard", text))
-
-    class Session:
-        async def connect(self, path):
-            return self
-
-        async def request(self, payload):
-            sent.append(("keymasq", payload["text"]))
-            return {"playback_id": "test"}
-
-        async def completion(self, ident):
-            pass
-
-        async def close(self):
-            pass
-
-    monkeypatch.setattr(output, "copy", copy)
-    monkeypatch.setattr(output, "Session", Session)
-    return sent
-
-
 @pytest.mark.asyncio
 @pytest.mark.parametrize("revisable", [False, True])
 async def test_with_correction_only_the_final_transcript_is_delivered(

@@ -183,7 +183,7 @@ async def record(
                 # Modifiers already changed the text; only instructions affect delivery.
                 actions = settings["instructions"]
                 chosen = [actions[name] for name in spoken if name in actions]
-                if corrector.error and any(name in settings["modifiers"] for name in spoken):
+                if corrector.missed(spoken):
                     # A modifier that missed part of the text, such as half a translation,
                     # must not reach the application; the text is only copied.
                     chosen.append({"insert": "clipboard"})

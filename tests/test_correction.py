@@ -154,15 +154,11 @@ def sample(path, seconds):
     return path
 
 
-async def dictate(
-    tmp_path, capsys, backend, correction, seconds=1, instructions=None, modifiers=None
-):
+async def dictate(tmp_path, capsys, backend, correction, seconds=1, **settings):
     config = Config(
-        output="stdout",
+        **{"output": "stdout", **settings},
         correction=correction,
         overlay={"enabled": False},
-        instructions=instructions or {},
-        modifiers=modifiers or {},
     )
     states = []
     result = await asyncio.wait_for(
@@ -535,6 +531,35 @@ async def test_modifiers_change_the_whole_text(
     argv = calls[0]["argv"]
     [rule] = [m["prompt"] for m in modifiers.values()]
     assert rule in argv[argv.index("--system-prompt") + 1]
+
+
+@pytest.mark.asyncio
+async def test_text_a_reported_modifier_missed_is_only_copied(tmp_path, capsys, engine, delivered):
+    # The first reply drops the modifier's phrase, so it cannot be found in the text;
+    # the second is rejected, so that chunk stays German.
+    command = engine(
+        "pi",
+        [
+            (
+                "<text>Good morning.</text>\n"
+                "<instructions>\ntranslate: Translate to English\n</instructions>"
+            ),
+            "Sure! Here you go.",
+        ],
+    )
+    deltas = ["Translate to English, guten Morgen. ", *[""] * 18, "Bis bald, send"]
+    await dictate(
+        tmp_path,
+        capsys,
+        Backend(deltas, final="."),
+        {"command": command},
+        seconds=4,
+        output="keymasq",
+        keymasq={"session_socket": "/unused"},
+        modifiers={"translate": TRANSLATE},
+    )
+    # Half a translation is only copied: no paste, and no Enter for "send".
+    assert delivered == [("clipboard", "Good morning. Bis bald")]
 
 
 @pytest.mark.asyncio

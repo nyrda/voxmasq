@@ -276,13 +276,19 @@ class Config:
             if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
                 raise ValueError(f"{label}: say must be at most 16 short phrases")
             for phrase in say:
-                key = (at, tuple(pattern(phrase)))
-                if not any(key[1]):
+                want = pattern(phrase)
+                if not any(want):
                     raise ValueError(f"{label}: say has a phrase without words")
-                if phrases.setdefault(key, name) != name:
-                    raise ValueError(
-                        f"Instructions {phrases[key]} and {name} share the phrase {phrase!r}"
-                    )
+                # A slot matches any word, so phrases that can match the same words collide.
+                same = phrases.setdefault((at, len(want)), [])
+                for other, owner in same:
+                    if owner != name and all(
+                        None in (a, b) or a == b for a, b in zip(want, other, strict=True)
+                    ):
+                        raise ValueError(
+                            f"Instructions {owner} and {name} share the phrase {phrase!r}"
+                        )
+                same.append((want, name))
 
         for name, entry in merge_instructions(self.instructions).items():
             label = f"instructions/{name}.toml"

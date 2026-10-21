@@ -53,7 +53,9 @@ prompt = "Rewrite the text in a formal, polite register. Keep the meaning and th
 A modifier needs `prompt`; without phrases or `always = true` it is off. A word in braces in a
 phrase, such as `{language}`, stands for whatever you say in its place, and
 the same word in `prompt` refers to it. Modifiers are said at the start like
-instructions, so a modifier cannot share a name or a phrase with one.
+instructions, so a modifier cannot share a name or a phrase with one; phrases
+that can match the same words, such as "translate to {language}" and
+"translate to English", count as shared.
 
 To clean up every dictation, add `always = true` to `clean-up.toml`. Saying
 "clean up" then changes nothing, but it is still removed from the text.

@@ -125,6 +125,11 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(modifiers={"polish": {"say": ["polish"], "prompt": "Polish it.", "at": "end"}}),
         Config(modifiers={"send": {"say": ["polish"], "prompt": "Polish it."}}),
         Config(modifiers={"polish": {"say": ["copy"], "prompt": "Polish it."}}),
+        # A slot matches any word, so these two phrases match the same words.
+        Config(
+            instructions={"en": {"say": ["translate to English"], "at": "start", "before": "x"}},
+            modifiers={"translate": {"say": ["translate to {language}"], "prompt": "Translate."}},
+        ),
     ],
 )
 def test_invalid_settings_are_rejected(config):
