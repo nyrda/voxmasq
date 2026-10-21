@@ -10,7 +10,7 @@ import time
 import uuid
 
 from .backends import BACKENDS
-from .config import load, load_instructions, runtime_dir, save
+from .config import load, load_files, load_modifiers, runtime_dir, save
 from .indicator import Indicator
 from .notifications import Notifications
 from .process import instance_lock
@@ -20,6 +20,11 @@ from .vocabulary import path_for
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
+# The folders beside config.toml that apply when saved: their label and loader.
+FOLDERS = {
+    "instructions": ("Spoken instructions", load_files),
+    "modifiers": ("Modifiers", load_modifiers),
+}
 
 
 def providers(config, correction=True):
@@ -165,9 +170,10 @@ class Daemon:
                 "error" if self.error and attempted_inference and not self.backend.ready else "idle"
             )
 
-    async def watch_instructions(self):
-        """Apply saved changes to spoken instruction files without a restart."""
-        folder = self.path.parent / "instructions"
+    async def watch_files(self, kind):
+        """Apply saved changes to spoken instruction or modifier files without a restart."""
+        label, loader = FOLDERS[kind]
+        folder = self.path.parent / kind
         # The first pass only catches edits made while the daemon started.
         announce = False
         try:
@@ -176,20 +182,20 @@ class Daemon:
                 # Recordings keep the configuration they started with.
                 async with self.lock:
                     try:
-                        instructions = await asyncio.to_thread(load_instructions, folder)
-                        config = dataclasses.replace(self.config, instructions=instructions)
+                        files = await asyncio.to_thread(loader, folder)
+                        config = dataclasses.replace(self.config, **{kind: files})
                         config.validate_instructions()
                     except (OSError, ValueError) as error:
-                        message = f"Spoken instructions not loaded: {error}"
+                        message = f"{label} not loaded: {error}"
                     else:
                         self.config = config
-                        message = "Spoken instructions loaded" if announce else None
+                        message = f"{label} loaded" if announce else None
                 if message:
                     print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
                     self.notifications.show(message)
                 announce = True
         except Exception as error:
-            message = f"Not watching spoken instructions: {error}"
+            message = f"Not watching {label.lower()}: {error}"
             print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
             self.notifications.show(message)
 
@@ -312,8 +318,13 @@ class Daemon:
                 elif "config" in request:
                     from .config import Config
 
-                    # Instructions are not sent; keep the ones just read from their files.
-                    config = Config(**request["config"], instructions=config.instructions)
+                    # Instructions and modifiers are not sent; keep the ones just read
+                    # from their files.
+                    config = Config(
+                        **request["config"],
+                        instructions=config.instructions,
+                        modifiers=config.modifiers,
+                    )
                 config.validate()
                 target = request.get("backend_name")
                 if target is not None and target != self.config.backend:
@@ -397,7 +408,7 @@ class Daemon:
             opener = asyncio.create_task(self.initialize_backend())
             self.preparing = asyncio.create_task(self.prepare_correction())
             stopper = asyncio.create_task(self.shutdown.wait())
-            watcher = asyncio.create_task(self.watch_instructions())
+            watchers = [asyncio.create_task(self.watch_files(kind)) for kind in FOLDERS]
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
                 if opener in done:
@@ -420,8 +431,9 @@ class Daemon:
             finally:
                 opener.cancel()
                 stopper.cancel()
-                watcher.cancel()
-                await asyncio.gather(opener, stopper, watcher, return_exceptions=True)
+                for watcher in watchers:
+                    watcher.cancel()
+                await asyncio.gather(opener, stopper, *watchers, return_exceptions=True)
                 server.close()
                 await server.wait_closed()
                 for client in list(self.clients):

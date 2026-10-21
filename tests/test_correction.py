@@ -12,7 +12,7 @@ from voxmasq import correction
 from voxmasq.backends import Transcript
 from voxmasq.cli import correct
 from voxmasq.config import Config
-from voxmasq.correction import apply_patch, system_prompt
+from voxmasq.correction import apply_patch, apply_reply, system_prompt
 from voxmasq.instructions import BUILTIN
 from voxmasq.recording import record
 
@@ -67,7 +67,7 @@ FAKE = {
                 turn = {"id": f"{thread}-turn-{drafts}", "status": "completed"}
                 send({"id": request["id"], "result": {"turn": {"id": turn["id"]}}})
                 reply = patch(text)
-                if text.startswith("<draft>") and os.environ.get("FAIL_TURN"):
+                if "<draft" in text and os.environ.get("FAIL_TURN"):
                     turn.update(status="failed", error={"message": os.environ["FAIL_TURN"]})
                 else:
                     item = {"type": "agentMessage", "text": reply}
@@ -90,7 +90,7 @@ COMMON = """
             f.write(json.dumps(entry) + "\\n")
     def patch(message):
         global drafts
-        if not message.startswith("<draft>"):
+        if "<draft" not in message:
             time.sleep(float(os.environ.get("WARMUP_DELAY", "0")))
             return "ready"
         time.sleep(float(os.environ.get("DELAY", "0")))
@@ -154,12 +154,15 @@ def sample(path, seconds):
     return path
 
 
-async def dictate(tmp_path, capsys, backend, correction, seconds=1, instructions=None):
+async def dictate(
+    tmp_path, capsys, backend, correction, seconds=1, instructions=None, modifiers=None
+):
     config = Config(
         output="stdout",
         correction=correction,
         overlay={"enabled": False},
         instructions=instructions or {},
+        modifiers=modifiers or {},
     )
     states = []
     result = await asyncio.wait_for(
@@ -421,6 +424,8 @@ async def test_revised_text_is_corrected_again(
         ({"command": "/nonexistent/pi"}, "", "No such file"),
         ({"timeout_seconds": 1}, "<patch></patch>", "timed out"),
         ({}, "Sure! Here is the corrected text.", "no patch"),
+        # Only a modifier allows a reply to rewrite the draft.
+        ({}, "<text>Keep this text, send.</text>", "without a modifier"),
     ],
 )
 async def test_failed_correction_delivers_the_draft_with_exact_instructions(
@@ -468,6 +473,70 @@ async def test_model_reports_spoken_instructions(
     assert '"guild chat"' in argv[argv.index("--system-prompt") + 1]
 
 
+TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text into {language}."}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "modifiers, deltas, replies, drafts, out",
+    [
+        # Said in the first chunk, then named with every later one.
+        (
+            {"translate": TRANSLATE},
+            ["Translate to English, guten Morgen. ", *[""] * 18, "Bis bald"],
+            [
+                (
+                    "<text>Translate to English, good morning.</text>\n"
+                    "<instructions>\ntranslate: Translate to English\n</instructions>"
+                ),
+                "<text>See you soon.</text>\n<instructions>\n</instructions>",
+            ],
+            [
+                "<draft>Translate to English, guten Morgen.</draft>",
+                "<modifiers>\ntranslate: Translate to English\n</modifiers>\n<draft>Bis bald.</draft>",
+            ],
+            "good morning. See you soon.\n",
+        ),
+        # Heard after a chunk went out early: the whole dictation goes again in one turn.
+        (
+            {"path": {"say": ["path"], "prompt": "Write it as a path.", "stream": False}},
+            ["Path home Anna. ", *[""] * 18, "Projects"],
+            [
+                "<text>Path /home/anna.</text>\n<instructions>\npath: Path\n</instructions>",
+                "<text>Path /home/anna/projects</text>\n<instructions>\npath: Path\n</instructions>",
+            ],
+            [
+                "<draft>Path home Anna.</draft>",
+                "<modifiers>\npath: Path\n</modifiers>\n<draft complete>Path home Anna. Projects.</draft>",
+            ],
+            "/home/anna/projects\n",
+        ),
+        # Always on without being said; without streaming, nothing goes out early.
+        (
+            {"tidy": {"prompt": "Remove filler words.", "always": True, "stream": False}},
+            ["Um, this works. ", *[""] * 18, "I think"],
+            ["<text>This works, I think.</text>\n<instructions>\n</instructions>"],
+            ["<draft>Um, this works. I think.</draft>"],
+            "This works, I think.\n",
+        ),
+    ],
+)
+async def test_modifiers_change_the_whole_text(
+    tmp_path, capsys, engine, modifiers, deltas, replies, drafts, out
+):
+    command = engine("pi", replies)
+    backend = Backend(deltas, final=".")
+    printed, _, _ = await dictate(
+        tmp_path, capsys, backend, {"command": command}, seconds=4, modifiers=modifiers
+    )
+    calls = engine.calls()
+    assert [c["message"] for c in calls[1:]] == drafts
+    assert printed == out
+    argv = calls[0]["argv"]
+    [rule] = [m["prompt"] for m in modifiers.values()]
+    assert rule in argv[argv.index("--system-prompt") + 1]
+
+
 @pytest.mark.asyncio
 async def test_correct_command_applies_replacements_like_a_recording(tmp_path, capsys, engine):
     command = engine("pi", "<patch>\n</patch>\n<instructions>\n</instructions>")
@@ -489,6 +558,15 @@ async def test_correct_command_applies_replacements_like_a_recording(tmp_path, c
 def test_patch_applies_only_unique_exact_edits(reply, text, counts):
     draft = "a b c d" if "B C" in text else "a b a"
     assert apply_patch(draft, reply) == (text, *counts)
+
+
+def test_modified_text_can_change_length_but_not_become_an_answer():
+    draft = "Was ist die Hauptstadt von Frankreich?"
+    # English is shorter than German, and other scripts shorter still.
+    translation = "法国的首都是什么？"
+    assert apply_reply(draft, f"<text>{translation}</text>", rewrite=True)[0] == translation
+    with pytest.raises(ValueError, match="too much"):
+        apply_reply(draft, "<text>Paris.</text>", rewrite=True)
 
 
 def test_patch_that_rewrites_the_dictation_is_rejected():

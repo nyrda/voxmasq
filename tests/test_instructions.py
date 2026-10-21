@@ -4,6 +4,7 @@ from voxmasq.config import Config
 from voxmasq.instructions import resolve
 
 GUILD = {"guild": {"say": ["guild chat", "in guild chat"], "at": "start", "before": "<macro:G>"}}
+TRANSLATE = {"translate": {"say": ["translate to {language}"], "prompt": "Translate."}}
 
 
 @pytest.mark.parametrize(
@@ -22,8 +23,11 @@ GUILD = {"guild": {"say": ["guild chat", "in guild chat"], "at": "start", "befor
         # Text without words is kept.
         ("🙂", None, "🙂", []),
         ("Copy, 🙂", None, "🙂", ["copy"]),
+        # Modifiers are start phrases too; a slot matches the word said in its place.
+        ("Translate to French, guild chat, hi. Send.", None, "hi.", ["translate", "guild", "send"]),
     ],
 )
 def test_configured_phrases_are_removed_from_their_edge(text, ends, rest, names):
-    catalog = Config(instructions=GUILD).validate().corrector()["instructions"]
+    settings = Config(instructions=GUILD, modifiers=TRANSLATE).validate().corrector()
+    catalog = {**settings["instructions"], **settings["modifiers"]}
     assert resolve(text, catalog, ends=ends) == (rest, names)

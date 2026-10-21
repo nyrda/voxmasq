@@ -2,15 +2,17 @@
 
 Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME`
 when set. Spoken instructions are files in the `instructions` folder beside it,
-and vocabulary is `vocabulary.toml`. The
+[modifiers](modifiers.md) are files in the `modifiers` folder, which Voxmasq
+creates with its defaults when it is missing, and vocabulary is
+`vocabulary.toml`. The
 [example configuration](../examples/config.toml) lists every key with its
 default.
 
 CLI configuration commands validate each change, save it, and apply it to an
 idle service immediately; during a recording they report busy. After editing
 `config.toml` by hand, restart the service with
-`systemctl --user restart voxmasq.service`. Instruction and vocabulary files
-apply to the next dictation when saved.
+`systemctl --user restart voxmasq.service`. Instruction, modifier, and
+vocabulary files apply to the next dictation when saved.
 
 ## Backend and microphone
 

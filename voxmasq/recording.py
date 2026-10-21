@@ -172,7 +172,7 @@ async def record(
                 print(flush=True)
         else:
             text = current().strip()
-            spoken = []
+            chosen = []
             if text:
                 state("correcting")
                 text = await corrector.finish(current())
@@ -180,8 +180,15 @@ async def record(
                 text, spoken = corrector.split(text)
                 if spoken:
                     metrics["instructions"] = spoken
+                # Modifiers already changed the text; only instructions affect delivery.
+                actions = settings["instructions"]
+                chosen = [actions[name] for name in spoken if name in actions]
+                if corrector.error and any(name in settings["modifiers"] for name in spoken):
+                    # A modifier that missed part of the text, such as half a translation,
+                    # must not reach the application; the text is only copied.
+                    chosen.append({"insert": "clipboard"})
             state("draining")
-            await output.deliver(text, [settings["instructions"][name] for name in spoken])
+            await output.deliver(text, chosen)
             if output.inserted:
                 metrics["insert"] = output.inserted
         success = True

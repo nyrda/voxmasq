@@ -186,13 +186,10 @@ async def test_revisions_recompute_vocabulary_and_training_snapshot(tmp_path):
     assert result["characters"] == 7
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("revisable", [False, True])
-async def test_with_correction_only_the_final_transcript_is_delivered(
-    tmp_path, monkeypatch, revisable
-):
+@pytest.fixture
+def delivered(monkeypatch):
+    """What reaches the clipboard and Keymasq, in order."""
     from voxmasq import output
-    from voxmasq.backends import Transcript
 
     sent = []
 
@@ -215,6 +212,17 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
 
     monkeypatch.setattr(output, "copy", copy)
     monkeypatch.setattr(output, "Session", Session)
+    return sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revisable", [False, True])
+async def test_with_correction_only_the_final_transcript_is_delivered(
+    tmp_path, delivered, revisable
+):
+    from voxmasq.backends import Transcript
+
+    sent = delivered
     path = tmp_path / "sample.wav"
     wav(path)
     backend = ColdBackend()
@@ -251,6 +259,37 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
         ("keymasq", "<shortcut:shift+insert><wait:150><enter>"),
     ]
     assert result["instructions"] == ["send"] and result["insert"] == "paste"
+
+
+@pytest.mark.asyncio
+async def test_text_a_spoken_modifier_missed_is_only_copied(tmp_path, delivered):
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        backend.emit("Translate to English, guten Morgen, send.")
+        return {}
+
+    backend.finish = finish
+    translate = {"say": ["translate to {language}"], "prompt": "Translate into {language}."}
+    result = await record(
+        Config(
+            keymasq={"session_socket": "/unused"},
+            correction={"timeout_seconds": 2},
+            modifiers={"translate": translate},
+        ),
+        backend,
+        asyncio.Event(),
+        lambda _: None,
+        sample=path,
+        fast=True,
+    )
+    # Without a correction engine, nothing was translated: neither the German text
+    # nor the Enter of "send" reaches the application.
+    assert delivered == [("clipboard", "guten Morgen")]
+    assert result["instructions"] == ["translate", "send"] and result["insert"] == "clipboard"
 
 
 @pytest.mark.asyncio

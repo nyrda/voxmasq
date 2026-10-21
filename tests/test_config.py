@@ -1,8 +1,10 @@
 import os
+import shutil
 import tomllib
 
 import pytest
 
+from voxmasq import config as settings
 from voxmasq.config import Config, api_key, atomic_write, load, save
 
 
@@ -27,12 +29,44 @@ def test_generic_backend_config_roundtrip(tmp_path):
     (folder / "guild.toml").write_text(
         'say = ["guild chat"]\nat = "start"\nbefore = "<macro:G>"\ninsert = "type"\n'
     )
+    # An existing modifiers folder is used as it is, even when empty.
+    (tmp_path / "modifiers").mkdir()
     path = tmp_path / "config.toml"
     save(config, path)
     assert load(path) == config
     assert path.stat().st_mode & 0o777 == 0o600
     # Instructions live only in their own files.
     assert "instructions" not in tomllib.loads(path.read_text())
+
+
+def test_absent_modifiers_folder_starts_with_editable_defaults(tmp_path, monkeypatch):
+    # Packaged files are read-only, as in the Nix store.
+    packaged = tmp_path / "packaged"
+    shutil.copytree(settings.DEFAULT_MODIFIERS, packaged)
+    for file in packaged.iterdir():
+        file.chmod(0o444)
+    monkeypatch.setattr(settings, "DEFAULT_MODIFIERS", packaged)
+    path = tmp_path / "home" / "config.toml"
+    folder = path.parent / "modifiers"
+    defaults = {"translate", "clean-up", "path", "address"}
+    assert set(load(path).modifiers) == defaults
+    # The copies belong to the user: deleted ones stay deleted, until the folder goes.
+    assert all(file.stat().st_mode & 0o200 for file in folder.iterdir())
+    (folder / "path.toml").unlink()
+    assert set(load(path).modifiers) == defaults - {"path"}
+    for file in folder.iterdir():
+        file.unlink()
+    assert load(path).modifiers == {}
+    shutil.rmtree(folder)
+    assert set(load(path).modifiers) == defaults
+    # A configuration folder that cannot be written still gets the defaults.
+    shutil.rmtree(folder)
+    path.parent.chmod(0o500)
+    try:
+        assert set(load(path).modifiers) == defaults
+    finally:
+        path.parent.chmod(0o700)
+    assert not folder.exists()
 
 
 @pytest.mark.parametrize(
@@ -86,6 +120,11 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"guild": {"at": "start", "before": "<macro:G>"}}),
         # Phrases must identify one instruction at their edge.
         Config(instructions={"over": {"say": ["Send"], "at": "end", "after": "<enter>"}}),
+        # Modifiers need a rule, and a name and start phrases of their own.
+        Config(modifiers={"polish": {"say": ["polish"]}}),
+        Config(modifiers={"polish": {"say": ["polish"], "prompt": "Polish it.", "at": "end"}}),
+        Config(modifiers={"send": {"say": ["polish"], "prompt": "Polish it."}}),
+        Config(modifiers={"polish": {"say": ["copy"], "prompt": "Polish it."}}),
     ],
 )
 def test_invalid_settings_are_rejected(config):

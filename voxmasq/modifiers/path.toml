@@ -1,0 +1,8 @@
+# A modifier: "path home anna projects voxmasq" pastes "/home/anna/projects/voxmasq".
+# Voxmasq put this file in your modifiers folder. Edit it, delete it, or add your
+# own beside it; saved changes apply to the next dictation. See docs/modifiers.md.
+say = ["path"]
+prompt = "The whole text is one file system path. The spoken words are its folders and file name: join them with /, starting from / unless the user starts with tilde or dot. Spoken slash, dot, dash, underscore, and tilde become characters. Use the usual spelling of well-known folders, such as Documents or .config, and lowercase otherwise."
+# A path is one unit, so it is corrected in one turn after you stop, not sentence
+# by sentence while you speak.
+stream = false

@@ -56,8 +56,9 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `vocabulary_cli.py` provides mapping commands and the terminal trainer.
 - `training.py` owns private training recordings on the daemon connection.
 - `notifications.py` sends optional desktop state notifications asynchronously.
-- `correction.py` runs the warm pi, Claude Code, or Codex session and applies its patches.
-- `instructions.py` holds the built-in spoken instructions, their prompt section, and the edge matching that removes them from the text.
+- `correction.py` runs the warm pi, Claude Code, or Codex session and applies its patches, or its whole-text replies while a modifier applies.
+- `instructions.py` holds the built-in spoken instructions, the prompt sections for instructions and modifiers, and the edge matching that removes both from the text.
+- `modifiers/` holds the default modifier files that Voxmasq copies into the user's configuration.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
@@ -274,16 +275,24 @@ Backend changes persist and apply to the running idle daemon. Configuration is
 strictly validated.
 
 Spoken instructions are user-written files in the `instructions` folder next to
-`config.toml`; Voxmasq never writes them. The daemon watches the folder and its
-parent through inotify, so the folder can be created, removed, or replaced by a
-symlink. Once events settle for 0.1 seconds, it reads every visible `.toml` file
-under the daemon lock and replaces its configuration object, so a running
-recording keeps the instructions it started with. An invalid folder keeps the
-previous instructions. A notification reports either outcome. The folder is
-also read once when the watches are in place, without a notification, to
-catch edits made while the daemon started. If watching fails, for example at
-the inotify watch limit, a notification says so and dictation continues
-without reloading.
+`config.toml`; Voxmasq never writes them. Modifiers are files in the
+`modifiers` folder beside it. The one file write outside configuration
+commands seeds that folder: when it does not exist, reading the configuration
+copies the packaged defaults into a hidden folder and renames it into place,
+so it never appears half written. Copies are written as new private files, not
+with the read-only modes of the Nix store. If the folder cannot be created,
+the packaged defaults apply directly.
+
+The daemon watches both folders and their parent through inotify, so a folder
+can be created, removed, or replaced by a symlink; a removed modifiers folder
+is seeded again. Once events settle for 0.1 seconds, it reads every visible
+`.toml` file of the changed folder under the daemon lock and replaces its
+configuration object, so a running recording keeps the instructions and
+modifiers it started with. An invalid folder keeps the previous files. A
+notification reports either outcome. Each folder is also read once when the
+watches are in place, without a notification, to catch edits made while the
+daemon started. If watching fails, for example at the inotify watch limit, a
+notification says so and dictation continues without reloading.
 Keymasq configuration and lifecycle are entirely user-owned.
 
 ## Correction pass
@@ -355,7 +364,27 @@ edge of the corrected text, in spoken order. A reply without a usable list, a
 failed chunk, or a phrase that does not match falls back to exact matching of
 the configured phrases at that edge, longest phrase first. The model can only
 choose configured instructions; their controls come from the configuration,
-and the dictated text stays escaped or pasted.
+and the dictated text stays escaped or pasted. A `{word}` in a phrase matches
+any one word in exact matching.
+
+Modifiers follow the instructions in the system prompt, each with its phrases,
+whether it always applies, and its rule, which overrides the fixed rules. They
+are start phrases: the model lists them in the same instruction list, and they
+are removed from the text like start instructions. A modifier applies to a
+chunk when it always applies or the first chunk's reply listed it; the first
+chunk's own reply counts for that chunk. Later chunks name the first chunk's
+modifiers as `name: phrase` lines in `<modifiers></modifiers>` before the
+draft, rather than relying on the model to remember them. While one applies,
+the model may reply with the whole changed chunk in `<text></text>` instead of
+a patch, keeping instruction and modifier phrases at the edges. Such a reply
+is accepted only while a modifier applies, and only when its UTF-8 length is a
+quarter to four times the chunk's; otherwise it is rejected like a reply
+without a patch. A modifier with `stream = false` stops early cuts, from the
+start when it always applies, or once the first chunk's reply lists it. In
+that case the chunks already sent are dropped at stop, and the whole draft
+goes as one chunk in `<draft complete></draft>`. If correction failed in any
+chunk and a modifier was found at the start, by the model or by exact
+matching, the text is delivered to the clipboard only.
 
 ### Codex app server
 
@@ -403,8 +432,9 @@ shortcut it waits `paste_settle_ms` before `after` controls, since applications
 read pasted text asynchronously. The last
 instruction that sets `insert` chooses paste, type, or clipboard; clipboard sends
 nothing to Keymasq. A dictation of only instructions sends just their controls
-and leaves the clipboard unchanged. Result metrics add `instructions`, the
-applied names in spoken order, and `insert`, the mode used for nonempty text.
+and leaves the clipboard unchanged. Modifiers add no controls. Result metrics
+add `instructions`, the applied instruction and modifier names in spoken order,
+and `insert`, the mode used for nonempty text.
 
 Stop enters `correcting` and waits up to `timeout_seconds` for all chunks.
 On timeout or error, corrected chunks are kept and the rest stay as drafted.
@@ -412,7 +442,8 @@ A rejected reply keeps only its own chunk as drafted; a failed session keeps
 every chunk it has not answered. Result metrics include `correction_seconds`,
 `correction_chunks`, `correction_early_chunks` (cut while recording),
 `correction_discarded_chunks` (dropped by revisions), `correction_edits`,
-`correction_skipped_edits`, `correction_tier` (Codex), and `correction_error`. The session is closed
+`correction_skipped_edits`, `correction_rewritten_chunks` (whole-text replies
+under a modifier), `correction_tier` (Codex), and `correction_error`. The session is closed
 after every recording, including cancellation. Training and empty recordings
 skip correction.
 
