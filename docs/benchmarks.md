@@ -212,7 +212,12 @@ part of the difference from the table above is the hour.
 GPT-6 Luna at medium, side by side at 03:47 the same night, was more than
 twice as fast through Codex: a median 1.34 seconds against 3.14 through pi,
 and 1.94 against 4.25 seconds at the 90th percentile. One of Codex's 30
-corrections timed out. Its startup took 2.87 seconds, pi's 3.99.
+corrections timed out. Its startup took 2.87 seconds, pi's 3.99. The tier is
+not the reason: through Codex, Luna at medium wrote no reasoning on most
+drafts, where pi's reasoned a median 40 tokens. The Fast tier made no
+difference to Luna on either engine, while for GPT-6.1 Sol it cut the median
+by about 0.4 seconds on both, from about 2.0 to 1.5 seconds over 15 drafts
+each.
 
 ## Transcribing while you speak
 

@@ -372,6 +372,45 @@
     }
    ],
    "concurrency": "Several Luna turns at once on one Codex app server stalled: in the first, parallel run 80 of 242 corrections timed out. GPT-6.1 Sol through Codex and Luna through pi did not."
+  },
+  "fast_tier_check": {
+   "description": "15 drafts one at a time per run, two alternating runs each, 2026-10-21 04:02 to 04:17 CEST; median seconds after stop.",
+   "gpt-6.1-sol low": {
+    "codex_fast": [
+     1.563,
+     1.485
+    ],
+    "codex_standard": [
+     1.904,
+     2.018
+    ],
+    "pi_fast": [
+     1.56,
+     1.559
+    ],
+    "pi_standard": [
+     1.978,
+     2.086
+    ]
+   },
+   "gpt-6-luna medium": {
+    "codex_fast": [
+     1.454
+    ],
+    "codex_standard": [
+     1.375
+    ],
+    "pi_fast": [
+     3.702
+    ],
+    "pi_standard": [
+     3.701
+    ]
+   },
+   "luna_reasoning_tokens": {
+    "codex_median": 0,
+    "pi_median": 40
+   }
   }
  }
 }
