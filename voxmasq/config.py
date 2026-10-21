@@ -414,13 +414,19 @@ def load_modifiers(folder, instructions):
         return {}
 
 
+def load_folders(directory):
+    """The instructions and modifiers in their folders beside config.toml. They are read
+    together, since each is only valid against the other."""
+    instructions = load_files(directory / "instructions")
+    return {
+        "instructions": instructions,
+        "modifiers": load_modifiers(directory / "modifiers", instructions),
+    }
+
+
 def load(path=None):
     path = path or config_path()
-    instructions = load_files(path.parent / "instructions")
-    files = {
-        "instructions": instructions,
-        "modifiers": load_modifiers(path.parent / "modifiers", instructions),
-    }
+    files = load_folders(path.parent)
     if not path.exists():
         return Config(**files).validate()
     try:

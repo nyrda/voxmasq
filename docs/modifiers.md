@@ -97,7 +97,9 @@ reply that rewrites the text is rejected. While a modifier applies, it may
 rewrite the text, so Voxmasq checks less:
 
 - A rewritten text is accepted only while a modifier applies: one that is
-  always on, or one the model reported at the start.
+  always on, or one the model reported at the start. While a modifier you
+  said applies, a reply with only small edits counts as failed, since the
+  rule needs the whole text.
 - It must stay between a quarter and four times the length of what was
   dictated, counted in UTF-8 bytes, so a translation into Chinese passes but
   an emptied text or a long answer does not. An answer of similar length

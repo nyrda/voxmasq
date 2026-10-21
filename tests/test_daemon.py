@@ -404,14 +404,9 @@ async def test_configure_keeps_instructions_and_modifiers_from_their_files(app):
     assert list(app.config.corrector()["modifiers"]) == ["polish"]
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "kind, fields",
-    [("instructions", 'at = "start"\nbefore = "x"\n'), ("modifiers", 'prompt = "x"\n')],
-)
-async def test_saved_instruction_and_modifier_files_apply_without_restart(
-    tmp_path, monkeypatch, kind, fields
-):
+@pytest.fixture
+def watching(tmp_path, monkeypatch):
+    """A daemon over the files in tmp_path, and the notifications it shows."""
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(BackendSpec, "create", lambda spec, config: FakeBackend())
     app = daemon.Daemon(
@@ -420,11 +415,24 @@ async def test_saved_instruction_and_modifier_files_apply_without_restart(
     )
     shown = []
     monkeypatch.setattr(app.notifications, "show", lambda message, **_: shown.append(message))
+    return app, shown
 
-    async def until(condition):
-        async with asyncio.timeout(2):
-            while not condition():
-                await asyncio.sleep(0.01)
+
+async def until(condition):
+    async with asyncio.timeout(2):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "kind, fields",
+    [("instructions", 'at = "start"\nbefore = "x"\n'), ("modifiers", 'prompt = "x"\n')],
+)
+async def test_saved_instruction_and_modifier_files_apply_without_restart(
+    tmp_path, watching, kind, fields
+):
+    app, shown = watching
 
     def files():
         return getattr(app.config, kind)
@@ -449,6 +457,27 @@ async def test_saved_instruction_and_modifier_files_apply_without_restart(
         assert files()["guild"]["say"] == ["guild chat"]
         file.write_text(f'say = ["clan chat"]\n{fields}')
         await until(lambda: files()["guild"]["say"] == ["clan chat"])
+    finally:
+        app.shutdown.set()
+        await task
+
+
+@pytest.mark.asyncio
+async def test_a_phrase_can_move_from_an_instruction_to_a_modifier(tmp_path, watching):
+    app, shown = watching
+    instruction = tmp_path / "instructions" / "polish.toml"
+    instruction.parent.mkdir()
+    instruction.write_text('say = ["polish"]\nat = "start"\nbefore = "x"\n')
+    (tmp_path / "modifiers").mkdir()
+    task = asyncio.create_task(app.run())
+    try:
+        await until(lambda: "polish" in app.config.instructions)
+        # Saved first, the modifier still collides with the instruction's phrase.
+        (tmp_path / "modifiers" / "tidy.toml").write_text('say = ["polish"]\nprompt = "x"\n')
+        await until(lambda: shown and "not loaded" in shown[-1])
+        instruction.unlink()
+        await until(lambda: "tidy" in app.config.modifiers)
+        assert "polish" not in app.config.instructions
     finally:
         app.shutdown.set()
         await task

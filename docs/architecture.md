@@ -288,8 +288,8 @@ the packaged defaults apply directly.
 The daemon watches both folders and their parent through inotify, so a folder
 can be created, removed, or replaced by a symlink; a removed modifiers folder
 is seeded again. Once events settle for 0.1 seconds, it reads every visible
-`.toml` file of the changed folder under the daemon lock and replaces its
-configuration object, so a running recording keeps the instructions and
+`.toml` file of both folders, since each is only valid against the other, under
+the daemon lock and replaces its configuration object, so a running recording keeps the instructions and
 modifiers it started with. An invalid folder keeps the previous files. A
 notification reports either outcome. Each folder is also read once when the
 watches are in place, without a notification, to catch edits made while the
@@ -381,7 +381,9 @@ the model may reply with the whole changed chunk in `<text></text>` instead of
 a patch, keeping instruction and modifier phrases at the edges. Such a reply
 is accepted only while a modifier applies, and only when its UTF-8 length is a
 quarter to four times the chunk's; otherwise it is rejected like a reply
-without a patch. A modifier with `stream = false` stops early cuts, from the
+without a patch. While a spoken modifier applies, a patch is rejected too,
+since the rule needs the whole text; with only always-on modifiers a patch is
+accepted. A modifier with `stream = false` stops early cuts, from the
 start when it always applies, or once the first chunk's reply lists it. In
 that case the chunks already sent are dropped at stop, and the whole draft
 goes as one chunk in `<draft complete></draft>`; modifiers its reply leaves

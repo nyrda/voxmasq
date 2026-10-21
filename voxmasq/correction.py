@@ -163,9 +163,11 @@ def apply_patch(chunk, reply):
     return text, applied, skipped
 
 
-def apply_reply(chunk, reply, rewrite=False):
+def apply_reply(chunk, reply, rewrite=False, required=False):
     """The corrected chunk: the reply's whole text while a modifier applies, else its
-    patch. Return the text, the edit counts, and whether the chunk was rewritten."""
+    patch. Return the text, the edit counts, and whether the chunk was rewritten.
+
+    `required` refuses a patch: a spoken modifier's rule needs the whole text."""
     match = re.search(r"<text>(.*?)</text>", reply, re.DOTALL)
     if match and rewrite:
         text = match.group(1).strip()
@@ -174,6 +176,8 @@ def apply_reply(chunk, reply, rewrite=False):
         if chunk and not 0.25 <= len(text.encode()) / len(chunk.encode()) <= 4:
             raise ValueError("Correction changed too much of the draft")
         return text, int(text != chunk), 0, True
+    if required:
+        raise ValueError("Correction did not apply the modifier")
     if match and "<patch>" not in reply:
         raise ValueError("Correction rewrote the draft without a modifier")
     return *apply_patch(chunk, reply), False
@@ -850,6 +854,9 @@ class Corrector:
             # The session is unusable, so later chunks keep their drafts too.
             self.error = self.error or str(error) or type(error).__name__
             return
+        if chunk not in self.chunks:
+            # A revision dropped it while its turn ran, so the reply is ignored.
+            return
         spoken = None
         if self.catalog:
             # Without a usable list, the configured phrases are matched exactly.
@@ -858,10 +865,11 @@ class Corrector:
         # Modifiers are said at the start, so only the first chunk's list can add one.
         said = [n for n, _ in spoken or () if n in self.modifiers] if chunk.first else []
         self.reported.update(said)
-        rewrite = bool(self.always or chunk.heard or said)
+        # Only modifiers that are always on may fall back to a patch.
+        required = bool(chunk.heard or said)
         try:
             chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = apply_reply(
-                chunk.draft, reply, rewrite
+                chunk.draft, reply, bool(self.always) or required, required
             )
         except ValueError as error:
             # Only this chunk keeps its draft; the session answers the next one.

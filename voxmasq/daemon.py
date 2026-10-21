@@ -10,7 +10,7 @@ import time
 import uuid
 
 from .backends import BACKENDS
-from .config import load, load_files, load_modifiers, runtime_dir, save
+from .config import load, load_folders, runtime_dir, save
 from .indicator import Indicator
 from .notifications import Notifications
 from .process import instance_lock
@@ -20,12 +20,8 @@ from .vocabulary import path_for
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
-# The folders beside config.toml that apply when saved: their label and loader.
-FOLDERS = {
-    "instructions": ("Spoken instructions", lambda folder, config: load_files(folder)),
-    # Defaults seeded into a removed folder leave out what the instructions use.
-    "modifiers": ("Modifiers", lambda folder, config: load_modifiers(folder, config.instructions)),
-}
+# The folders beside config.toml that apply when saved, and their labels.
+FOLDERS = {"instructions": "Spoken instructions", "modifiers": "Modifiers"}
 
 
 def providers(config, correction=True):
@@ -173,7 +169,7 @@ class Daemon:
 
     async def watch_files(self, kind):
         """Apply saved changes to spoken instruction or modifier files without a restart."""
-        label, loader = FOLDERS[kind]
+        label = FOLDERS[kind]
         folder = self.path.parent / kind
         # The first pass only catches edits made while the daemon started.
         announce = False
@@ -183,8 +179,9 @@ class Daemon:
                 # Recordings keep the configuration they started with.
                 async with self.lock:
                     try:
-                        files = await asyncio.to_thread(loader, folder, self.config)
-                        config = dataclasses.replace(self.config, **{kind: files})
+                        # Both folders, so a name or phrase can move from one to the other.
+                        files = await asyncio.to_thread(load_folders, self.path.parent)
+                        config = dataclasses.replace(self.config, **files)
                         config.validate_instructions()
                     except (OSError, ValueError) as error:
                         message = f"{label} not loaded: {error}"

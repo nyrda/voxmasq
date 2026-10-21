@@ -12,7 +12,7 @@ from voxmasq import correction
 from voxmasq.backends import Transcript
 from voxmasq.cli import correct
 from voxmasq.config import Config
-from voxmasq.correction import apply_patch, apply_reply, system_prompt
+from voxmasq.correction import Corrector, apply_patch, apply_reply, system_prompt
 from voxmasq.instructions import BUILTIN
 from voxmasq.recording import record
 
@@ -535,6 +535,7 @@ async def test_modifiers_change_the_whole_text(
 
 
 HEARD = "<instructions>\ntranslate: Translate to English\n</instructions>"
+HEARD_SEND = "<instructions>\ntranslate: Translate to English\nsend: send\n</instructions>"
 ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
 
 
@@ -544,12 +545,7 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
     [
         # Applied to all of the text: pasted, and "send" presses Enter.
         (
-            [
-                (
-                    "<text>Translate to English, good morning, send.</text>\n"
-                    "<instructions>\ntranslate: Translate to English\nsend: send\n</instructions>"
-                )
-            ],
+            [f"<text>Translate to English, good morning, send.</text>\n{HEARD_SEND}"],
             ["Translate to English, guten Morgen, send"],
             [("clipboard", "good morning"), ENTER],
         ),
@@ -564,6 +560,12 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
         # the model never applied the modifier.
         (
             ["<patch>\n</patch>"],
+            ["Translate to English, guten Morgen, send"],
+            [("clipboard", "guten Morgen")],
+        ),
+        # A patch while the modifier applies: its rule needs the whole text.
+        (
+            [f"<patch>\n</patch>\n{HEARD_SEND}"],
             ["Translate to English, guten Morgen, send"],
             [("clipboard", "guten Morgen")],
         ),
@@ -585,6 +587,34 @@ async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
     )
     # Otherwise the text is only copied: no paste, and no Enter for "send".
     assert delivered == sent
+
+
+@pytest.mark.asyncio
+async def test_reply_for_a_chunk_a_revision_dropped_is_ignored(engine, monkeypatch):
+    # The first chunk's reply names the modifier, but arrives after a revision dropped
+    # the chunk; the whole draft's reply then names none.
+    command = engine("pi", [f"<text>Good.</text>\n{HEARD}", "<patch>\n</patch>"])
+    monkeypatch.setenv("DELAY", "0.3")
+    config = Config(correction={"command": command}, modifiers={"translate": TRANSLATE})
+    corrector = Corrector(config.validate().corrector())
+    corrector.start()
+    try:
+        await corrector.starting
+        corrector.update("Translate to English, gut. ", 0)
+        corrector.update("Translate to English, gut. ", 3)
+        await asyncio.sleep(0.1)
+        corrector.update("Translate to English, guten Morgen, send", 3.2)
+        _, spoken = corrector.split(
+            await corrector.finish("Translate to English, guten Morgen, send.")
+        )
+    finally:
+        await corrector.close()
+    assert [c["message"] for c in engine.calls()[1:]] == [
+        "<draft>Translate to English, gut.</draft>",
+        "<draft>Translate to English, guten Morgen, send.</draft>",
+    ]
+    # Exact matching found the modifier, which no reply that counted applied.
+    assert spoken == ["translate", "send"] and corrector.missed(spoken)
 
 
 @pytest.mark.asyncio
