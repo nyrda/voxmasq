@@ -1,0 +1,416 @@
+{
+ "date": "2026-10-20",
+ "description": "Additions to results-2026-10-09.json: Codex as a correction engine, qwen-local on its llama.cpp worker, Mistral's Voxtral Mini Transcribe Realtime 3 on the same 91 recordings, more correction models with the previous prompt on six backends' drafts, and a repeat of the Claude speed test. Aggregates only; the recordings are private.",
+ "scoring": "As in results-2026-10-09.json. WER ignores case, punctuation, and number words, against the reference text after instruction matching. pass: whole text and spoken instructions right. terms_spelled: vocabulary terms said in a recording that appear exactly in its draft. after_audio_seconds: from the end of the paced audio to the final draft.",
+ "voxtral_api": [
+  {
+   "model": "voxtral-mini-transcribe-realtime-2602",
+   "context_bias": false,
+   "endpoint": "global",
+   "date": "2026-10-05",
+   "draft_wer": 9.85,
+   "draft_wer_english": 11.81,
+   "draft_wer_german": 4.48,
+   "draft_wer_with_term": 13.4,
+   "draft_wer_without_term": 7.6,
+   "draft_pass": 52.7,
+   "terms_spelled": [
+    11,
+    37
+   ],
+   "after_audio_median_seconds": 1.35,
+   "after_audio_p90_seconds": 1.48
+  },
+  {
+   "model": "voxtral-mini-transcribe-realtime-3",
+   "context_bias": false,
+   "endpoint": "global",
+   "date": "2026-10-20",
+   "draft_wer": 9.85,
+   "draft_wer_english": 11.31,
+   "draft_wer_german": 5.86,
+   "draft_wer_with_term": 14.8,
+   "draft_wer_without_term": 6.7,
+   "draft_pass": 54.9,
+   "terms_spelled": [
+    15,
+    37
+   ],
+   "after_audio_median_seconds": 2.07,
+   "after_audio_p90_seconds": 2.31,
+   "corrected_wer": 2.95,
+   "corrected_pass": 82.4
+  },
+  {
+   "model": "voxtral-mini-transcribe-realtime-3",
+   "context_bias": true,
+   "endpoint": "global",
+   "date": "2026-10-20",
+   "draft_wer": 6.354,
+   "draft_wer_english": 7.66,
+   "draft_wer_german": 2.76,
+   "draft_wer_with_term": 7.1,
+   "draft_wer_without_term": 5.9,
+   "draft_pass": 65.9,
+   "terms_spelled": [
+    35,
+    37
+   ],
+   "after_audio_median_seconds": 2.14,
+   "after_audio_p90_seconds": 2.61,
+   "corrected_wer": 2.49,
+   "corrected_pass": 82.4
+  },
+  {
+   "model": "voxtral-mini-transcribe-realtime-3",
+   "context_bias": true,
+   "endpoint": "eu",
+   "date": "2026-10-20",
+   "same_transcripts_as_global": 91,
+   "after_audio_median_seconds": 1.75,
+   "after_audio_p90_seconds": 2.01
+  }
+ ],
+ "voxtral_api_correction_note": "corrected_*: GPT-6.1 Sol, low, priority tier, with the current prompt, as the backends in results-2026-10-09.json (85.7 to 89.0% fully right).",
+ "realtime_3_vs_2602_previous_prompt": {
+  "models": [
+   "opus-5.5/low",
+   "sonnet-5.5/low",
+   "gpt-6.1-sol/low/fast",
+   "deepseek-v4.1-flash-1017/low"
+  ],
+  "pass_2602": [
+   87.9,
+   85.7,
+   85.7,
+   84.6
+  ],
+  "pass_realtime_3_context_bias": [
+   85.7,
+   81.3,
+   84.6,
+   80.2
+  ],
+  "realtime_3_better": 20,
+  "realtime_3_worse": 31,
+  "sign_test_p": 0.16
+ },
+ "correction_models_previous_prompt": {
+  "description": "One correction per draft, run in parallel, on the 546 drafts of voxtral-local, qwen-local, voxtral-api (2602), muse-api, inworld-api, and vercel-api, with the previous prompt.",
+  "models": [
+   {
+    "id": "gpt-6.1-sol/low/fast",
+    "label": "GPT-6.1 Sol, for reference",
+    "access": "ChatGPT subscription",
+    "date": "2026-10-08",
+    "wer": 2.61,
+    "pass": 87.5,
+    "instructions": 100.0,
+    "false_instructions": 1,
+    "missed_instructions": 0,
+    "broke_correct_drafts": 0,
+    "errors": 0,
+    "median_seconds": 1.85,
+    "p90_seconds": 3.05
+   },
+   {
+    "id": "deepseek-v4.1-flash/low",
+    "label": "DeepSeek V4.1 Flash, previous checkpoint",
+    "access": "OpenCode Go",
+    "date": "2026-10-08",
+    "wer": 3.27,
+    "pass": 85.5,
+    "instructions": 99.1,
+    "false_instructions": 0,
+    "missed_instructions": 1,
+    "broke_correct_drafts": 0,
+    "errors": 5,
+    "median_seconds": 2.22,
+    "p90_seconds": 3.81
+   },
+   {
+    "id": "deepseek-v4.1-flash-1017/low",
+    "label": "DeepSeek V4.1 Flash, October 17 checkpoint",
+    "access": "OpenCode Go",
+    "date": "2026-10-20",
+    "wer": 3.81,
+    "pass": 84.6,
+    "instructions": 94.7,
+    "false_instructions": 1,
+    "missed_instructions": 6,
+    "broke_correct_drafts": 1,
+    "errors": 4,
+    "median_seconds": 1.78,
+    "p90_seconds": 7.41
+   },
+   {
+    "id": "deepseek-v4.1-flash-1017/high@tensorx",
+    "label": "DeepSeek V4.1 Flash, October 17 checkpoint, high",
+    "access": "TensorX API",
+    "date": "2026-10-18",
+    "wer": 3.55,
+    "pass": 84.1,
+    "instructions": 96.5,
+    "false_instructions": 1,
+    "missed_instructions": 4,
+    "broke_correct_drafts": 0,
+    "errors": 0,
+    "median_seconds": 0.46,
+    "p90_seconds": 0.9
+   },
+   {
+    "id": "beam-free/low",
+    "label": "Beam",
+    "access": "OpenCode Go, free",
+    "date": "2026-10-20",
+    "wer": 4.57,
+    "pass": 80.6,
+    "instructions": 93.9,
+    "false_instructions": 0,
+    "missed_instructions": 7,
+    "broke_correct_drafts": 0,
+    "errors": 0,
+    "median_seconds": 0.96,
+    "p90_seconds": 2.11
+   },
+   {
+    "id": "minimax-m3.1-flash-free/low",
+    "label": "MiniMax M3.1 Flash",
+    "access": "OpenCode Go, free",
+    "date": "2026-10-20",
+    "wer": 4.77,
+    "pass": 77.3,
+    "instructions": 74.6,
+    "false_instructions": 7,
+    "missed_instructions": 22,
+    "broke_correct_drafts": 13,
+    "errors": 3,
+    "median_seconds": 3.01,
+    "p90_seconds": 6.54
+   },
+   {
+    "id": "space-bunny/low",
+    "label": "Space Bunny, MiniMax M3.1 Flash before release",
+    "access": "OpenCode Go",
+    "date": "2026-10-08",
+    "wer": 4.65,
+    "pass": 74.2,
+    "instructions": 71.9,
+    "false_instructions": 7,
+    "missed_instructions": 25,
+    "broke_correct_drafts": 12,
+    "errors": 0,
+    "median_seconds": 1.09,
+    "p90_seconds": 1.68
+   }
+  ],
+  "deepseek_checkpoints": {
+   "october_17_better": 9,
+   "october_17_worse": 14,
+   "sign_test_p": 0.41,
+   "instructions_better": 1,
+   "instructions_worse": 6,
+   "instructions_sign_test_p": 0.13
+  }
+ },
+ "claude_speed_2026_10_18": {
+  "description": "The 30 drafts and method of the 2026-10-09 speed test, one at a time, all four at once on 2026-10-18 05:08 CEST, with the prompt on main at 293ee6e. median and p90 in seconds; 2026_10_09 medians for comparison.",
+  "rows": [
+   {
+    "label": "Sonnet 5.5",
+    "access": "Anthropic API",
+    "median": 0.946,
+    "p90": 1.106,
+    "median_2026_10_09": 1.572
+   },
+   {
+    "label": "Opus 5.5",
+    "access": "Anthropic API",
+    "median": 1.374,
+    "p90": 2.921,
+    "median_2026_10_09": 1.952
+   },
+   {
+    "label": "Sonnet 5.5",
+    "access": "Claude subscription",
+    "median": 1.3,
+    "p90": 1.438,
+    "median_2026_10_09": 1.512
+   },
+   {
+    "label": "Opus 5.5",
+    "access": "Claude subscription",
+    "median": 2.018,
+    "p90": 3.071,
+    "median_2026_10_09": 2.016
+   }
+  ]
+ },
+ "qwen_local": [
+  {
+   "runtime": "qwen-asr on ROCm",
+   "date": "2026-10-05",
+   "paced": false,
+   "draft_wer": 6.91,
+   "draft_wer_english": 8.29,
+   "draft_wer_german": 3.1,
+   "draft_wer_with_term": 7.1,
+   "draft_wer_without_term": 6.8,
+   "draft_pass": 67.0,
+   "terms_spelled": [
+    31,
+    37
+   ],
+   "corrected_wer": 2.3,
+   "corrected_pass": 85.7,
+   "processing_per_audio_second": 0.21
+  },
+  {
+   "runtime": "llama.cpp worker on Vulkan",
+   "date": "2026-10-21",
+   "paced": true,
+   "gpu": "RX 7900 XT",
+   "draft_wer": 6.08,
+   "draft_wer_english": 7.16,
+   "draft_wer_german": 3.1,
+   "draft_wer_with_term": 6.6,
+   "draft_wer_without_term": 5.7,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    30,
+    37
+   ],
+   "corrected_wer": 2.21,
+   "corrected_pass": 86.8,
+   "processing_per_audio_second": 0.117,
+   "after_audio_median_seconds": 0.14,
+   "after_audio_p90_seconds": 0.25,
+   "same_drafts_as_qwen_asr": 73
+  }
+ ],
+ "qwen_local_correction_note": "corrected_*: GPT-6.1 Sol, low, priority tier, with the current prompt.",
+ "codex": {
+  "description": "GPT-6.1 Sol, low, Fast tier, through the codex engine on 2026-10-21, with the same system prompt and warm-up as the pi rows of results-2026-10-09.json. Quality: one correction per draft on the same 455 drafts, run in parallel. Speed: the same 30 drafts one at a time, side by side with pi and Claude Code on 2026-10-21 01:43 CEST.",
+  "quality": {
+   "wer": 2.8,
+   "pass": 85.9,
+   "instructions": 100.0,
+   "false_instructions": 0,
+   "missed_instructions": 0,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "median_seconds": 1.43,
+   "p90_seconds": 2.02,
+   "versus_pi": {
+    "codex_better": 2,
+    "codex_worse": 6,
+    "sign_test_p": 0.29
+   }
+  },
+  "speed": [
+   {
+    "model": "gpt-6.1-sol",
+    "engine": "codex",
+    "median": 1.478,
+    "p90": 1.955,
+    "max": 2.364,
+    "startup": 2.205
+   },
+   {
+    "model": "gpt-6.1-sol",
+    "engine": "pi",
+    "median": 1.519,
+    "p90": 2.138,
+    "max": 3.603,
+    "startup": 1.884
+   },
+   {
+    "model": "claude-sonnet-5-5",
+    "engine": "claude",
+    "median": 1.4,
+    "p90": 1.508,
+    "max": 2.149,
+    "startup": 1.74
+   }
+  ],
+  "luna": {
+   "description": "GPT-6 Luna, medium, Fast tier, through the codex engine on 2026-10-21, one correction at a time, on the 455 drafts; speed side by side with pi on 2026-10-21 03:47 CEST.",
+   "quality": {
+    "wer": 3.96,
+    "pass": 81.5,
+    "instructions": 95.8,
+    "false_instructions": 0,
+    "missed_instructions": 4,
+    "broke_correct_drafts": 2,
+    "errors": 7,
+    "timed_out_corrections": [
+     4,
+     274
+    ],
+    "versus_pi": {
+     "codex_better": 9,
+     "codex_worse": 12,
+     "sign_test_p": 0.66
+    }
+   },
+   "speed": [
+    {
+     "engine": "codex",
+     "median": 1.338,
+     "p90": 1.939,
+     "max": 20.001,
+     "timeouts": 1,
+     "startup": 2.87
+    },
+    {
+     "engine": "pi",
+     "median": 3.136,
+     "p90": 4.249,
+     "max": 5.019,
+     "timeouts": 0,
+     "startup": 3.99
+    }
+   ],
+   "concurrency": "Several Luna turns at once on one Codex app server stalled: in the first, parallel run 80 of 242 corrections timed out. GPT-6.1 Sol through Codex and Luna through pi did not."
+  },
+  "fast_tier_check": {
+   "description": "15 drafts one at a time per run, two alternating runs each, 2026-10-21 04:02 to 04:17 CEST; median seconds after stop.",
+   "gpt-6.1-sol low": {
+    "codex_fast": [
+     1.563,
+     1.485
+    ],
+    "codex_standard": [
+     1.904,
+     2.018
+    ],
+    "pi_fast": [
+     1.56,
+     1.559
+    ],
+    "pi_standard": [
+     1.978,
+     2.086
+    ]
+   },
+   "gpt-6-luna medium": {
+    "codex_fast": [
+     1.454
+    ],
+    "codex_standard": [
+     1.375
+    ],
+    "pi_fast": [
+     3.702
+    ],
+    "pi_standard": [
+     3.701
+    ]
+   },
+   "luna_reasoning_tokens": {
+    "codex_median": 0,
+    "pi_median": 40
+   }
+  }
+ }
+}

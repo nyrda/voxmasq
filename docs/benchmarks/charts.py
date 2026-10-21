@@ -1,4 +1,5 @@
-"""Render the benchmark charts in docs/images from results-2026-10-09.json.
+"""Render the benchmark charts in docs/images from results-2026-10-09.json, with the
+backends benchmarked again in results-2026-10-20.json.
 
     python3 docs/benchmarks/charts.py
 
@@ -13,6 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 DATA = json.loads((HERE / "results-2026-10-09.json").read_text())
+LATER = json.loads((HERE / "results-2026-10-20.json").read_text())
 IMAGES = HERE.parent / "images"
 
 THEMES = {
@@ -36,6 +38,7 @@ THEMES = {
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
 BACKENDS = {
     "qwen-local": "qwen-local",
+    "voxtral-api": "voxtral-api, Realtime 3",
     "muse-api": "muse-api",
     "inworld-api": "inworld-api",
     "vercel-api": "vercel-api, MAI-Transcribe-2",
@@ -82,8 +85,17 @@ def svg(width, height, title, body):
 
 
 def backends_chart():
-    # The results also hold voxtral-local, a backend Voxmasq no longer ships.
-    rows = [row for row in DATA["backends"] if row["backend"] in BACKENDS]
+    # The current runtimes and models: qwen-local on its llama.cpp worker and Realtime 3
+    # with context bias. The results also hold voxtral-local, which Voxmasq no longer ships.
+    later = {
+        "qwen-local": next(r for r in LATER["qwen_local"] if r["runtime"].startswith("llama.cpp")),
+        "voxtral-api": next(
+            r for r in LATER["voxtral_api"]
+            if r["context_bias"] and r["endpoint"] == "global" and "corrected_wer" in r
+        ),
+    }
+    rows = [*({"backend": name, **row} for name, row in later.items())]
+    rows += [row for row in DATA["backends"] if row["backend"] in BACKENDS and row["backend"] not in later]
     left, right, top, step = 210, 40, 78, 34
     width = 720
     height = top + step * len(rows) + 46

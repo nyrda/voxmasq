@@ -14,7 +14,7 @@ seconds after you stop.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.9%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.3%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.1%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.2%, 2.5%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
 </picture>
 
 ## What it fixes
@@ -58,16 +58,19 @@ speed and price decide.
 | --- | --- | --- | --- | --- | --- |
 | A ChatGPT subscription | `pi` (default) | `openai-codex/gpt-6.1-sol` (default) | 87% | 2.3 s | In your plan |
 | A Claude subscription | `claude` | `claude-sonnet-5-5` | 87% | 1.5 s | In your plan |
-| A ChatGPT subscription and Codex | `codex` | `gpt-6.1-sol` (default) | Not benchmarked | Not benchmarked | In your plan |
+| A ChatGPT subscription and Codex | `codex` | `gpt-6.1-sol` (default) | 86% | 1.5 s | In your plan |
 | An OpenRouter API key | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84 to 86% | 0.8 to 1.1 s | About $0.30 |
 | An Anthropic API key | `pi` | `anthropic/claude-sonnet-5-5` | 85% | 1.6 s | $1.24 |
 | An xAI subscription | `pi` | `xai/grok-4.5` | 85% | 2.1 s | In your plan |
 
 Subscriptions bill no tokens; corrections count toward your plan's usage
 limits. API prices are what the provider reported with a warm prompt cache.
-Codex runs the same model and prompt as pi's default. On eight short drafts,
-each run twice, it took a median 1.7 seconds after stop against 1.45 for Claude
-Code with Sonnet 5.5 on the same drafts; see
+Codex runs the same model and prompt as pi's default and scored the same
+within noise, 86% against 87%. Side by side on October 21, it took a median
+1.48 seconds after stop, pi 1.52, and Claude Code with Sonnet 5.5 1.40, and
+its slowest of 30 corrections took 2.4 seconds against pi's 3.6. pi's 2.3
+seconds above is from October 9; see
+[benchmarks](benchmarks.md#speed-and-price) and
 [validation](validation.md#codex-correction-engine-october-21-2026).
 
 <picture>
@@ -78,29 +81,31 @@ Code with Sonnet 5.5 on the same drafts; see
 ### Tiers
 
 Every model that was benchmarked, ranked by accuracy, spoken instructions,
-reliability, and speed. Models marked † were measured on October 5 to 8 with
-the previous prompt, on six backends' drafts; the current prompt scored up
-to 3 points lower on the models tested with both, within noise.
+reliability, and speed. Models marked † were measured on October 5 to 8, or
+on October 18 to 20, with the previous prompt, on six backends' drafts; the
+current prompt scored up to 3 points lower on the models tested with both,
+within noise.
 
 | Tier | Model | Fully right | Why |
 | --- | --- | --- | --- |
-| **S** | GPT-6.1 Sol | 87% | Every instruction right, never broke a right draft, no errors. The default |
+| **S** | GPT-6.1 Sol | 86 to 87% | Every instruction right, never broke a right draft, no errors, through pi or Codex. The default |
 | **S** | Sonnet 5.5 | 85 to 87% | As accurate, and faster than Opus. Slightly better through Claude Code than pi |
 | **S** | Opus 5.5 | 86 to 87% | As accurate as Sonnet, but slower and dearer; fine if you have it |
-| **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers |
+| **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers. Its October 17 checkpoint scored the same † |
 | **A** | Grok 4.5 | 85% | Accurate, but 2.1 s; for xAI subscribers |
 | **A** | GPT-6 Astra † | 88% | As accurate as Sol, but slower; Sol covers the same subscription |
 | **A** | Gemini 3.8 Flash | 87% | Tested on `qwen-local` drafts only. Through Vercel nothing was cached, which made it $2.64 per 1,000 dictations |
-| **B** | GPT-6 Luna, medium | 82% | Clearly behind, and the slowest at 3.6 s. At low reasoning, 77% † |
+| **B** | GPT-6 Luna, medium | 82% | Clearly behind. The slowest through pi at 3.6 s; through Codex 1.3 s, but 4 of 274 corrections timed out. At low reasoning, 77% † |
 | **B** | Grok 4.7 | 85% | Accurate, but 27 timeouts when corrections ran at once, and a slow tail |
 | **B** | Muse Spark 1.3 † | 84% | Accurate enough, but a slow tail: a tenth of corrections took over 7 s |
+| **B** | Beam † | 81% | Free on OpenCode Go for now and fast, 1.0 s, and never acted on an unsaid instruction or broke a right draft, but leaves more mistakes in; the free tier rate-limits |
 | **C** | DeepSeek V4 Pro † | 84% | 27 errors and timeouts; a tenth took over 14 s |
 | **C** | MiMo V2.6 Pro † | 82% | 20 errors and timeouts, 5 s median |
 | **C** | GLM 5.3 † | 81% | Broke 8 drafts that were right, and acted on 6 instructions nobody said |
 | **C** | GLM 5.3 Flash † | 81% | Broke 5 drafts that were right, 10 errors |
 | **D** | Haiku 5.5 | 77% | Acted on 10 instructions nobody said, and more reasoning did not help |
 | **D** | Mistral Large 4 † | 77% | Acted on 12 instructions nobody said |
-| **D** | Space Bunny † | 74% | Broke 12 drafts that were right, missed a quarter of the instructions |
+| **D** | MiniMax M3.1 Flash † | 74 to 77% | Broke 12 to 13 drafts that were right and missed a quarter of the instructions, as Space Bunny before its release and free on OpenCode Go |
 | **D** | Step 5 Preview † | 77% | 95 errors and timeouts |
 
 An instruction acted on but never said runs its action anyway: a false "send"
@@ -246,9 +251,9 @@ affects OpenAI models, so it can stay.
 Recognition adds little: the speech backends
 [transcribe while you speak](benchmarks.md#transcribing-while-you-speak), so
 the draft is done a fraction of a second after stop with `qwen-local`,
-Muse, and Vercel; `voxtral-api`, with its previous model, and `inworld-api`
-took a median 1.35 and 2.3 seconds to finalize theirs. The engine starts
-with the recording, together with a short warm-up request.
+Muse, and Vercel; `voxtral-api` and `inworld-api` took a median 1.8 to 2.1
+and 2.3 seconds to finalize theirs. The engine starts with the recording,
+together with a short warm-up request.
 Process startup, login, and the connection happen while you speak, so they
 only add to the wait for dictations shorter than that startup, about 1 to 3
 seconds. Codex's app server starts with the service instead, which saves
