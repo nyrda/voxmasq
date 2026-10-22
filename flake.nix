@@ -143,6 +143,10 @@
           qwen-cuda-runtime = qwenCudaRuntime;
           qwen-model = qwenModel;
           sample = pkgs.callPackage ./nix/sample.nix { };
+          # Test speech for agents and validation, not part of the app.
+          tts = pkgs.callPackage ./nix/tts.nix {
+            inherit (qwenRuntime) llama driverFiles;
+          };
         }
       );
       devShells = eachSystem (

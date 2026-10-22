@@ -124,6 +124,45 @@ A live API check is an explicit paid operation using the configured account:
 nix run .#api -- demo --sample ./result-sample --fast
 ```
 
+## Generated speech
+
+`nix run .#tts` speaks any text with Qwen3-TTS 1.7B, run by `llama-tts` from the
+same pinned llama.cpp as the worker, and writes mono 16-bit WAV for
+`demo --sample`. Use it for test phrases, spoken instructions, vocabulary, and
+languages that the pinned sample does not cover, instead of improvising a
+speech synthesizer. The first run builds `llama-tts` and fetches 2.3 GB of
+weights:
+
+```sh
+nix run .#tts -- "Open Keymasq on the second monitor, then send it." -o speech.wav
+nix run . -- demo --sample speech.wav --no-correction
+nix run .#tts -- --lang de "Öffne das Terminal und schicken." -o de.wav
+nix run .#tts -- --rate 24000 "Muse expects 24 kHz by default." -o muse.wav
+```
+
+The text can also come from standard input. A clip takes about half its length
+to generate on a Vulkan GPU and about its length on CPU only. The default seed
+makes runs repeat the same speech on one device, and `--seed` varies the
+delivery.
+
+`--speaker FILE` clones the voice of a recording, wav or mp3. Without it, the
+tool clones `VOXMASQ_TTS_SPEAKER`, then the first of
+`~/.local/share/voxmasq/tts-speaker-LANG.wav` for the `--lang` code and
+`~/.local/share/voxmasq/tts-speaker.wav` that exists, and otherwise uses the
+model's own voice. To test with your own voice, record ten to thirty seconds of
+ordinary speech once, and per language if your voice differs between them:
+
+```sh
+mkdir -p ~/.local/share/voxmasq
+pw-record --rate 16000 --channels 1 ~/.local/share/voxmasq/tts-speaker.wav
+pw-record --rate 16000 --channels 1 ~/.local/share/voxmasq/tts-speaker-de.wav
+```
+
+Generated speech is cleaner than a microphone in a room, and a cloned voice
+approximates accent and pitch rather than reproducing them. It complements
+recordings of real dictation and does not replace them. Keep personal speaker
+recordings out of the repository.
+
 ## qwen-local on CUDA
 
 The `#qwen-cuda` package builds the same worker with llama.cpp's CUDA backend,

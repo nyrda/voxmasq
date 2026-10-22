@@ -77,3 +77,8 @@ for lifecycle and protocol details.
   For packaging or native changes, also run `nix build . .#api .#qwen-cuda`.
 - Keep verification proportional. Documentation-only edits need a diff review.
   Live inference and desktop checks are described in `docs/validation.md`.
+- For speech samples, use `nix run .#tts -- "TEXT" -o FILE.wav` rather than
+  another synthesizer. It speaks the text with local Qwen3-TTS in the user's
+  cloned voice from `~/.local/share/voxmasq/tts-speaker[-LANG].wav` when
+  present, and `--lang de` switches language. See "Generated speech" in
+  `docs/validation.md`.

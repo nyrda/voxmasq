@@ -51,5 +51,7 @@ jobs:
       # Only the Vulkan worker is prebuilt; #qwen-cuda compiles locally, which
       # takes far longer than the runner allows, so it is only evaluated. The
       # local packages add a runtime and a 2.8 GB model to the API package's
-      # wrapper; evaluate them without downloading the model.
-      - run: nix build . .#qwen-cuda .#qwen-cuda-runtime --dry-run
+      # wrapper; evaluate them without downloading the model. The #tts test
+      # tool compiles llama-tts and fetches 2.3 GB of weights, so it is only
+      # evaluated too.
+      - run: nix build . .#qwen-cuda .#qwen-cuda-runtime .#tts --dry-run
