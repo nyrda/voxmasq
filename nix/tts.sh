@@ -83,10 +83,16 @@ done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# The model's 32K context needs about 6 GB of VRAM, 8K needs 3 GB. Each frame
+# is 80 ms, so 6000 frames allow 8 minutes of speech, and llama-tts stops at
+# 512 frames without -n.
+frames=6000
 args=(
   -m "$model/Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf"
   -mm "$model/mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf"
   -ngl 99
+  -c 8192
+  -n "$frames"
   --seed "$seed"
   --tts-lang "$lang"
   -p "$text"
@@ -98,6 +104,10 @@ args=(
 if ! llama-tts "${args[@]}" >"$work/log" 2>&1; then
   cat "$work/log" >&2
   echo "voxmasq-tts: llama-tts failed" >&2
+  exit 1
+fi
+if grep -q "generated $frames frames" "$work/log"; then
+  echo "voxmasq-tts: the text needs more than 8 minutes of speech, split it" >&2
   exit 1
 fi
 sox "$work/speech.wav" -r "$rate" -c 1 -b 16 -e signed-integer -t wav "$output"
