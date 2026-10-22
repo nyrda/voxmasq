@@ -8,6 +8,8 @@ Voxmasq's own code is MIT-licensed. Dependencies retain their upstream licenses.
 | qwen-asr, streaming method | [924694251d9e0f18e5d86bbd06aa3ab5f870002d](https://github.com/antirez/qwen-asr/tree/924694251d9e0f18e5d86bbd06aa3ab5f870002d) | [MIT](native/LICENSE.qwen-asr), copyright Salvatore Sanfilippo |
 | Qwen3-ASR 1.7B | [Qwen model card](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | [Apache 2.0](native/LICENSE.model) |
 | Q8_0 and bf16 GGUF conversion | [ggml-org revision 36a678687ba7d07a74ca70ccb0e36902e005fb80](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/tree/36a678687ba7d07a74ca70ccb0e36902e005fb80) | Converted derivative of the model above |
+| Qwen3-TTS 1.7B Base (`#tts` test tool only) | [Qwen model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Apache 2.0 |
+| Q8_0 GGUF conversion (`#tts` test tool only) | [ggml-org revision ca27d74bc954b73dadab5b71ca265d87fc861a7c](https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF/tree/ca27d74bc954b73dadab5b71ca265d87fc861a7c) | Converted derivative of the model above |
 
 The model's weights are converted and quantized by the GGUF publisher.
 Voxmasq fetches the Q8_0 decoder and the bf16 audio encoder unchanged with
@@ -23,6 +25,10 @@ The optional benchmark sample is an 11-second excerpt of John F. Kennedy's 1961
 inaugural address. Its existing test-file source and checksum are pinned in
 `nix/sample.nix`. It is fetched only for explicit validation, not installed with
 the app.
+
+The `#tts` test tool builds llama.cpp's `llama-tts` from the same pinned commit,
+unmodified, and fetches the Qwen3-TTS GGUF files above with fixed checksums.
+It is not part of the app's packages and is not installed with them.
 
 The experimental `#qwen-cuda` package builds the same worker with llama.cpp's
 CUDA backend and NVIDIA's CUDA toolkit. Its worker links the CUDA runtime and

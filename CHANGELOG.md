@@ -58,6 +58,8 @@ First public release.
   systemd user service, NixOS and Home Manager modules, and prebuilt inference
   runtimes from the `nyrda.cachix.org` binary cache. Models come from Hugging
   Face with pinned checksums.
+- `nix run .#tts` speaks text with Qwen3-TTS 1.7B on the pinned llama.cpp,
+  optionally in a cloned voice, and writes WAV samples for `demo --sample`.
 - Documentation of the correction pass, tier lists of the speech backends and
   correction models, and benchmarks of each, including transcribing while you
   speak against transcribing after you stop.

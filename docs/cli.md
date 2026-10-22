@@ -222,6 +222,10 @@ voxmasq demo --no-correction
 voxmasq doctor
 ```
 
+From the repository, `nix run .#tts -- "TEXT" -o speech.wav` generates a
+sample from text, optionally in a cloned voice. See
+[generated speech](validation.md#generated-speech).
+
 The interactive demo uses Enter to start and stop. Timings, prompts, and the
 uncorrected draft, as `Draft: ...`, go to stderr; the final text goes to stdout.
 The demo shows the overlay and runs the correction pass when they are enabled.
