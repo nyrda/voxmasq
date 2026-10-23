@@ -146,8 +146,9 @@ as "Translate the text into English". Quote values with spaces:
 
 Instructions and modifiers without phrases can be chosen too, such as the
 built-in `paste`. Spoken instructions still apply on top, and a spoken insert
-mode wins over a chosen one. A chosen modifier applies like one with
-`always = true`. A recording that heard nothing sends nothing, so chosen
+mode wins over a chosen one. A chosen modifier applies like a spoken one: it
+is named to the model with every sentence, and a reply that does not rewrite
+the text counts as failed. A recording that heard nothing sends nothing, so chosen
 controls such as Enter never play on their own. Unknown names, or `--with`
 while correction is off, are rejected before recording starts. The choices
 last for this dictation only. Bind them in Keymasq profiles to choose per

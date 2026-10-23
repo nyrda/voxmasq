@@ -232,7 +232,13 @@ class Config:
                 raise ValueError(f"{name} needs a value for each slot: {example}")
             # The rule then says exactly what to do; nothing is left for the model to guess.
             rule = SLOT.sub(lambda m, given=given: given[m.group()[1:-1]], rule)
-            modifiers[name] = {**self.modifiers[name], "prompt": rule, "always": True}
+            # Chosen like said: named with every chunk, and a reply must apply it.
+            modifiers[name] = {
+                **self.modifiers[name],
+                "prompt": rule,
+                "always": True,
+                "chosen": True,
+            }
         config = dataclasses.replace(self, modifiers=modifiers)
         if correction is not None:
             config.correction = {**self.correction, "enabled": correction}

@@ -778,6 +778,8 @@ class Corrector:
         self.catalog = {**(settings.get("instructions") or {}), **self.modifiers}
         self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
         self.always = [name for name, entry in self.modifiers.items() if entry["always"]]
+        # Modifiers chosen at start, which apply as if said.
+        self.chosen = [name for name, entry in self.modifiers.items() if entry.get("chosen")]
         # A modifier that skips streaming gets the whole dictation in one turn at stop.
         self.whole = any(not self.modifiers[name]["stream"] for name in self.always)
         self.cutter = Cutter()
@@ -841,6 +843,7 @@ class Corrector:
     def _message(self, chunk):
         message = f"<draft{' complete' if chunk.complete else ''}>{chunk.draft}</draft>"
         heard = [(name, phrase) for name, phrase in chunk.heard if name in self.modifiers]
+        heard += [(name, "chosen without words") for name in self.chosen]
         if not heard:
             return message
         # Named with every chunk, rather than left for the model to remember.
@@ -870,7 +873,9 @@ class Corrector:
         said = [n for n, _ in spoken or () if n in self.modifiers] if chunk.first else []
         chunk.said = said
         # Only modifiers that are always on may fall back to a patch.
-        required = bool(said) or any(name in self.modifiers for name, _ in chunk.heard)
+        required = bool(said or self.chosen) or any(
+            name in self.modifiers for name, _ in chunk.heard
+        )
         try:
             text, applied, skipped, rewritten = apply_reply(
                 chunk.draft, reply, bool(self.always) or required, required
