@@ -104,7 +104,8 @@ rewrite the text, so Voxmasq checks less:
   phrase, after at most two words that lead into it, such as "okay" in
   "Okay, translate to English, …". Those words are removed with the phrase.
   Further into the text, the phrase is text, so a reply that applied it
-  anyway is rejected and the dictation is pasted as you said it.
+  anyway is rejected and the dictation is pasted as you said it. A rewrite
+  that drops a phrase you said at the start counts as failed.
 - It must stay between a quarter and four times the length of what was
   dictated, counted in UTF-8 bytes, so a translation into Chinese passes but
   an emptied text or a long answer does not. An answer of similar length

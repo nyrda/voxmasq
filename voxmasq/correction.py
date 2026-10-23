@@ -879,18 +879,25 @@ class Corrector:
             # Only this chunk keeps its draft; the session answers the next one.
             chunk.error = str(error)
             return
-        starts = [pair for pair in spoken or () if self.catalog[pair[0]]["at"] == "start"]
-        if said and not instructions.leads(text, starts):
-            # A modifier counts only at the start, after at most a short lead-in; further
-            # in, its words are text, so its rewrite is dropped and the chunk keeps its draft.
-            chunk.said = []
+        # What was heard at the start before stays, in its order, should the model leave
+        # some of it out this time.
+        known = {name for name, _ in chunk.heard}
+        starts = chunk.heard + [
+            pair
+            for pair in spoken or ()
+            if self.catalog[pair[0]]["at"] == "start" and pair[0] not in known
+        ]
+        modified = chunk.first and any(name in self.modifiers for name, _ in starts)
+        if modified and not instructions.leads(text, starts):
+            # A modifier counts only at the start, after at most a short lead-in, and its
+            # rewrite keeps the words said there; otherwise the chunk keeps its draft.
+            if not instructions.leads(chunk.draft, starts):
+                # Further in, its words were text, so the report does not count.
+                chunk.said = []
             chunk.error = "Correction applied a modifier that was not said at the start"
             return
         chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = text, applied, skipped, rewritten
         if chunk.complete and spoken is not None:
-            # What was heard at the start before stays, in its order, should the model
-            # leave some of it out this time.
-            known = {name for name, _ in chunk.heard}
             spoken = chunk.heard + [pair for pair in spoken if pair[0] not in known]
         chunk.spoken = spoken
         if any(not self.modifiers[name]["stream"] for name in said):
@@ -951,8 +958,11 @@ class Corrector:
         failed after one was heard, or `split` matched one exactly that the model never
         reported, so it was never applied. Modifiers that are always on apply regardless."""
         found = set(spoken) & set(self.modifiers) - set(self.always)
-        # From the current first chunk, so reports of chunks a revision dropped do not count.
-        heard = set(self.chunks[0].said if self.chunks else ()) - set(self.always)
+        # From the current first chunk, so reports of chunks a revision dropped do not count;
+        # a resent whole dictation carries what the chunks it replaced heard.
+        first = self.chunks[0] if self.chunks else None
+        heard ={*first.said, *(n for n, _ in first.heard)} if first else set()
+        heard = heard & set(self.modifiers) - set(self.always)
         return bool(found - heard) or bool(self.error and (found or heard))
 
     def split(self, text):

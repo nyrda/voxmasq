@@ -569,6 +569,13 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
             ["Translate to English, guten Morgen, send"],
             [("clipboard", "guten Morgen")],
         ),
+        # The phrase follows a lead-in the exact match cannot skip, and the rewrite
+        # drops it, so the report is all that shows the modifier was said.
+        (
+            [f"<text>Good morning, send.</text>\n{HEARD_SEND}"],
+            ["Okay, translate to English, guten Morgen, send"],
+            [("clipboard", "Okay, translate to English, guten Morgen")],
+        ),
         # A patch while the modifier applies: its rule needs the whole text.
         (
             [f"<patch>\n</patch>\n{HEARD_SEND}"],
@@ -593,6 +600,33 @@ async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
     )
     # Otherwise the text is only copied: no paste, and no Enter for "send".
     assert delivered == sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "resent",
+    [
+        # The resent dictation's turn fails before it names anything.
+        "Sure! Here you go.",
+        # Or it rewrites the text without the phrases said at the start.
+        "<text>/home/anna/projects, send.</text>\n<instructions>\nsend: send\n</instructions>",
+    ],
+)
+async def test_a_resent_dictation_keeps_the_modifiers_heard_before(
+    tmp_path, capsys, engine, delivered, resent
+):
+    first = "<text>Okay, path, /home/anna.</text>\n<instructions>\npath: path\n</instructions>"
+    await dictate(
+        tmp_path,
+        capsys,
+        Backend(["Okay, path, home Anna. ", *[""] * 18, "Projects, send"], final="."),
+        {"command": engine("pi", [first, resent])},
+        seconds=4,
+        output="keymasq",
+        keymasq={"session_socket": "/unused"},
+        modifiers={"path": {"say": ["path"], "prompt": "Write it as a path.", "stream": False}},
+    )
+    assert delivered == [("clipboard", "Okay, path, home Anna. Projects")]
 
 
 @pytest.mark.asyncio
