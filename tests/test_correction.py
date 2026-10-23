@@ -555,12 +555,12 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
             ["Translate to English, guten Morgen, send"],
             [("clipboard", "good morning"), ENTER],
         ),
-        # The first reply drops the modifier's phrase, so it cannot be found in the
-        # text; the second is rejected, so that chunk stays German.
+        # The first reply drops the modifier's phrase, so its rewrite is rejected; the
+        # phrase is then matched exactly, and the text stays German.
         (
             [f"<text>Good morning.</text>\n{HEARD}", "Sure! Here you go."],
             ["Translate to English, guten Morgen. ", *[""] * 18, "Bis bald, send"],
-            [("clipboard", "Good morning. Bis bald")],
+            [("clipboard", "guten Morgen. Bis bald")],
         ),
         # A patch without an instruction list: the phrase is matched exactly, but
         # the model never applied the modifier.
@@ -593,6 +593,36 @@ async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
     )
     # Otherwise the text is only copied: no paste, and no Enter for "send".
     assert delivered == sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "said, sent",
+    [
+        # A short lead-in the model leaves out of its quote goes with the phrase.
+        ("Okay, translate to English", "good morning"),
+        # Further in, the phrase is text: the rewrite is dropped, the draft pasted.
+        (
+            "Okay so then translate to English",
+            "Okay so then translate to English, guten Morgen",
+        ),
+    ],
+)
+async def test_a_modifier_phrase_counts_only_at_the_start(
+    tmp_path, capsys, engine, delivered, said, sent
+):
+    command = engine("pi", f"<text>{said}, good morning, send.</text>\n{HEARD_SEND}")
+    await dictate(
+        tmp_path,
+        capsys,
+        Backend([f"{said}, guten Morgen, send"], final="."),
+        {"command": command},
+        output="keymasq",
+        keymasq={"session_socket": "/unused"},
+        modifiers={"translate": TRANSLATE},
+    )
+    # Either way the text is pasted, and "send" presses Enter.
+    assert delivered == [("clipboard", sent), ENTER]
 
 
 @pytest.mark.asyncio

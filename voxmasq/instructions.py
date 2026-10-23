@@ -25,6 +25,8 @@ TOKEN = re.compile(f"{SLOT.pattern}|{WORD.pattern}")
 # Separators left behind where an instruction was removed.
 LEADING = " \t.,;:!?…–—"
 TRAILING = " \t,;:–—"
+# Words a reported start phrase may follow; they are removed with it.
+LEAD_IN = 2
 
 PROMPT = """
 
@@ -117,14 +119,27 @@ def _quoted(keys, head, tail, reported, forward):
     for name, phrase in reported if forward else reversed(reported):
         want = words(phrase)
         start = head if forward else tail - len(want)
+        if forward and not names:
+            # The model may quote the first start phrase without its lead-in, such as
+            # "okay"; the lead-in goes with it.
+            start = next(
+                (s for s in range(head, head + LEAD_IN + 1) if keys[s : s + len(want)] == want),
+                head,
+            )
         if start < head or keys[start : start + len(want)] != want:
             return None
         names.append(name)
         if forward:
-            head += len(want)
+            head = start + len(want)
         else:
             tail -= len(want)
     return (head if forward else tail), names if forward else names[::-1]
+
+
+def leads(text, reported):
+    """Whether text starts with the reported `(name, phrase)` pairs, in order."""
+    keys = words(text)
+    return _quoted(keys, 0, len(keys), reported, True) is not None
 
 
 def _exact(keys, head, tail, choices, forward):

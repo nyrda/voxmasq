@@ -872,13 +872,21 @@ class Corrector:
         # Only modifiers that are always on may fall back to a patch.
         required = bool(said) or any(name in self.modifiers for name, _ in chunk.heard)
         try:
-            chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = apply_reply(
+            text, applied, skipped, rewritten = apply_reply(
                 chunk.draft, reply, bool(self.always) or required, required
             )
         except ValueError as error:
             # Only this chunk keeps its draft; the session answers the next one.
             chunk.error = str(error)
             return
+        starts = [pair for pair in spoken or () if self.catalog[pair[0]]["at"] == "start"]
+        if said and not instructions.leads(text, starts):
+            # A modifier counts only at the start, after at most a short lead-in; further
+            # in, its words are text, so its rewrite is dropped and the chunk keeps its draft.
+            chunk.said = []
+            chunk.error = "Correction applied a modifier that was not said at the start"
+            return
+        chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = text, applied, skipped, rewritten
         if chunk.complete and spoken is not None:
             # What was heard at the start before stays, in its order, should the model
             # leave some of it out this time.

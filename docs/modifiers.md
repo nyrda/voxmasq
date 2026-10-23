@@ -100,6 +100,11 @@ rewrite the text, so Voxmasq checks less:
   always on, or one the model reported at the start. While a modifier you
   said applies, a reply with only small edits counts as failed, since the
   rule needs the whole text.
+- A reported modifier counts only if the rewritten text starts with its
+  phrase, after at most two words that lead into it, such as "okay" in
+  "Okay, translate to English, …". Those words are removed with the phrase.
+  Further into the text, the phrase is text, so a reply that applied it
+  anyway is rejected and the dictation is pasted as you said it.
 - It must stay between a quarter and four times the length of what was
   dictated, counted in UTF-8 bytes, so a translation into Chinese passes but
   an emptied text or a long answer does not. An answer of similar length
@@ -117,7 +122,8 @@ rewrite the text, so Voxmasq checks less:
 - When correction fails and phrases are matched exactly, a word in braces
   matches one word. The model also hears longer values, such as "Brazilian
   Portuguese".
-- Modifiers are only recognized at the start. Said at the end, they are text.
+- Modifiers are only recognized at the start, where the model may count a
+  word or two such as "okay" as leading into them. At the end, they are text.
 - Each modifier's rule goes to the correction engine's provider with every
   dictation.
 - The [benchmark](benchmarks.md) does not cover modifiers yet; see
