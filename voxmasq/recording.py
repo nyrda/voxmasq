@@ -51,7 +51,7 @@ async def record(
     if sink is not None:
         output = sink
     else:
-        output = LiveOutput(config) if live else Output(config)
+        output = LiveOutput(config, (chosen or {}).values()) if live else Output(config)
 
     def current():
         return snapshot if snapshot is not None else draft
@@ -168,7 +168,10 @@ async def record(
             if sink is None:
                 output.finish_dictation()
             state("draining")
-            await output.drain()
+            if sink is None:
+                await output.play_after()
+            else:
+                await output.drain()
             if sink is None and config.output == "stdout":
                 print(flush=True)
         else:

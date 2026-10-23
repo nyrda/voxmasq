@@ -242,8 +242,14 @@ class Config:
         config = dataclasses.replace(self, modifiers=modifiers)
         if correction is not None:
             config.correction = {**self.correction, "enabled": correction}
-        if names and config.corrector() is None:
-            raise ValueError("Instructions and modifiers need correction on")
+        if config.corrector() is None:
+            # Typed live, chosen instructions only add controls; the rest needs the model.
+            if needs := [n for n in names if n in self.modifiers]:
+                raise ValueError(f"Modifiers need correction on: {', '.join(needs)}")
+            if needs := [n for n in names if table[n].get("insert", "type") != "type"]:
+                raise ValueError(
+                    f"Live typing cannot paste or only copy: {', '.join(needs)}; turn correction on"
+                )
         return config, {name: table[name] for name in names if name in table}
 
     def indicator(self):

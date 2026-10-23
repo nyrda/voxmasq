@@ -22,7 +22,9 @@ To change the text itself, for example to translate it, use
 Instructions need the [correction pass](correction.md),
 which is on by default: the correction model decides which words were
 addressed to Voxmasq. With live typing, words are typed before they can be
-recognized.
+recognized. Instructions chosen with `voxmasq start --with NAME` work with
+live typing too, see
+[chosen instructions while typing live](keymasq.md#chosen-instructions-while-typing-live).
 
 ## Built-in instructions
 
@@ -160,4 +162,4 @@ insert = "type"
   `copy` instruction.
 - Keymasq reads `\<` as a literal `<`, so typed text that ends in a backslash
   types the `after` controls as text.
-- Instructions need correction on.
+- Spoken instructions need correction on.

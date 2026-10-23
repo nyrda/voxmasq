@@ -406,3 +406,54 @@ async def test_instructions_chosen_at_start_count_as_said_first(
         config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, chosen=chosen
     )
     assert delivered == expected
+
+
+TYPED = [("keymasq", "<macro:P>Hello"), ("keymasq", "<enter>")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revisable", [False, True])
+@pytest.mark.parametrize(
+    "spoken, expected",
+    [
+        ("Hello", TYPED),
+        # Nothing typed: no macro and no Enter.
+        ("", []),
+    ],
+)
+async def test_live_typing_plays_chosen_controls_around_the_text(
+    tmp_path, delivered, revisable, spoken, expected
+):
+    from voxmasq.backends import Transcript
+
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        backend.emit(Transcript(spoken, final=True) if revisable else spoken)
+        return {}
+
+    backend.finish = finish
+    party = {"say": [], "at": "start", "before": "<macro:P>"}
+    config, chosen = Config(
+        keymasq={"session_socket": "/unused"},
+        correction={"enabled": False},
+        instructions={"party": party},
+    ).choose(["party", "send", "type"])
+    await record(
+        config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, chosen=chosen
+    )
+    # Controls replace the trailing space, as with delivered text.
+    assert delivered == expected
+
+
+@pytest.mark.parametrize(
+    "names, error",
+    [(["clean-up"], "Modifiers need correction on"), (["copy"], "cannot paste or only copy")],
+)
+def test_live_typing_rejects_choices_it_cannot_honor(names, error):
+    modifiers = {"clean-up": {"say": [], "prompt": "Clean it up."}}
+    with pytest.raises(ValueError, match=error):
+        Config(correction={"enabled": False}, modifiers=modifiers).choose(names)
