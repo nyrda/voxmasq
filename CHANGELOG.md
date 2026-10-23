@@ -55,7 +55,8 @@ First public release.
   turn. Text a spoken modifier did not fully reach is only copied.
 - `voxmasq start --with NAME` and `toggle --with NAME` apply instructions and
   modifiers to one dictation as if said first, such as `--with type` or
-  `--with clean-up`, and `--correction` or `--no-correction` turns the
+  `--with clean-up`, `--with translate:language=English` fills a modifier's
+  slot, and `--correction` or `--no-correction` turns the
   correction pass on or off for it. Bind them in Keymasq profiles to choose
   per application.
 - Click-through layer-shell overlay with a waveform, live draft words, and the

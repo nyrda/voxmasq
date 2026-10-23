@@ -299,6 +299,8 @@ class Daemon:
                 self.stop_capture = asyncio.Event()
                 self.recording_id = uuid.uuid4().hex
                 self.set_state("connecting")
+                # The overlay names what was chosen, without slot values.
+                names = [name.partition(":")[0] for name in names]
                 self.active = asyncio.create_task(self._record(chosen=chosen, names=names))
             elif name in {"stop", "cancel"}:
                 if running:

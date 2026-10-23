@@ -56,8 +56,9 @@ def parser():
                 dest="chosen",
                 action="append",
                 default=[],
-                metavar="NAME",
-                help="Apply an instruction or modifier to this dictation, as if said first",
+                metavar="NAME[:SLOT=VALUE]",
+                help="Apply an instruction or modifier to this dictation, as if said first; "
+                "fill a modifier's slot as translate:language=English",
             )
             s.add_argument(
                 "--correction",

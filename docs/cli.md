@@ -127,14 +127,22 @@ finished; start during flushing, correcting, or draining reports busy.
 | Option | Meaning |
 | --- | --- |
 | `--with NAME` | Apply an [instruction](instructions.md) or [modifier](modifiers.md) as if it were said first. Repeat it for several. |
+| `--with NAME:SLOT=VALUE` | Apply a modifier and fill a slot of its rule, such as `translate:language=English` |
 | `--correction`, `--no-correction` | Turn the [correction pass](correction.md) on or off for this dictation |
 
 ```sh
 voxmasq start --with type             # type instead of paste
 voxmasq start --with clean-up         # clean up without saying "clean up"
 voxmasq start --with guild --with send
+voxmasq start --with translate:language=English
 voxmasq start --no-correction         # type live while you speak
 ```
+
+A modifier whose `prompt` has a word in braces, such as `{language}`, needs a
+value for each one, given once per slot as `--with NAME:SLOT=VALUE`. Voxmasq
+writes the value into the rule, so the model gets a fixed instruction such
+as "Translate the text into English". Quote values with spaces:
+`--with "translate:language=Brazilian Portuguese"`.
 
 Instructions and modifiers without phrases can be chosen too, such as the
 built-in `paste`. Spoken instructions still apply on top, and a spoken insert

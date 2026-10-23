@@ -65,7 +65,9 @@ To clean up every dictation, add `always = true` to `clean-up.toml`. Saying
 clean up only in some applications, bind `voxmasq start --with clean-up` in
 their Keymasq profiles, see
 [per-application choices](keymasq.md#per-application-choices). A chosen
-modifier applies to that dictation as if `always = true` were set.
+modifier applies to that dictation as if `always = true` were set. Fill a
+modifier's slots on the command line, as in
+`voxmasq start --with translate:language=English`.
 
 ## How modifiers work
 
