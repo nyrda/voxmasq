@@ -126,6 +126,8 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         # Controls must not combine with the dictated text or the next control.
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start", "before": "<"}}),
         Config(instructions={"send": {"after": "x\\"}}),
+        # Instructions without phrases can still be chosen at start, so they are checked.
+        Config(instructions={"guild": {"say": [], "at": "start", "before": "<"}}),
         # Custom instructions need phrases; built-ins keep theirs.
         Config(instructions={"guild": {"at": "start", "before": "<macro:G>"}}),
         # Phrases must identify one instruction at their edge.

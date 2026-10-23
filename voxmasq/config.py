@@ -1,4 +1,5 @@
 import contextlib
+import dataclasses
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ import tomli_w
 
 from .backends import BACKENDS
 from .instructions import BUILTIN as BUILTIN_INSTRUCTIONS
+from .instructions import combine as combine_instructions
 from .instructions import merge as merge_instructions
 from .instructions import pattern, words
 
@@ -190,6 +192,28 @@ class Config:
             },
         }
 
+    def choose(self, names=(), correction=None):
+        """This configuration for one recording, with the instructions and modifiers chosen
+        at start; return it and the chosen instructions. Chosen modifiers apply as if always
+        on, and `correction` turns the correction pass on or off."""
+        names = list(dict.fromkeys(names))
+        table = combine_instructions(self.instructions)
+        unknown = [name for name in names if name not in table and name not in self.modifiers]
+        if unknown:
+            raise ValueError(f"Unknown instruction or modifier: {', '.join(unknown)}")
+        config = dataclasses.replace(
+            self,
+            modifiers={
+                name: {**entry, "always": True} if name in names else entry
+                for name, entry in self.modifiers.items()
+            },
+        )
+        if correction is not None:
+            config.correction = {**self.correction, "enabled": correction}
+        if names and config.corrector() is None:
+            raise ValueError("Instructions and modifiers need correction on")
+        return config, [table[name] for name in names if name in table]
+
     def indicator(self):
         """Effective overlay settings, or None when disabled."""
         if not self.overlay.get("enabled", True):
@@ -290,7 +314,8 @@ class Config:
                         )
                 same.append((want, name))
 
-        for name, entry in merge_instructions(self.instructions).items():
+        # Instructions without phrases can still be chosen at start, so they are checked too.
+        for name, entry in combine_instructions(self.instructions).items():
             label = f"instructions/{name}.toml"
             if entry.get("at") not in {"start", "end"}:
                 raise ValueError(f"{label}: at must be start or end")

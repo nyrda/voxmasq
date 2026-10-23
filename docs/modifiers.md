@@ -51,7 +51,9 @@ prompt = "Rewrite the text in a formal, polite register. Keep the meaning and th
 | `always` | `true` applies the modifier to every dictation without saying it. Default `false`. |
 | `stream` | `false` corrects the whole dictation in one turn after you stop, instead of sentence by sentence while you speak. Default `true`. |
 
-A modifier needs `prompt`; without phrases or `always = true` it is off. A word in braces in a
+A modifier needs `prompt`. Without phrases or `always = true` it is only
+applied when chosen with
+[`voxmasq start --with NAME`](cli.md#choices-at-start). A word in braces in a
 phrase, such as `{language}`, stands for whatever you say in its place, and
 the same word in `prompt` refers to it. Modifiers are said at the start like
 instructions, so a modifier cannot share a name or a phrase with one; phrases
@@ -59,7 +61,11 @@ that can match the same words, such as "translate to {language}" and
 "translate to English", count as shared.
 
 To clean up every dictation, add `always = true` to `clean-up.toml`. Saying
-"clean up" then changes nothing, but it is still removed from the text.
+"clean up" then changes nothing, but it is still removed from the text. To
+clean up only in some applications, bind `voxmasq start --with clean-up` in
+their Keymasq profiles, see
+[per-application choices](keymasq.md#per-application-choices). A chosen
+modifier applies to that dictation as if `always = true` were set.
 
 ## How modifiers work
 

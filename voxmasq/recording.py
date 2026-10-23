@@ -21,6 +21,7 @@ async def record(
     sink=None,
     indicator=None,
     on_draft=None,
+    chosen=(),
 ):
     spec = BACKENDS[config.backend]
     sample_rate = config.options().get("sample_rate", 16000)
@@ -172,7 +173,9 @@ async def record(
                 print(flush=True)
         else:
             text = current().strip()
-            chosen = []
+            # Instructions chosen at start count as said first, so spoken ones override
+            # them; an empty recording sends nothing.
+            preset, chosen = chosen, []
             if text:
                 state("correcting")
                 text = await corrector.finish(current())
@@ -187,6 +190,8 @@ async def record(
                     # A modifier that missed part of the text, such as half a translation,
                     # must not reach the application; the text is only copied.
                     chosen.append({"insert": "clipboard"})
+            if text or chosen:
+                chosen = [*preset, *chosen]
             state("draining")
             await output.deliver(text, chosen)
             if output.inserted:

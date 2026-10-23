@@ -503,3 +503,42 @@ async def test_invalid_vocabulary_can_be_fixed_without_backend_reconfiguration(a
     await app.active
     assert app.state == "idle" and not app.error
     assert seen == [({"key mask": "Keymasq"}, ["Hyprland"])]
+
+
+@pytest.mark.asyncio
+async def test_start_flags_apply_to_that_recording_only(app, monkeypatch):
+    from voxmasq import cli
+
+    # A modifier without phrases can only be chosen at start.
+    app.config.modifiers = {"clean-up": {"say": [], "prompt": "Clean it up."}}
+    started = []
+
+    async def recording(config, backend, stop, state, chosen, **kwargs):
+        started.append((config.corrector(), chosen))
+        state("recording")
+        await stop.wait()
+        return {}
+
+    async def control(request):
+        return await app.command(request)
+
+    monkeypatch.setattr(daemon, "record", recording)
+    monkeypatch.setattr(cli, "control", control)
+
+    async def start(*flags):
+        return await cli.dispatch(cli.parser().parse_args(["start", *flags]))
+
+    with pytest.raises(ValueError, match="need correction on"):
+        await start("--with", "clean-up")
+    with pytest.raises(ValueError, match="Unknown instruction or modifier: nope"):
+        await start("--correction", "--with", "nope")
+    assert app.state == "idle" and app.active is None
+    assert await start("--correction", "--with", "clean-up", "--with", "type") == 0
+    await recording_started(app)
+    await app.command({"command": "stop"})
+    await app.active
+    [(settings, chosen)] = started
+    assert settings["modifiers"]["clean-up"]["always"] is True
+    assert chosen == [{"say": ["type", "type out"], "at": "start", "insert": "type"}]
+    # The daemon's own configuration is unchanged for the next recording.
+    assert app.config.corrector() is None

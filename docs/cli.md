@@ -120,6 +120,31 @@ it does not cancel a recording or replay text. Another client can still cancel
 while one client waits. Use a second start only after the previous recording has
 finished; start during flushing, correcting, or draining reports busy.
 
+### Choices at start
+
+`start` and `toggle` take options for the dictation they start:
+
+| Option | Meaning |
+| --- | --- |
+| `--with NAME` | Apply an [instruction](instructions.md) or [modifier](modifiers.md) as if it were said first. Repeat it for several. |
+| `--correction`, `--no-correction` | Turn the [correction pass](correction.md) on or off for this dictation |
+
+```sh
+voxmasq start --with type             # type instead of paste
+voxmasq start --with clean-up         # clean up without saying "clean up"
+voxmasq start --with guild --with send
+voxmasq start --no-correction         # type live while you speak
+```
+
+Instructions and modifiers without phrases can be chosen too, such as the
+built-in `paste`. Spoken instructions still apply on top, and a spoken insert
+mode wins over a chosen one. A chosen modifier applies like one with
+`always = true`. A recording that heard nothing sends nothing, so chosen
+controls such as Enter never play on their own. Unknown names, or `--with`
+while correction is off, are rejected before recording starts. The choices
+last for this dictation only. Bind them in Keymasq profiles to choose per
+application, see [Keymasq bindings](keymasq.md#per-application-choices).
+
 Exit status is 0 for success, 1 for an operational error, 2 for invalid CLI or
 configuration, 3 for a wait timeout, and 130 for an interrupted CLI. Interrupting
 a waiting control client leaves the daemon recording; use `cancel` explicitly.

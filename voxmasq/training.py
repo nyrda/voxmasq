@@ -79,6 +79,7 @@ async def serve(app, reader, writer, request):
                     app.last_result = None
                     app.stop_capture = asyncio.Event()
                     app.recording_id = uuid.uuid4().hex
+                    app.recording = app.config
                     app.set_state("connecting")
                     owned = app.active = asyncio.create_task(app._record(sink=capture))
                 elif name in {"stop", "cancel"}:

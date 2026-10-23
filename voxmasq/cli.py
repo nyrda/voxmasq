@@ -50,6 +50,20 @@ def parser():
         if name in {"start", "stop", "cancel"}:
             s.add_argument("--wait", action="store_true")
             s.add_argument("--timeout", type=float, default=30)
+        if name in {"start", "toggle"}:
+            s.add_argument(
+                "--with",
+                dest="chosen",
+                action="append",
+                default=[],
+                metavar="NAME",
+                help="Apply an instruction or modifier to this dictation, as if said first",
+            )
+            s.add_argument(
+                "--correction",
+                action=argparse.BooleanOptionalAction,
+                help="Turn the correction pass on or off for this dictation",
+            )
     sub.add_parser("setup", help="Configure Voxmasq and install its Keymasq push-to-talk superkey")
     b = sub.add_parser("backend", help="List, select, and configure backends").add_subparsers(
         dest="action", required=True
@@ -396,16 +410,16 @@ async def correct(config, path, text):
 async def dispatch(args):
     # Controls work even if the startup config has become invalid.
     if args.command in {"start", "stop", "toggle", "cancel", "status", "shutdown"}:
-        return result(
-            await control(
-                {
-                    "command": args.command,
-                    "wait": getattr(args, "wait", False),
-                    "timeout": getattr(args, "timeout", 30),
-                }
-            ),
-            args.json,
-        )
+        request = {
+            "command": args.command,
+            "wait": getattr(args, "wait", False),
+            "timeout": getattr(args, "timeout", 30),
+        }
+        if getattr(args, "chosen", None):
+            request["with"] = args.chosen
+        if getattr(args, "correction", None) is not None:
+            request["correction"] = args.correction
+        return result(await control(request), args.json)
     if args.command == "vocabulary":
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 

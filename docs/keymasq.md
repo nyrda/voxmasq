@@ -73,6 +73,32 @@ it can perform evaluation or builds. You control profiles, device grabbing, and
 profile priority. Setup adds the superkey definition without changing bindings
 or starting Keymasq services.
 
+### Per-application choices
+
+Keymasq switches profiles with the focused application, so a binding in a
+profile can start Voxmasq with [choices for that dictation](cli.md#choices-at-start).
+For a game that ignores paste shortcuts, add a second superkey in Keymasq's
+**Super Keys** dialog, or as `~/.config/keymasq/superkeys/voxmasq-type.toml`:
+
+```toml
+name = "Voxmasq (type)"
+mode = "overload"
+
+[[actions.overload_down]]
+action = "exec"
+cmd = "/home/you/.nix-profile/bin/voxmasq start --with type"
+
+[[actions.overload_up]]
+action = "exec"
+cmd = "/home/you/.nix-profile/bin/voxmasq stop --wait"
+```
+
+Bind it to your push-to-talk key in the game's profile and keep the
+**Voxmasq** superkey in the others. `--with clean-up` cleans up every
+dictation in a chat application, and `--with send` presses Enter after
+each one. The choices are made when recording starts, so if you switch
+applications during a recording, the first application's choices apply.
+
 Text goes to whichever application has focus when Keymasq plays the request.
 Voxmasq does not switch or pin focus. With correction on, nothing is sent
 while you speak, so you can switch windows during a recording; the text lands

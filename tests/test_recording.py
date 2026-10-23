@@ -363,3 +363,42 @@ async def test_final_space_is_sent_before_backend_cleanup_returns(tmp_path, monk
         fast=True,
     )
     assert typed == ["Done. "]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "spoken, expected",
+    [
+        # Chosen controls come first, and a spoken insert mode overrides a chosen one.
+        (
+            "Type out, good morning.",
+            [("clipboard", "good morning."), ("keymasq", "<macro:G>good morning.")],
+        ),
+        ("Good morning.", [("clipboard", "Good morning.")]),
+        # A recording without text or spoken instructions sends nothing.
+        ("", []),
+    ],
+)
+async def test_instructions_chosen_at_start_count_as_said_first(
+    tmp_path, delivered, spoken, expected
+):
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        backend.emit(spoken)
+        return {}
+
+    backend.finish = finish
+    guild = {"say": [], "at": "start", "before": "<macro:G>"}
+    config, chosen = Config(
+        keymasq={"session_socket": "/unused"},
+        correction={"timeout_seconds": 2},
+        instructions={"guild": guild},
+    ).choose(["guild", "copy"])
+    await record(
+        config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, chosen=chosen
+    )
+    assert delivered == expected

@@ -12,7 +12,9 @@ the clipboard and pasted or typed through an existing Keymasq session, or
 printed to stdout. Spoken instructions at the start
 or end, such as "send", add Keymasq controls or choose paste, typing, or
 clipboard only. Modifiers at the start, such as "translate to English", have
-the correction model change the text itself. With correction off, text is typed live through Keymasq or
+the correction model change the text itself. `voxmasq start --with NAME`
+applies either without saying it, and `--correction` or `--no-correction`
+overrides the correction pass, for one recording. With correction off, text is typed live through Keymasq or
 printed to stdout as it is recognized. CLI recording
 controls use a private Unix socket. The terminal demo shares the daemon's
 recording pipeline.

@@ -52,12 +52,18 @@ Recognize modifiers like instructions, only where they are addressed to the tool
 While a modifier applies, reply with the whole changed chunk inside <text></text> in place of the patch, then the instruction list. Keep the words of instructions and modifiers at the start and end of the chunk, corrected as in a patch but never translated or rephrased, and change only the text between them."""
 
 
-def merge(table):
-    """Built-in instructions overlaid with configured ones; entries without phrases are off."""
+def combine(table):
+    """Built-in instructions overlaid with configured ones, including those without phrases,
+    which can still be chosen at start."""
     merged = {name: dict(entry) for name, entry in BUILTIN.items()}
     for name, entry in table.items():
         merged[name] = {**merged.get(name, {}), **entry}
-    return {name: entry for name, entry in merged.items() if entry.get("say")}
+    return merged
+
+
+def merge(table):
+    """The instructions that can be spoken; entries without phrases are off."""
+    return {name: entry for name, entry in combine(table).items() if entry.get("say")}
 
 
 def words(text):
