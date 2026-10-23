@@ -185,8 +185,9 @@ async def record(
                     metrics["instructions"] = spoken
                 # Modifiers already changed the text; only instructions affect delivery.
                 actions = settings["instructions"]
-                # An instruction both chosen and spoken applies once.
-                chosen = [actions[n] for n in spoken if n in actions and n not in preset]
+                chosen = [actions[name] for name in spoken if name in actions]
+                # An instruction both chosen and spoken applies once, where it was said.
+                preset = {n: e for n, e in preset.items() if n not in spoken}
                 if corrector.missed(spoken):
                     # A modifier that missed part of the text, such as half a translation,
                     # must not reach the application; the text is only copied.

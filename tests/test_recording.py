@@ -377,6 +377,8 @@ async def test_final_space_is_sent_before_backend_cleanup_returns(tmp_path, monk
         ("Good morning.", [("clipboard", "Good morning.")]),
         # A chosen instruction that is also said applies once.
         ("Guild chat, type, hi.", [("clipboard", "hi."), ("keymasq", "<macro:G>hi.")]),
+        # A spoken insert mode still wins when it was also chosen.
+        ("Copy, type, hi.", [("clipboard", "hi."), ("keymasq", "<macro:G>hi.")]),
         # A recording without text or spoken instructions sends nothing.
         ("", []),
     ],
