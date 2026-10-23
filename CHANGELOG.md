@@ -57,8 +57,9 @@ First public release.
   modifiers to one dictation as if said first, such as `--with type` or
   `--with clean-up`, `--with translate:language=English` fills a modifier's
   slot, and `--correction` or `--no-correction` turns the
-  correction pass on or off for it. Bind them in Keymasq profiles to choose
-  per application.
+  correction pass on or off for it. Chosen instructions also play their
+  controls around live typing. Bind them in Keymasq profiles to choose per
+  application.
 - Click-through layer-shell overlay with a waveform, live draft words, and the
   result, in `pill`, `wave`, `orb`, or `caption` styles. Desktop notifications
   cover the rest.

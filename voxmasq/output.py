@@ -203,10 +203,17 @@ class Output:
 
 
 class LiveOutput:
-    """Type text while recording, revising earlier words with Backspace patches."""
+    """Type text while recording, revising earlier words with Backspace patches.
 
-    def __init__(self, config):
+    Instructions chosen at start play their `before` controls with the first typed
+    text and their `after` controls once typing finishes."""
+
+    def __init__(self, config, instructions=()):
         self.config = config
+        self.before = "".join(i.get("before", "") for i in instructions)
+        self.after = "".join(i.get("after", "") for i in instructions)
+        # Whether any text was typed; a dictation that typed nothing plays no controls.
+        self.started = False
         self.pending = ""
         self.wake = asyncio.Event()
         self.idle = asyncio.Event()
@@ -257,6 +264,9 @@ class LiveOutput:
             raise self.error
         if self.config.output != "keymasq" or not self.config.keymasq.get("trailing_space", True):
             return
+        # As with delivered text, controls already end the dictation.
+        if self.before or self.after:
+            return
         tail = self.target[-1:] if self.target is not None else self.last_char
         if tail and not tail.isspace():
             if self.target is not None:
@@ -286,24 +296,12 @@ class LiveOutput:
                         self.idle.set()
                         continue
                 if self.session:
-                    response = await self.session.request(
-                        {
-                            "command": "type_text",
-                            "text": text if target is not None else literal_text(text),
-                            "track": True,
-                            "ordered": True if target is not None else self.config.ordered,
-                            "cancel_on_disconnect": True,
-                            "down_ms": self.config.down_ms,
-                            "pause_ms": self.config.pause_ms,
-                        }
-                    )
-                    self.playback_id = response.get("playback_id")
-                    if not self.playback_id:
-                        raise RuntimeError(
-                            "Keymasq must support tracked playback requests; see docs/keymasq.md"
-                        )
-                    await self.session.completion(self.playback_id)
-                    self.playback_id = None
+                    body = text if target is not None else literal_text(text)
+                    if not self.started and self.before:
+                        # Backspace patches count typed text only, never these controls.
+                        body = self.before + body
+                    self.started = True
+                    await self._play(body, True if target is not None else self.config.ordered)
                 else:
                     print(text, end="", flush=True)
                 if target is not None:
@@ -317,10 +315,36 @@ class LiveOutput:
             self.error = exc
             self.idle.set()
 
+    async def _play(self, text, ordered):
+        response = await self.session.request(
+            {
+                "command": "type_text",
+                "text": text,
+                "track": True,
+                "ordered": ordered,
+                "cancel_on_disconnect": True,
+                "down_ms": self.config.down_ms,
+                "pause_ms": self.config.pause_ms,
+            }
+        )
+        self.playback_id = response.get("playback_id")
+        if not self.playback_id:
+            raise RuntimeError(
+                "Keymasq must support tracked playback requests; see docs/keymasq.md"
+            )
+        await self.session.completion(self.playback_id)
+        self.playback_id = None
+
     async def drain(self):
         await self.idle.wait()
         if self.error:
             raise self.error
+
+    async def play_after(self):
+        """Play the chosen `after` controls once all text is typed."""
+        await self.drain()
+        if self.session and self.after and self.started:
+            await self._play(self.after, True)
 
     async def close(self):
         self.pending = ""

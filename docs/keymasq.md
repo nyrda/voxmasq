@@ -156,6 +156,25 @@ This mode applies when correction is off, including `voxmasq demo
 literal text; inline macro controls are not interpreted. The clipboard is not
 used, and `insert` and `paste_shortcut` have no effect.
 
+### Chosen instructions while typing live
+
+Spoken instructions need the correction model, but instructions chosen with
+[`voxmasq start --with NAME`](cli.md#choices-at-start) do not, so they work
+with live typing too:
+
+```sh
+voxmasq start --no-correction --with to_party --with send
+```
+
+Their `before` controls play with the first typed words and their `after`
+controls once the last words are typed, so nothing plays if nothing was
+recognized. No trailing space is added. Backspace revisions only erase
+dictated text, never what the controls typed, but they assume the cursor
+stays where the controls left it. `--with type` changes nothing here, since
+live typing always types. Modifiers, and instructions that paste or only
+copy, are rejected because they need the correction pass. Cancelling a
+recording skips the `after` controls.
+
 Ordering follows the `ordered` setting for append-only backends. `qwen-local`, Muse,
 Inworld, and Vercel always use ordered requests because corrections depend on previous
 playback. Voxmasq sends at most one tracked request at a time and merges text

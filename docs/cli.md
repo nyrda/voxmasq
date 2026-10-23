@@ -149,8 +149,11 @@ built-in `paste`. Spoken instructions still apply on top, and a spoken insert
 mode wins over a chosen one. A chosen modifier applies like a spoken one: it
 is named to the model with every sentence, and a reply that does not rewrite
 the text counts as failed. A recording that heard nothing sends nothing, so chosen
-controls such as Enter never play on their own. Unknown names, or `--with`
-while correction is off, are rejected before recording starts. The choices
+controls such as Enter never play on their own. With correction off, chosen
+instructions still apply to the live typing, see
+[live typing](keymasq.md#chosen-instructions-while-typing-live). Unknown names
+are rejected before recording starts, and so are choices live typing cannot
+honor: modifiers, and instructions that paste or only copy. The choices
 last for this dictation only. Bind them in Keymasq profiles to choose per
 application, see [Keymasq bindings](keymasq.md#per-application-choices).
 
