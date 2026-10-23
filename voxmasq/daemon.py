@@ -53,6 +53,8 @@ def providers(config, correction=True):
 class Daemon:
     def __init__(self, config, path):
         self.config, self.path = config, path
+        # The configuration of the current or last recording, with its choices at start.
+        self.recording = config
         self.backend = BACKENDS[config.backend].create(config)
         self.state = "starting"
         self.idle_since = time.monotonic()
@@ -103,11 +105,12 @@ class Daemon:
         line = f"Voxmasq: {state}"
         if state == "recording" and state != previous:
             # Training recordings are never corrected.
-            line += f" with {providers(self.config, correction=not self.training)}"
+            line += f" with {providers(self.recording, correction=not self.training)}"
         print(line, file=sys.stderr, flush=True)
 
-    async def _record(self, *, sink=None):
+    async def _record(self, *, sink=None, chosen=None, names=()):
         attempted_inference = False
+        config = self.recording
         try:
             options = {}
             if sink is not None:
@@ -117,27 +120,29 @@ class Daemon:
                 options.update(mappings=mappings, terms=terms)
             attempted_inference = True
             result = await record(
-                self.config,
+                config,
                 self.backend,
                 self.stop_capture,
                 self.set_state,
                 indicator=self.indicator if sink is None else None,
+                chosen=chosen,
                 **options,
             )
             self.last_result = {"recording_id": self.recording_id, "status": "completed", **result}
             if result.get("correction_error"):
                 print(f"Voxmasq: correction skipped: {result['correction_error']}", file=sys.stderr)
             if self.indicator and sink is None:
-                if self.config.output != "keymasq":
+                if config.output != "keymasq":
                     done = "Done"
-                elif self.config.corrector() is None:
+                elif config.corrector() is None:
                     done = "Typed"  # typed live while recording
                 else:
                     done = DELIVERED.get(result.get("insert"), "Done")
                 if result.get("correction_error"):
                     done += " uncorrected"
-                if result.get("instructions"):
-                    done += " · " + ", ".join(result["instructions"])
+                applied = dict.fromkeys([*names, *result.get("instructions", ())])
+                if applied:
+                    done += " · " + ", ".join(applied)
                 self.indicator.show("error" if result.get("correction_error") else "done", done)
             if not self.overlay_active():
                 self.notifications.show("Finished")
@@ -282,11 +287,21 @@ class Daemon:
                     raise RuntimeError("Previous recording is still finishing")
                 if self.state == "error":
                     raise RuntimeError("Select a backend again to recover from the backend error")
+                names = request.get("with", [])
+                correction = request.get("correction")
+                if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+                    raise ValueError("with must be a list of instruction and modifier names")
+                if correction is not None and type(correction) is not bool:
+                    raise ValueError("correction must be true or false")
+                # Recordings keep the configuration they started with.
+                self.recording, chosen = self.config.choose(names, correction)
                 self.error = None
                 self.stop_capture = asyncio.Event()
                 self.recording_id = uuid.uuid4().hex
                 self.set_state("connecting")
-                self.active = asyncio.create_task(self._record())
+                # The overlay names what was chosen, without slot values.
+                names = [name.partition(":")[0] for name in names]
+                self.active = asyncio.create_task(self._record(chosen=chosen, names=names))
             elif name in {"stop", "cancel"}:
                 if running:
                     self.stop_capture.set()

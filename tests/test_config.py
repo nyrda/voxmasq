@@ -126,6 +126,8 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         # Controls must not combine with the dictated text or the next control.
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start", "before": "<"}}),
         Config(instructions={"send": {"after": "x\\"}}),
+        # Instructions without phrases can still be chosen at start, so they are checked.
+        Config(instructions={"guild": {"say": [], "at": "start", "before": "<"}}),
         # Custom instructions need phrases; built-ins keep theirs.
         Config(instructions={"guild": {"at": "start", "before": "<macro:G>"}}),
         # Phrases must identify one instruction at their edge.
@@ -468,3 +470,30 @@ async def test_doctor_reports_invalid_config_as_json(tmp_path, capsys, contents)
     assert report["backend"] is None
     assert report["checks"]["configuration"] is False
     assert report["error"]
+
+
+TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate into {language}."}
+
+
+def test_chosen_modifier_slots_are_filled_from_the_command_line():
+    config, _ = Config(modifiers={"translate": TRANSLATE}).choose(
+        ["translate:language=Brazilian Portuguese"]
+    )
+    entry = config.corrector()["modifiers"]["translate"]
+    assert entry["prompt"] == "Translate into Brazilian Portuguese."
+    assert entry["always"] is True
+
+
+@pytest.mark.parametrize(
+    "choice, error",
+    [
+        ("translate", "needs a value for each slot: --with translate:language=VALUE"),
+        ("translate:tone=formal", "has no slot tone"),
+        ("translate:language", "NAME:SLOT=VALUE"),
+        ("translate:language=a\nb", "one short line"),
+        ("send:language=English", "takes no values"),
+    ],
+)
+def test_chosen_modifier_slots_are_checked(choice, error):
+    with pytest.raises(ValueError, match=error):
+        Config(modifiers={"translate": TRANSLATE}).choose([choice])

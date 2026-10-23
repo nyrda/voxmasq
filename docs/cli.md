@@ -120,6 +120,43 @@ it does not cancel a recording or replay text. Another client can still cancel
 while one client waits. Use a second start only after the previous recording has
 finished; start during flushing, correcting, or draining reports busy.
 
+### Choices at start
+
+`start` and `toggle` take options for the dictation they start:
+
+| Option | Meaning |
+| --- | --- |
+| `--with NAME` | Apply an [instruction](instructions.md) or [modifier](modifiers.md) as if it were said first. Repeat it for several. |
+| `--with NAME:SLOT=VALUE` | Apply a modifier and fill a slot of its rule, such as `translate:language=English` |
+| `--correction`, `--no-correction` | Turn the [correction pass](correction.md) on or off for this dictation |
+
+```sh
+voxmasq start --with type             # type instead of paste
+voxmasq start --with clean-up         # clean up without saying "clean up"
+voxmasq start --with guild --with send
+voxmasq start --with translate:language=English
+voxmasq start --no-correction         # type live while you speak
+```
+
+A modifier whose `prompt` has a word in braces, such as `{language}`, needs a
+value for each one, given once per slot as `--with NAME:SLOT=VALUE`. Voxmasq
+writes the value into the rule, so the model gets a fixed instruction such
+as "Translate the text into English". Quote values with spaces:
+`--with "translate:language=Brazilian Portuguese"`.
+
+Instructions and modifiers without phrases can be chosen too, such as the
+built-in `paste`. Spoken instructions still apply on top, and a spoken insert
+mode wins over a chosen one. A chosen modifier applies like a spoken one: it
+is named to the model with every sentence, and a reply that does not rewrite
+the text counts as failed. A recording that heard nothing sends nothing, so chosen
+controls such as Enter never play on their own. With correction off, chosen
+instructions still apply to the live typing, see
+[live typing](keymasq.md#chosen-instructions-while-typing-live). Unknown names
+are rejected before recording starts, and so are choices live typing cannot
+honor: modifiers, and instructions that paste or only copy. The choices
+last for this dictation only. Bind them in Keymasq profiles to choose per
+application, see [Keymasq bindings](keymasq.md#per-application-choices).
+
 Exit status is 0 for success, 1 for an operational error, 2 for invalid CLI or
 configuration, 3 for a wait timeout, and 130 for an interrupted CLI. Interrupting
 a waiting control client leaves the daemon recording; use `cancel` explicitly.

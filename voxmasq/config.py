@@ -1,4 +1,5 @@
 import contextlib
+import dataclasses
 import os
 import re
 import shutil
@@ -13,8 +14,9 @@ import tomli_w
 
 from .backends import BACKENDS
 from .instructions import BUILTIN as BUILTIN_INSTRUCTIONS
+from .instructions import SLOT, pattern, words
+from .instructions import combine as combine_instructions
 from .instructions import merge as merge_instructions
-from .instructions import pattern, words
 
 
 def config_dir():
@@ -190,6 +192,66 @@ class Config:
             },
         }
 
+    def choose(self, names=(), correction=None):
+        """This configuration for one recording, with the instructions and modifiers chosen
+        at start; return it and the chosen instructions. Chosen modifiers apply as if always
+        on, and `correction` turns the correction pass on or off. A modifier whose rule
+        has slots needs a value for each, given as `NAME:SLOT=VALUE`."""
+        values = {}
+        for choice in names:
+            name, _, slot = choice.partition(":")
+            values.setdefault(name, {})
+            if slot:
+                key, sep, value = slot.partition("=")
+                if not sep or not re.fullmatch(r"\w+", key):
+                    raise ValueError(f"Write a value as NAME:SLOT=VALUE: {choice}")
+                if (
+                    not value.strip()
+                    or len(value) > 100
+                    or any(unicodedata.category(c).startswith("C") for c in value)
+                ):
+                    raise ValueError(f"{choice}: the value must be one short line")
+                values[name][key] = value.strip()
+        names = list(values)
+        table = combine_instructions(self.instructions)
+        unknown = [name for name in names if name not in table and name not in self.modifiers]
+        if unknown:
+            raise ValueError(f"Unknown instruction or modifier: {', '.join(unknown)}")
+        modifiers = dict(self.modifiers)
+        for name, given in values.items():
+            if name not in self.modifiers:
+                if given:
+                    raise ValueError(f"{name} is an instruction and takes no values")
+                continue
+            rule = self.modifiers[name]["prompt"]
+            slots = list(dict.fromkeys(s[1:-1] for s in SLOT.findall(rule)))
+            if extra := set(given) - set(slots):
+                raise ValueError(f"{name} has no slot {', '.join(sorted(extra))}")
+            if missing := [s for s in slots if s not in given]:
+                example = " ".join(f"--with {name}:{s}=VALUE" for s in missing)
+                raise ValueError(f"{name} needs a value for each slot: {example}")
+            # The rule then says exactly what to do; nothing is left for the model to guess.
+            rule = SLOT.sub(lambda m, given=given: given[m.group()[1:-1]], rule)
+            # Chosen like said: named with every chunk, and a reply must apply it.
+            modifiers[name] = {
+                **self.modifiers[name],
+                "prompt": rule,
+                "always": True,
+                "chosen": True,
+            }
+        config = dataclasses.replace(self, modifiers=modifiers)
+        if correction is not None:
+            config.correction = {**self.correction, "enabled": correction}
+        if config.corrector() is None:
+            # Typed live, chosen instructions only add controls; the rest needs the model.
+            if needs := [n for n in names if n in self.modifiers]:
+                raise ValueError(f"Modifiers need correction on: {', '.join(needs)}")
+            if needs := [n for n in names if table[n].get("insert", "type") != "type"]:
+                raise ValueError(
+                    f"Live typing cannot paste or only copy: {', '.join(needs)}; turn correction on"
+                )
+        return config, {name: table[name] for name in names if name in table}
+
     def indicator(self):
         """Effective overlay settings, or None when disabled."""
         if not self.overlay.get("enabled", True):
@@ -290,7 +352,8 @@ class Config:
                         )
                 same.append((want, name))
 
-        for name, entry in merge_instructions(self.instructions).items():
+        # Instructions without phrases can still be chosen at start, so they are checked too.
+        for name, entry in combine_instructions(self.instructions).items():
             label = f"instructions/{name}.toml"
             if entry.get("at") not in {"start", "end"}:
                 raise ValueError(f"{label}: at must be start or end")

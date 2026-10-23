@@ -22,7 +22,9 @@ To change the text itself, for example to translate it, use
 Instructions need the [correction pass](correction.md),
 which is on by default: the correction model decides which words were
 addressed to Voxmasq. With live typing, words are typed before they can be
-recognized.
+recognized. Instructions chosen with `voxmasq start --with NAME` work with
+live typing too, see
+[chosen instructions while typing live](keymasq.md#chosen-instructions-while-typing-live).
 
 ## Built-in instructions
 
@@ -34,7 +36,9 @@ recognized.
 | `paste` | off by default | start | Paste, for when `insert` is `type` or `clipboard` |
 
 `paste` is off because pasting is already the default and "paste" often
-starts a sentence. Several instructions can follow each other, as in "guild
+starts a sentence. Any instruction, including `paste`, can also be chosen when
+recording starts, without saying it, with
+[`voxmasq start --with NAME`](cli.md#choices-at-start). Several instructions can follow each other, as in "guild
 chat type out good morning send", and a dictation can be only instructions:
 "send" alone presses Enter.
 
@@ -64,7 +68,8 @@ is a commented starting point.
 | `insert` | Optional: `"paste"`, `"type"`, or `"clipboard"` for this dictation. |
 
 An instruction needs `say`, `at`, and at least one of `before`, `after`, or
-`insert`. `before` and `after` use Keymasq's
+`insert`. With `say = []` it is never heard, but
+[`voxmasq start --with NAME`](cli.md#choices-at-start) can still apply it. `before` and `after` use Keymasq's
 [type macro syntax](https://github.com/nyrda/keymasq/blob/master/docs/macros.md#type-macro-inline-controls),
 such as `<enter>`, `<wait:80>`, `<shortcut:ctrl+l>`, or `<macro:NAME>` for a
 saved macro; other characters in them are typed as written. `<macro:NAME>`
@@ -157,4 +162,4 @@ insert = "type"
   `copy` instruction.
 - Keymasq reads `\<` as a literal `<`, so typed text that ends in a backslash
   types the `after` controls as text.
-- Instructions need correction on.
+- Spoken instructions need correction on.

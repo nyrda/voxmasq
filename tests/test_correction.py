@@ -522,6 +522,16 @@ TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text i
             ["<draft>Um, this works. I think.</draft>"],
             "This works, I think.\n",
         ),
+        # Chosen at start: named with every chunk like a spoken modifier.
+        (
+            {"tidy": {"prompt": "Remove filler words.", "always": True, "chosen": True}},
+            ["Um, this works"],
+            ["<text>This works.</text>\n<instructions>\n</instructions>"],
+            [
+                "<modifiers>\ntidy: chosen without words\n</modifiers>\n<draft>Um, this works.</draft>"
+            ],
+            "This works.\n",
+        ),
     ],
 )
 async def test_modifiers_change_the_whole_text(

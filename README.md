@@ -109,6 +109,13 @@ these four. Edit their rules, delete them, add your own, or set
 `always = true` to apply one to every dictation. See
 [modifiers](docs/modifiers.md).
 
+## Choices per application
+
+`voxmasq start --with NAME` applies an instruction or modifier without saying
+it, and `--no-correction` types live. Bind `voxmasq start --with type` or
+`--with clean-up` in a Keymasq profile to type or clean up in that
+application only. See [choices at start](docs/cli.md#choices-at-start).
+
 ## Which speech backend
 
 Every backend transcribes in real time; the tiers say which to pick. After
