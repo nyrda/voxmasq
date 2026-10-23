@@ -11,7 +11,8 @@ speak and the rest after stop, then the final text is delivered once, copied to
 the clipboard and pasted or typed through an existing Keymasq session, or
 printed to stdout. Spoken instructions at the start
 or end, such as "send", add Keymasq controls or choose paste, typing, or
-clipboard only. With correction off, text is typed live through Keymasq or
+clipboard only. Modifiers at the start, such as "translate to English", have
+the correction model change the text itself. With correction off, text is typed live through Keymasq or
 printed to stdout as it is recognized. CLI recording
 controls use a private Unix socket. The terminal demo shares the daemon's
 recording pipeline.
@@ -38,8 +39,10 @@ recording pipeline.
   replace the draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
-TOML with backend settings under `[backends.NAME]` and one
-`instructions/NAME.toml` file per spoken instruction. See `docs/architecture.md`
+TOML with backend settings under `[backends.NAME]`, one
+`instructions/NAME.toml` file per spoken instruction, and one
+`modifiers/NAME.toml` file per modifier, a folder Voxmasq seeds with defaults
+when missing. See `docs/architecture.md`
 for lifecycle and protocol details.
 
 ## Code structure
@@ -52,7 +55,9 @@ for lifecycle and protocol details.
   drives the local worker over its private pipe protocol.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   the shared Codex app server, and the pi priority-tier extension.
-- `voxmasq/instructions.py`: built-in spoken instructions and edge matching.
+- `voxmasq/instructions.py`, `voxmasq/modifiers/`: built-in spoken
+  instructions, modifier prompts, and edge matching; the default modifier
+  files copied into a missing `modifiers` folder.
 - `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)

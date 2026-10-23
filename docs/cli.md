@@ -262,12 +262,12 @@ voxmasq overlay --style caption --state correcting
 
 `correct TEXT` runs the configured correction pass on one draft, as if it were
 the text of a recording that just stopped. It prints the result on stdout, with
-[spoken instructions](instructions.md) removed, and a
+[spoken instructions](instructions.md) and [modifiers](modifiers.md) removed, and a
 JSON report on stderr with the engine, model, `warm_seconds` for session
 startup and warm-up, the correction metrics, `correction_tier`, the service tier
-Codex used, and `instructions`, the names of any instructions it found. Vocabulary replacements apply to the text first,
+Codex used, and `instructions`, the names of any instructions and modifiers it found. Vocabulary replacements apply to the text first,
 and terms and replacement targets are included as known terms. It does not need the daemon. Exit status is 1 when
-correction failed; the uncorrected text is still printed. It sends the text to the
+correction failed or a spoken modifier was not applied; the text is still printed. It sends the text to the
 engine's provider.
 
 `overlay` previews the overlay with synthetic speech and levels, without a

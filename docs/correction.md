@@ -43,7 +43,9 @@ It corrects:
   "Send it to Anna." stays text.
 
 It leaves alone what the draft got right. It does not rephrase, polish
-grammar, summarize, translate, or answer the dictation.
+grammar, summarize, translate, or answer the dictation, unless you say a
+[modifier](modifiers.md) such as "translate to English" or "clean up" at the
+start.
 
 ## Choose a model
 
@@ -278,7 +280,8 @@ Each dictation makes a warm-up request and one correction request per chunk
 of finished sentences.
 Most of each request is a fixed prompt of about 1,100 tokens, with rules, common
 developer terms, and examples, that providers cache for a few minutes. Your
-vocabulary and instructions come after it, so editing them keeps the cache.
+vocabulary, instructions, and modifiers come after it, so editing them keeps
+the cache.
 Dictations a few minutes apart therefore cost much less than the first one
 after a pause: with GPT-6.1 Sol at API prices, about $0.0015 against $0.0042.
 
@@ -294,6 +297,12 @@ with different text of similar length. In the benchmark, GPT-6.1 Sol, Sonnet 5.5
 never broke a dictation that the recognizer already had right; DeepSeek broke
 one of 455.
 
+While a [modifier](modifiers.md#safety-rails) applies, the model sends the
+whole changed text instead of a patch. Voxmasq accepts that only then, and
+only between a quarter and four times the length of the draft in UTF-8 bytes.
+If a modifier you said did not reach all of the text, the text is only copied
+to the clipboard.
+
 The model only chooses among the spoken instructions you configured. Their
 keystrokes come from your configuration, and the dictated text is pasted or
 typed as literal text, so dictated words cannot inject other keystrokes or
@@ -303,7 +312,8 @@ macros. A misheard instruction still runs, though: if the model wrongly finds
 ## Privacy
 
 The pass sends the draft text, your vocabulary terms and replacement targets,
-and the phrases of your spoken instructions to the engine's provider, through your own login. It
+the phrases of your spoken instructions, and your modifiers' phrases and rules
+to the engine's provider, through your own login. It
 sends no audio. This happens with every backend, including the local ones; to
 keep transcripts on your machine, turn correction off. The provider's terms
 and data retention apply; with OpenRouter, the ZDR routing above keeps

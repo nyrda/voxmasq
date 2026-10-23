@@ -7,7 +7,8 @@ The system prompt starts with fixed rules and examples long enough for providers
 to cache, so later recordings and the warm-up itself read them cheaply. Drafts
 arrive as chunks: finished sentences while the user speaks, and the remainder at
 stop. The model replies with a patch instead of rewritten text, and lists the
-spoken instructions it heard, such as "send".
+spoken instructions it heard, such as "send". While a modifier such as
+"translate to English" applies, it replies with the whole changed chunk instead.
 """
 
 import asyncio
@@ -19,7 +20,7 @@ import re
 import sys
 import time
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import instructions
@@ -160,6 +161,27 @@ def apply_patch(chunk, reply):
     if chunk and not 0.5 <= len(text) / len(chunk) <= 1.6:
         raise ValueError("Correction changed too much of the draft")
     return text, applied, skipped
+
+
+def apply_reply(chunk, reply, rewrite=False, required=False):
+    """The corrected chunk: the reply's whole text while a modifier applies, else its
+    patch. Return the text, the edit counts, and whether the chunk was rewritten.
+
+    `required` refuses a patch: a spoken modifier's rule needs the whole text."""
+    # To the last closing tag, as the text itself can hold one.
+    match = re.search(r"<text>(.*)</text>", reply, re.DOTALL)
+    if match and rewrite:
+        text = match.group(1).strip()
+        # Translation changes the length, but less than an answer or an emptied chunk.
+        # UTF-8 bytes weigh scripts like Chinese, with fewer and denser characters, fairly.
+        if chunk and not 0.25 <= len(text.encode()) / len(chunk.encode()) <= 4:
+            raise ValueError("Correction changed too much of the draft")
+        return text, int(text != chunk), 0, True
+    if required:
+        raise ValueError("Correction did not apply the modifier")
+    if match and "<patch>" not in reply:
+        raise ValueError("Correction rewrote the draft without a modifier")
+    return *apply_patch(chunk, reply), False
 
 
 class Cutter:
@@ -724,15 +746,25 @@ SESSIONS = {"pi": PiSession, "claude": ClaudeSession, "codex": CodexSession}
 
 @dataclass(eq=False)
 class Chunk:
-    """A span of the draft, sent as one turn; `text` is its correction once it arrives."""
+    """A span of the draft, sent as one turn; `text` is its correction once it arrives.
+
+    `heard` holds the start instructions and modifiers heard in the first chunk, whose
+    modifiers are named again with this one; a `complete` chunk is the whole dictation sent again in one turn. `said` holds the
+    modifiers a first chunk's reply reported, even if the reply was then rejected.
+    """
 
     start: int
     end: int
     draft: str
     early: bool
+    first: bool = False
+    heard: list = field(default_factory=list)
+    complete: bool = False
     text: str | None = None
     applied: int = 0
     skipped: int = 0
+    rewritten: bool = False
+    said: list = field(default_factory=list)
     spoken: list | None = None
     error: str | None = None
 
@@ -742,8 +774,12 @@ class Corrector:
 
     def __init__(self, settings, terms=()):
         self.settings = settings
-        self.catalog = settings.get("instructions") or {}
+        self.modifiers = settings.get("modifiers") or {}
+        self.catalog = {**(settings.get("instructions") or {}), **self.modifiers}
         self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
+        self.always = [name for name, entry in self.modifiers.items() if entry["always"]]
+        # A modifier that skips streaming gets the whole dictation in one turn at stop.
+        self.whole = any(not self.modifiers[name]["stream"] for name in self.always)
         self.cutter = Cutter()
         self.starting = None
         # The chunks of the current draft, in order.
@@ -762,7 +798,7 @@ class Corrector:
         """Take the live draft at `at` seconds of audio. While no turn is running, the
         stable text up to its last sentence end is sent as the next chunk."""
         self._revise(text, at)
-        if self.stopped or self.error or (self.turn and not self.turn.done()):
+        if self.stopped or self.error or self.whole or (self.turn and not self.turn.done()):
             return
         end = self.cutter.ready(self._queued())
         if end:
@@ -782,15 +818,34 @@ class Corrector:
                 del self.chunks[index:]
                 return
 
-    def _cut(self, end, early):
+    def _heard(self):
+        """The start instructions and modifiers the model heard in the first chunk, as
+        `(name, phrase)` pairs."""
+        spoken = self.chunks[0].spoken if self.chunks else None
+        return [
+            (name, phrase) for name, phrase in spoken or () if self.catalog[name]["at"] == "start"
+        ]
+
+    def _cut(self, end, early, complete=False, heard=None):
         text = self.cutter.text
         start = self._queued()
         start += len(text[start:end]) - len(text[start:end].lstrip())
         draft = text[start:end].rstrip()
         if draft:
-            chunk = Chunk(start, start + len(draft), draft, early)
+            # The previous turn has finished, so the first chunk's reply is known.
+            heard = self._heard() if heard is None else heard
+            chunk = Chunk(start, start + len(draft), draft, early, not self.chunks, heard, complete)
             self.chunks.append(chunk)
             self.turn = asyncio.create_task(self._correct(chunk))
+
+    def _message(self, chunk):
+        message = f"<draft{' complete' if chunk.complete else ''}>{chunk.draft}</draft>"
+        heard = [(name, phrase) for name, phrase in chunk.heard if name in self.modifiers]
+        if not heard:
+            return message
+        # Named with every chunk, rather than left for the model to remember.
+        named = "\n".join(f"{name}: {phrase}" for name, phrase in heard)
+        return f"<modifiers>\n{named}\n</modifiers>\n{message}"
 
     async def _correct(self, chunk):
         try:
@@ -798,21 +853,55 @@ class Corrector:
             if chunk not in self.chunks:
                 # A revision dropped it while the session started.
                 return
-            reply = await self.session.ask(f"<draft>{chunk.draft}</draft>")
+            reply = await self.session.ask(self._message(chunk))
         except Exception as error:
             # The session is unusable, so later chunks keep their drafts too.
             self.error = self.error or str(error) or type(error).__name__
             return
+        if chunk not in self.chunks:
+            # A revision dropped it while its turn ran, so the reply is ignored.
+            return
+        spoken = None
+        if self.catalog:
+            # Without a usable list, the configured phrases are matched exactly.
+            with contextlib.suppress(ValueError):
+                spoken = instructions.parse(reply, self.catalog)
+        # Modifiers are said at the start, so only the first chunk's list can add one.
+        said = [n for n, _ in spoken or () if n in self.modifiers] if chunk.first else []
+        chunk.said = said
+        # Only modifiers that are always on may fall back to a patch.
+        required = bool(said) or any(name in self.modifiers for name, _ in chunk.heard)
         try:
-            chunk.text, chunk.applied, chunk.skipped = apply_patch(chunk.draft, reply)
+            text, applied, skipped, rewritten = apply_reply(
+                chunk.draft, reply, bool(self.always) or required, required
+            )
         except ValueError as error:
             # Only this chunk keeps its draft; the session answers the next one.
             chunk.error = str(error)
             return
-        if self.catalog:
-            # Without a usable list, the configured phrases are matched exactly.
-            with contextlib.suppress(ValueError):
-                chunk.spoken = instructions.parse(reply, self.catalog)
+        # What was heard at the start before stays, in its order, should the model leave
+        # some of it out this time.
+        known = {name for name, _ in chunk.heard}
+        starts = chunk.heard + [
+            pair
+            for pair in spoken or ()
+            if self.catalog[pair[0]]["at"] == "start" and pair[0] not in known
+        ]
+        modified = chunk.first and any(name in self.modifiers for name, _ in starts)
+        if modified and not instructions.leads(text, starts):
+            # A modifier counts only at the start, after at most a short lead-in, and its
+            # rewrite keeps the words said there; otherwise the chunk keeps its draft.
+            if not instructions.leads(chunk.draft, starts):
+                # Further in, its words were text, so the report does not count.
+                chunk.said = []
+            chunk.error = "Correction applied a modifier that was not said at the start"
+            return
+        chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = text, applied, skipped, rewritten
+        if chunk.complete and spoken is not None:
+            spoken = chunk.heard + [pair for pair in spoken if pair[0] not in known]
+        chunk.spoken = spoken
+        if any(not self.modifiers[name]["stream"] for name in said):
+            self.whole = True
 
     async def finish(self, text):
         """Correct the rest of the final draft and return all of it; uncorrected chunks
@@ -832,6 +921,7 @@ class Corrector:
             "correction_discarded_chunks": self.discarded,
             "correction_edits": sum(c.applied for c in self.chunks),
             "correction_skipped_edits": sum(c.skipped for c in self.chunks),
+            "correction_rewritten_chunks": sum(c.rewritten for c in self.chunks),
         }
         if tier := getattr(self.session, "tier", None):
             self.metrics["correction_tier"] = tier
@@ -849,18 +939,43 @@ class Corrector:
         # The session answers one turn at a time, including one for a dropped chunk.
         if self.turn:
             await self.turn
-        if not self.error:
+        if self.error:
+            return
+        if self.whole and self.chunks and self.cutter.text[self._queued() : end].strip():
+            # Chunks sent before a modifier that skips streaming was heard are sent
+            # again with the rest, as the whole dictation in one turn.
+            heard = self._heard()
+            self.discarded += len(self.chunks)
+            self.chunks.clear()
+            self._cut(end, early=False, complete=True, heard=heard)
+        else:
             self._cut(end, early=False)
-            if self.turn:
-                await self.turn
+        if self.turn:
+            await self.turn
+
+    def missed(self, spoken):
+        """Whether a spoken modifier may not have reached all of the text: correction
+        failed after one was heard, or `split` matched one exactly that the model never
+        reported, so it was never applied. Modifiers that are always on apply regardless."""
+        found = set(spoken) & set(self.modifiers) - set(self.always)
+        # From the current first chunk, so reports of chunks a revision dropped do not count;
+        # a resent whole dictation carries what the chunks it replaced heard.
+        first = self.chunks[0] if self.chunks else None
+        heard ={*first.said, *(n for n, _ in first.heard)} if first else set()
+        heard = heard & set(self.modifiers) - set(self.always)
+        return bool(found - heard) or bool(self.error and (found or heard))
 
     def split(self, text):
-        """Remove spoken instructions from the finished text; return it and their names."""
+        """Remove spoken instructions and modifiers from the finished text; return it and
+        their names. A spoken modifier that may have missed part of it is an error."""
         if not self.catalog or not text:
             return text, []
         first = self.chunks[0].spoken if self.chunks else None
         last = self.chunks[-1].spoken if self.chunks else None
-        return instructions.resolve(text, self.catalog, first, last)
+        text, spoken = instructions.resolve(text, self.catalog, first, last)
+        if self.missed(spoken) and not self.error:
+            self.error = self.metrics["correction_error"] = "A spoken modifier was not applied"
+        return text, spoken
 
     async def close(self):
         tasks = [t for t in (self.turn, self.starting) if t]

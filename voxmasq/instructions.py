@@ -1,9 +1,12 @@
 """Spoken instructions at the start or end of a dictation, such as "send".
 
-The correction model names the instructions it heard and quotes their words.
-The quotes must match the edges of the corrected text, so the model can only
-choose configured instructions, never write keystrokes or drop other text.
-Without a usable answer, the configured phrases are matched exactly.
+Instructions act on delivery: they add Keymasq controls or choose how the text
+is inserted. Modifiers, said at the start or always on, change the text itself:
+the correction model applies their rule while it corrects. The model names the
+instructions and modifiers it heard and quotes their words. The quotes must
+match the edges of the corrected text, so the model can only choose configured
+ones, never write keystrokes or drop other text. Without a usable answer, the
+configured phrases are matched exactly.
 """
 
 import re
@@ -16,9 +19,14 @@ BUILTIN = {
     "copy": {"say": ["copy", "to clipboard"], "at": "start", "insert": "clipboard"},
 }
 WORD = re.compile(r"\w+(?:['’]\w+)*")
+# A {slot} in a phrase stands for any one spoken word, as in "translate to {language}".
+SLOT = re.compile(r"\{\w+\}")
+TOKEN = re.compile(f"{SLOT.pattern}|{WORD.pattern}")
 # Separators left behind where an instruction was removed.
 LEADING = " \t.,;:!?…–—"
 TRAILING = " \t,;:–—"
+# Words a reported start phrase may follow; they are removed with it.
+LEAD_IN = 2
 
 PROMPT = """
 
@@ -34,6 +42,15 @@ name: phrase
 - Include words that only lead into the instruction, such as "and then" in "and then send".
 - Write empty tags if there are none."""
 
+MODIFIERS = """
+
+Modifiers are instructions that change the text itself, and their rules override the rules above where they conflict, for example to translate or rephrase. A modifier is said at the very start of the dictation, among the instructions there, or always applies, and it covers the whole dictation. A word in braces in a modifier's phrase stands for whatever the user says in its place, and the same word in braces in its rule means that. Modifiers:
+{lines}
+
+Recognize modifiers like instructions, only where they are addressed to the tool, and list them in the same instruction list. A message can name the modifiers heard in earlier chunks inside <modifiers></modifiers>; they apply to the newest chunk too. A draft marked <draft complete> holds the whole dictation again and replaces the earlier chunks.
+
+While a modifier applies, reply with the whole changed chunk inside <text></text> in place of the patch, then the instruction list. Keep the words of instructions and modifiers at the start and end of the chunk, corrected as in a patch but never translated or rephrased, and change only the text between them."""
+
 
 def merge(table):
     """Built-in instructions overlaid with configured ones; entries without phrases are off."""
@@ -47,16 +64,36 @@ def words(text):
     return [w.casefold() for w in WORD.findall(text)]
 
 
+def pattern(phrase):
+    """A phrase's words to match, with None for each slot."""
+    return [None if SLOT.fullmatch(t) else t.casefold() for t in TOKEN.findall(phrase)]
+
+
 def prompt(catalog):
+    def quoted(entry):
+        return ", ".join(f'"{p}"' for p in entry["say"])
+
     def lines(at):
         found = [
-            f"- {name}: " + ", ".join(f'"{p}"' for p in entry["say"])
+            f"- {name}: {quoted(entry)}"
             for name, entry in catalog.items()
-            if entry["at"] == at
+            if entry["at"] == at and "prompt" not in entry
         ]
         return "\n".join(found) or "none"
 
-    return PROMPT.format(starts=lines("start"), ends=lines("end"))
+    text = PROMPT.format(starts=lines("start"), ends=lines("end"))
+    modifiers = []
+    for name, entry in catalog.items():
+        if "prompt" not in entry:
+            continue
+        if entry["always"]:
+            how = "always applies" + (f"; also said as {quoted(entry)}" if entry["say"] else "")
+        else:
+            how = f"said as {quoted(entry)}"
+        modifiers.append(f"- {name} ({how}): {' '.join(entry['prompt'].split())}")
+    if modifiers:
+        text += MODIFIERS.format(lines="\n".join(modifiers))
+    return text
 
 
 def parse(reply, catalog):
@@ -82,14 +119,27 @@ def _quoted(keys, head, tail, reported, forward):
     for name, phrase in reported if forward else reversed(reported):
         want = words(phrase)
         start = head if forward else tail - len(want)
+        if forward and not names:
+            # The model may quote the first start phrase without its lead-in, such as
+            # "okay"; the lead-in goes with it.
+            start = next(
+                (s for s in range(head, head + LEAD_IN + 1) if keys[s : s + len(want)] == want),
+                head,
+            )
         if start < head or keys[start : start + len(want)] != want:
             return None
         names.append(name)
         if forward:
-            head += len(want)
+            head = start + len(want)
         else:
             tail -= len(want)
     return (head if forward else tail), names if forward else names[::-1]
+
+
+def leads(text, reported):
+    """Whether text starts with the reported `(name, phrase)` pairs, in order."""
+    keys = words(text)
+    return _quoted(keys, 0, len(keys), reported, True) is not None
 
 
 def _exact(keys, head, tail, choices, forward):
@@ -99,9 +149,15 @@ def _exact(keys, head, tail, choices, forward):
         best = None
         for name, entry in choices.items():
             for phrase in entry["say"]:
-                want = words(phrase)
+                # Slots are a modifier feature; instruction phrases match literally.
+                want = pattern(phrase) if "prompt" in entry else words(phrase)
                 start = head if forward else tail - len(want)
-                matches = start >= head and keys[start : start + len(want)] == want
+                found = keys[start : start + len(want)]
+                matches = (
+                    start >= head
+                    and len(found) == len(want)
+                    and all(w in (None, k) for w, k in zip(want, found, strict=True))
+                )
                 if matches and (best is None or len(want) > best[1]):
                     best = (name, len(want))
         if best is None:

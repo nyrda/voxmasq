@@ -1,5 +1,7 @@
+import contextlib
 import os
 import re
+import shutil
 import stat
 import tempfile
 import tomllib
@@ -12,7 +14,7 @@ import tomli_w
 from .backends import BACKENDS
 from .instructions import BUILTIN as BUILTIN_INSTRUCTIONS
 from .instructions import merge as merge_instructions
-from .instructions import words
+from .instructions import pattern, words
 
 
 def config_dir():
@@ -101,6 +103,9 @@ CORRECTION_FIELDS = {
 }
 OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
 INSTRUCTION_FIELDS = {"say": list, "at": str, "before": str, "after": str, "insert": str}
+MODIFIER_FIELDS = {"say": list, "prompt": str, "always": bool, "stream": bool}
+# Copied into an absent modifiers folder, where the user edits them.
+DEFAULT_MODIFIERS = Path(__file__).with_name("modifiers")
 # Keymasq controls that read the same whatever follows: every < is closed or escaped.
 CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
 
@@ -128,6 +133,7 @@ class Config:
     correction: dict = field(default_factory=dict)
     overlay: dict = field(default_factory=dict)
     instructions: dict = field(default_factory=dict)
+    modifiers: dict = field(default_factory=dict)
 
     def options(self, name=None):
         name = name or self.backend
@@ -176,6 +182,12 @@ class Config:
             "speed": self.correction.get("speed", "fast"),
             "timeout_seconds": self.correction.get("timeout_seconds", 20),
             "instructions": merge_instructions(self.instructions),
+            # Modifiers are said at the start, or always apply without phrases.
+            "modifiers": {
+                name: {"say": [], "always": False, "stream": True, **entry, "at": "start"}
+                for name, entry in self.modifiers.items()
+                if entry.get("say") or entry.get("always")
+            },
         }
 
     def indicator(self):
@@ -247,6 +259,7 @@ class Config:
         return self
 
     def validate_instructions(self):
+        """Check the instruction and modifier files, which share names and phrases."""
         if not isinstance(self.instructions, dict) or len(self.instructions) > 64:
             raise ValueError("Use at most 64 instruction files")
         for name, entry in self.instructions.items():
@@ -258,6 +271,25 @@ class Config:
             if name not in BUILTIN_INSTRUCTIONS and "say" not in entry:
                 raise ValueError(f"instructions/{name}.toml needs say")
         phrases = {}
+
+        def check_phrases(label, name, say, at, slots=False):
+            if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
+                raise ValueError(f"{label}: say must be at most 16 short phrases")
+            for phrase in say:
+                want = pattern(phrase) if slots else words(phrase)
+                if not any(want):
+                    raise ValueError(f"{label}: say has a phrase without words")
+                # A slot matches any word, so phrases that can match the same words collide.
+                same = phrases.setdefault((at, len(want)), [])
+                for other, owner in same:
+                    if owner != name and all(
+                        None in (a, b) or a == b for a, b in zip(want, other, strict=True)
+                    ):
+                        raise ValueError(
+                            f"Instructions {owner} and {name} share the phrase {phrase!r}"
+                        )
+                same.append((want, name))
+
         for name, entry in merge_instructions(self.instructions).items():
             label = f"instructions/{name}.toml"
             if entry.get("at") not in {"start", "end"}:
@@ -277,17 +309,27 @@ class Config:
                     raise ValueError(
                         f"{label}: {key} must close each < with > and not end with a backslash"
                     )
-            say = entry["say"]
-            if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
-                raise ValueError(f"{label}: say must be at most 16 short phrases")
-            for phrase in say:
-                key = (entry["at"], tuple(words(phrase)))
-                if not key[1]:
-                    raise ValueError(f"{label}: say has a phrase without words")
-                if phrases.setdefault(key, name) != name:
-                    raise ValueError(
-                        f"Instructions {phrases[key]} and {name} share the phrase {phrase!r}"
-                    )
+            check_phrases(label, name, entry["say"], entry["at"])
+        if not isinstance(self.modifiers, dict) or len(self.modifiers) > 32:
+            raise ValueError("Use at most 32 modifier files")
+        for name, entry in self.modifiers.items():
+            label = f"modifiers/{name}.toml"
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+                raise ValueError(f"Modifier file names use letters, digits, - and _: {name}.toml")
+            check_table(label, entry, MODIFIER_FIELDS)
+            if name in BUILTIN_INSTRUCTIONS or name in self.instructions:
+                raise ValueError(f"{label}: an instruction has the same name")
+            rule = entry.get("prompt", "")
+            # Line breaks and tabs only format the rule; it reaches the model as one line.
+            if (
+                not rule.strip()
+                or len(rule) > 2000
+                or any(unicodedata.category(c).startswith("C") for c in rule if c not in "\n\t")
+            ):
+                raise ValueError(
+                    f"{label} needs a prompt of at most 2000 characters without control characters"
+                )
+            check_phrases(label, name, entry.get("say", []), "start", slots=True)
 
     def as_dict(self):
         """Settings stored in config.toml; instructions have their own files."""
@@ -303,8 +345,9 @@ class Config:
         }
 
 
-def load_instructions(folder):
-    """Spoken instructions from the folder, one NAME.toml file each; hidden files are skipped."""
+def load_files(folder):
+    """Instructions or modifiers from the folder, one NAME.toml file each; hidden files
+    are skipped."""
     try:
         paths = sorted(folder.iterdir())
     except (FileNotFoundError, NotADirectoryError):
@@ -317,18 +360,78 @@ def load_instructions(folder):
             with path.open("rb") as source:
                 table[path.stem] = tomllib.load(source)
         except tomllib.TOMLDecodeError as error:
-            raise ValueError(f"instructions/{path.name}: {error}") from error
+            raise ValueError(f"{folder.name}/{path.name}: {error}") from error
     return table
+
+
+def default_modifiers(instructions):
+    """The packaged modifiers without those whose name or phrases the instructions
+    already use, so adding them never invalidates a working configuration. Raises
+    ValueError when the instructions are invalid themselves."""
+    Config(instructions=instructions).validate_instructions()
+    chosen = {}
+    for name, entry in load_files(DEFAULT_MODIFIERS).items():
+        try:
+            Config(
+                instructions=instructions, modifiers={**chosen, name: entry}
+            ).validate_instructions()
+        except ValueError:
+            continue
+        chosen[name] = entry
+    return chosen
+
+
+def seed_modifiers(folder, instructions):
+    """Create an absent modifiers folder with the default modifiers. The user owns it
+    afterwards: deleted files stay deleted, and deleting the folder restores them."""
+    if folder.exists():
+        return
+    names = default_modifiers(instructions)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    # Filled under a hidden name, so the folder never appears half written.
+    staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}.", dir=folder.parent))
+    try:
+        for name in names:
+            source = DEFAULT_MODIFIERS / f"{name}.toml"
+            atomic_write(staging / source.name, source.read_text())
+        # Fails if the folder appeared meanwhile; that one is kept.
+        os.rename(staging, folder)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def load_modifiers(folder, instructions):
+    """Modifiers from the folder, which starts with the defaults. If it cannot be created,
+    as in a read-only configuration, the defaults apply from the package. With invalid
+    instructions the folder waits, so their error is reported instead."""
+    with contextlib.suppress(OSError, ValueError):
+        seed_modifiers(folder, instructions)
+    if folder.exists():
+        return load_files(folder)
+    try:
+        return default_modifiers(instructions)
+    except ValueError:
+        return {}
+
+
+def load_folders(directory):
+    """The instructions and modifiers in their folders beside config.toml. They are read
+    together, since each is only valid against the other."""
+    instructions = load_files(directory / "instructions")
+    return {
+        "instructions": instructions,
+        "modifiers": load_modifiers(directory / "modifiers", instructions),
+    }
 
 
 def load(path=None):
     path = path or config_path()
-    instructions = load_instructions(path.parent / "instructions")
+    files = load_folders(path.parent)
     if not path.exists():
-        return Config(instructions=instructions).validate()
+        return Config(**files).validate()
     try:
         with path.open("rb") as source:
-            return Config(**tomllib.load(source), instructions=instructions).validate()
+            return Config(**tomllib.load(source), **files).validate()
     except TypeError as error:
         raise ValueError(f"Unknown top-level configuration field in {path}") from error
 

@@ -1,0 +1,5 @@
+# A modifier: "translate to English, wie spät ist es?" pastes "What time is it?"
+# Voxmasq put this file in your modifiers folder. Edit it, delete it, or add your
+# own beside it; saved changes apply to the next dictation. See docs/modifiers.md.
+say = ["translate to {language}", "translate into {language}"]
+prompt = "Translate the text into {language}. Keep names, code, commands, paths, and URLs as they are."

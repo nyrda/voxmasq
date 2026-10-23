@@ -97,6 +97,18 @@ Saved files apply to the next dictation without a restart. Running a saved
 macro with `<macro:NAME>` needs a Keymasq release after 0.20.0. See
 [spoken instructions](docs/instructions.md) for every field.
 
+## Modifiers
+
+Modifiers said at the start change the text itself. "translate to English"
+translates a German dictation, "clean up" turns rambling into clear prose,
+"path home anna projects voxmasq" pastes `/home/anna/projects/voxmasq`, and
+"address github dot com slash nyrda" pastes `https://github.com/nyrda`.
+
+Each is a file in `~/.config/voxmasq/modifiers/`, which Voxmasq creates with
+these four. Edit their rules, delete them, add your own, or set
+`always = true` to apply one to every dictation. See
+[modifiers](docs/modifiers.md).
+
 ## Which speech backend
 
 Every backend transcribes in real time; the tiers say which to pick. After
@@ -292,7 +304,8 @@ the model while idle, notifications, and credentials, and the
   their provider during dictation and bill your account there. Voxmasq never
   saves audio to disk.
 - With correction on, the draft text, your vocabulary terms and replacement
-  targets, and the phrases of your spoken instructions go to the correction
+  targets, the phrases of your spoken instructions, and your modifiers' phrases
+  and rules go to the correction
   engine's provider through your own pi, Claude Code, or Codex login, even with local
   recognition. Turn correction off to keep transcripts local.
 - Logs contain state and timings, not transcripts. Pasting replaces your
@@ -319,6 +332,7 @@ the model while idle, notifications, and credentials, and the
 - [Configuration](docs/configuration.md)
 - [Keymasq connection and bindings](docs/keymasq.md)
 - [Spoken instructions](docs/instructions.md)
+- [Modifiers](docs/modifiers.md)
 - [Vocabulary and training](docs/vocabulary.md)
 - [Backends, access, and privacy](docs/backends.md)
 - [Troubleshooting](docs/troubleshooting.md)

@@ -754,6 +754,41 @@ Limits: short drafts on one machine and one evening, no accuracy benchmark on
 the private recordings, and pi could not be compared because it was not logged
 in.
 
+### Modifiers, October 21, 2026
+
+Codex CLI 0.163.0 with a ChatGPT subscription, GPT-6.1 Sol at low reasoning
+and the priority tier, with the four default modifiers and a real
+configuration's instructions and vocabulary. Each draft ran once through
+`voxmasq correct`, one turn per draft:
+
+| Draft | Result | Found | Seconds |
+| --- | --- | --- | --- |
+| Translate to English, guten Morgen zusammen, wie geht es euch heute? Send. | good morning everyone, how are you today? | translate, send | 1.75 |
+| Clean up, so I was, um, thinking that we we could maybe fix the the bug tomorrow, if that's, like, okay. | I was thinking that we could maybe fix the bug tomorrow, if that's okay. | clean-up | 1.53 |
+| Path home Daniel Dev hyprmasq | /home/daniel/dev/hyprmasq | path | 1.49 |
+| address httpx.com home | https://x.com/home | address | 1.92 |
+| address github dot com slash nyrda slash voxmasq slash pulls | https://github.com/nyrda/voxmasq/pulls | address | 1.78 |
+| web address local host colon 8080 slash api slash health | http://localhost:8080/api/health | address | 1.47 |
+| Path handling is broken in the config loader. | unchanged | none | 1.82 |
+| Address the review comments first, then push. | unchanged | none | 1.58 |
+| Kannst du den Demon neu starten und die Logs mit journal CTL anschauen? | Kannst du den Daemon neu starten und die Logs mit journalctl anschauen? | none | 2.41 |
+
+- Before the address rule said to prefer `https://`, "address httpx.com
+  home" gave `http://x.com/home`; before it named local addresses, localhost
+  got `https://`.
+- Streaming, driving the corrector directly with each sentence stable for the
+  hold: "Translate to English, guten Morgen zusammen. Ich habe den Bug im
+  Parser gefunden. Morgen schicke ich einen Fix, okay?" was cut into three
+  chunks, two of them while speaking, and all three came back translated:
+  "good morning, everyone. I found the bug in the parser. I'll send a fix
+  tomorrow, okay?". "Path home Daniel." went out early and "Dev hyprmasq"
+  followed at stop; the early chunk was dropped, the whole draft was sent
+  again as one chunk, and the result was `/home/daniel/dev/hyprmasq`.
+
+Limits: a dozen drafts written for the check, run once each through one
+engine and model, without recordings. The benchmark does not measure
+modifiers, or modifiers acted on but never said, yet.
+
 ### Correction while speaking, October 13, 2026
 
 Live checks replayed the 10 longest cccbench clips, 46 to 50 seconds of 39C3
