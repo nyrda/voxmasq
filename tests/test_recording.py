@@ -375,6 +375,8 @@ async def test_final_space_is_sent_before_backend_cleanup_returns(tmp_path, monk
             [("clipboard", "good morning."), ("keymasq", "<macro:G>good morning.")],
         ),
         ("Good morning.", [("clipboard", "Good morning.")]),
+        # A chosen instruction that is also said applies once.
+        ("Guild chat, type, hi.", [("clipboard", "hi."), ("keymasq", "<macro:G>hi.")]),
         # A recording without text or spoken instructions sends nothing.
         ("", []),
     ],
@@ -392,7 +394,7 @@ async def test_instructions_chosen_at_start_count_as_said_first(
         return {}
 
     backend.finish = finish
-    guild = {"say": [], "at": "start", "before": "<macro:G>"}
+    guild = {"say": ["guild chat"], "at": "start", "before": "<macro:G>"}
     config, chosen = Config(
         keymasq={"session_socket": "/unused"},
         correction={"timeout_seconds": 2},

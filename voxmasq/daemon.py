@@ -108,7 +108,7 @@ class Daemon:
             line += f" with {providers(self.recording, correction=not self.training)}"
         print(line, file=sys.stderr, flush=True)
 
-    async def _record(self, *, sink=None, chosen=(), names=()):
+    async def _record(self, *, sink=None, chosen=None, names=()):
         attempted_inference = False
         config = self.recording
         try:

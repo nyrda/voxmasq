@@ -21,7 +21,7 @@ async def record(
     sink=None,
     indicator=None,
     on_draft=None,
-    chosen=(),
+    chosen=None,
 ):
     spec = BACKENDS[config.backend]
     sample_rate = config.options().get("sample_rate", 16000)
@@ -175,7 +175,7 @@ async def record(
             text = current().strip()
             # Instructions chosen at start count as said first, so spoken ones override
             # them; an empty recording sends nothing.
-            preset, chosen = chosen, []
+            preset, chosen = chosen or {}, []
             if text:
                 state("correcting")
                 text = await corrector.finish(current())
@@ -185,13 +185,14 @@ async def record(
                     metrics["instructions"] = spoken
                 # Modifiers already changed the text; only instructions affect delivery.
                 actions = settings["instructions"]
-                chosen = [actions[name] for name in spoken if name in actions]
+                # An instruction both chosen and spoken applies once.
+                chosen = [actions[n] for n in spoken if n in actions and n not in preset]
                 if corrector.missed(spoken):
                     # A modifier that missed part of the text, such as half a translation,
                     # must not reach the application; the text is only copied.
                     chosen.append({"insert": "clipboard"})
             if text or chosen:
-                chosen = [*preset, *chosen]
+                chosen = [*preset.values(), *chosen]
             state("draining")
             await output.deliver(text, chosen)
             if output.inserted:

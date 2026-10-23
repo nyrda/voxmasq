@@ -539,6 +539,6 @@ async def test_start_flags_apply_to_that_recording_only(app, monkeypatch):
     await app.active
     [(settings, chosen)] = started
     assert settings["modifiers"]["clean-up"]["always"] is True
-    assert chosen == [{"say": ["type", "type out"], "at": "start", "insert": "type"}]
+    assert chosen == {"type": {"say": ["type", "type out"], "at": "start", "insert": "type"}}
     # The daemon's own configuration is unchanged for the next recording.
     assert app.config.corrector() is None

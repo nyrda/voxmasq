@@ -212,7 +212,7 @@ class Config:
             config.correction = {**self.correction, "enabled": correction}
         if names and config.corrector() is None:
             raise ValueError("Instructions and modifiers need correction on")
-        return config, [table[name] for name in names if name in table]
+        return config, {name: table[name] for name in names if name in table}
 
     def indicator(self):
         """Effective overlay settings, or None when disabled."""
