@@ -24,7 +24,7 @@ async def record(
     chosen=None,
 ):
     spec = BACKENDS[config.backend]
-    sample_rate = config.options().get("sample_rate", 16000)
+    sample_rate = config.options().get("sample_rate", spec.sample_rate)
     seconds = min(seconds, spec.max_seconds)
     mappings = mappings or {}
     replacer = Replacer(mappings)

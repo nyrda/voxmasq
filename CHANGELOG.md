@@ -22,6 +22,11 @@ First public release.
   Inworld STT-1, and streaming models through Vercel AI Gateway,
   MAI-Transcribe-2 by default. Hosted backends capture during connection
   setup; Muse, Inworld, Vercel, and Qwen produce revisable drafts.
+- `openai-api` backend: OpenAI's GPT Live Transcribe in a Realtime
+  transcription session, with the vocabulary as keywords. In the benchmark
+  its draft is level with MAI-Transcribe-2's and spells the most vocabulary
+  terms of any backend. The API credits included with ChatGPT Pro and
+  Business plans cover it.
 - Correction pass through a warm pi session, GPT-6.1 Sol with low reasoning
   and the priority tier by default, Claude Code with Sonnet 5.5, or Codex,
   started with the recording. Codex runs as one app server that the service

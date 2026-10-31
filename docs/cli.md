@@ -179,6 +179,7 @@ voxmasq backend configure voxtral-api
 voxmasq backend configure muse-api
 voxmasq backend configure inworld-api
 voxmasq backend configure vercel-api
+voxmasq backend configure openai-api
 voxmasq backend set voxtral-api
 voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
@@ -200,8 +201,9 @@ for `qwen-local`. It does not change how often the local model decodes, which
 is once a second, or every few seconds on a slow GPU.
 
 Credentials are entered interactively with hidden input, or read from a private
-file. `MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`, and `AI_GATEWAY_API_KEY` are read by
-the daemon process for Mistral, Muse, Inworld, and Vercel respectively; a variable set only in a
+file. `MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`, `AI_GATEWAY_API_KEY`, and
+`OPENAI_API_KEY` are read by the daemon process for Mistral, Muse, Inworld, Vercel, and OpenAI
+respectively; a variable set only in a
 separate terminal does not automatically reach an existing systemd service.
 The credential file is usually simpler for service use. Each API has its own
 credential files under `~/.config/voxmasq/credentials/`. Interactive key changes
@@ -232,7 +234,11 @@ Vercel AI Gateway defaults to `model = "microsoft/mai-transcribe-2-streaming"`,
 `backend configure vercel-api --set model spacexai/grok-stt`; configuration
 looks the model up in the gateway's public catalog and rejects batch-only models.
 
-With correction on, `qwen-local`, Muse, Inworld, and Vercel revisions update the draft shown in the
+OpenAI uses `gpt-live-transcribe` with 24 kHz audio and defaults to 80 ms
+chunks, and `--set chunk_ms 160` is also supported. Vocabulary terms are sent
+as keywords. See [backends](backends.md#openai-api).
+
+With correction on, `qwen-local`, Muse, Inworld, Vercel, and OpenAI revisions update the draft shown in the
 overlay, and only the final text is delivered. With correction off, they apply
 live corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation),
 and their stdout output prints only the final transcript.
@@ -268,12 +274,12 @@ uncorrected draft, as `Draft: ...`, go to stderr; the final text goes to stdout.
 The demo shows the overlay and runs the correction pass when they are enabled.
 `--no-correction` skips correction and prints text live as it is recognized,
 like `output = "stdout"` with correction off: `voxtral-api` streams text, and
-`qwen-local`, Muse, Inworld, and Vercel print their final transcript once.
+`qwen-local`, Muse, Inworld, Vercel, and OpenAI print their final transcript once.
 The timing JSON includes the correction metrics. `--seconds` records once immediately.
 WAV replay is paced by sample count unless `--fast` is selected. Use paced
 replay for hosted realtime APIs. WAVs must be mono PCM16 at the backend's sample
-rate: 16 kHz for Qwen, Voxtral, and Inworld, 24 kHz for Muse by default, and Vercel's
-configured `sample_rate`. Select Muse's 16 kHz setting
+rate: 16 kHz for Qwen, Voxtral, and Inworld, 24 kHz for OpenAI and for Muse by default,
+and Vercel's configured `sample_rate`. Select Muse's 16 kHz setting
 to replay existing 16 kHz fixtures; Voxmasq does not resample WAV files. `doctor` validates
 the selected backend's configuration, including credentials, then checks
 configured tools, a supported GPU (`gpu`) when `qwen-local` is selected, the streaming model (`model`) for

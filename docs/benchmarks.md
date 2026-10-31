@@ -3,12 +3,14 @@
 How much the correction pass helps, which model to use for it, how the
 speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026,
 except the runs added on October 18 to 21: Mistral's Realtime 3, `qwen-local`
-on its llama.cpp worker, the Codex engine, and more correction models. The aggregate numbers
+on its llama.cpp worker, the Codex engine, and more correction models, and
+OpenAI's GPT Live Transcribe on October 31, without correction. The aggregate numbers
 behind the charts are in
 [`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
 and `python3 docs/benchmarks/charts.py` redraws the charts from it. The later
 additions are in
-[`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json).
+[`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json)
+and [`benchmarks/results-2026-10-31.json`](benchmarks/results-2026-10-31.json).
 
 `qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
 since been removed. On October 21 the 91 recordings were run again through the
@@ -248,15 +250,16 @@ Over the 91 benchmark recordings, `qwen-local` needed 0.12 seconds of
 processing per second of audio on its llama.cpp worker, 0.21 on qwen-asr, and
 `voxtral-local` 0.18. The hosted backends
 delivered their final text a median 0.19 seconds after the audio ended for
-Muse, 0.38 for Vercel with MAI-Transcribe-2, 2.14 for Mistral's Realtime 3
+Muse, 0.38 for Vercel with MAI-Transcribe-2, 0.80 for OpenAI's GPT Live
+Transcribe, 2.14 for Mistral's Realtime 3
 (1.35 with its previous model), and 2.28 for Inworld, which waits for its
 stream to close. The correction session starts with the recording as well, so
 its startup overlaps your speech too.
 
 ## Speech backends without correction
 
-The drafts alone, from October 5, and from October 20 for Mistral's
-Realtime 3:
+The drafts alone, from October 5, from October 20 for Mistral's Realtime 3,
+and from October 31 for OpenAI's GPT Live Transcribe:
 
 | Backend | Draft WER, all / English / German | Fully right |
 | --- | --- | --- |
@@ -270,6 +273,7 @@ Realtime 3:
 | `inworld-api` | 8.6 / 9.8 / 5.2% | 64% |
 | `inworld-api` with vocabulary hints | 6.2 / 7.4 / 2.8% | 73% |
 | `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 68% |
+| `openai-api`, GPT Live Transcribe with keywords | 5.6 / 6.5 / 3.1% | 70% |
 
 On October 5, `qwen-local`, then on qwen-asr, was the more accurate local
 backend because it receives the vocabulary as spelling hints: on the 27
@@ -279,8 +283,8 @@ against 6.8%. Both ran at about a fifth of real time on an RX 7900 XT. The
 llama.cpp worker that replaced qwen-asr is ahead on both, 6.6% and 5.7%, and
 runs at about an eighth of real time; see
 [below](#qwen-local-on-llamacpp). After the audio ended, hosted backends
-took a median 0.19 seconds for Muse, 0.38 for Vercel, 2.14 for Mistral, and
-2.28 for Inworld.
+took a median 0.19 seconds for Muse, 0.38 for Vercel, 0.80 for OpenAI, 2.14
+for Mistral, and 2.28 for Inworld.
 
 ### Mistral Realtime 3
 
@@ -297,8 +301,9 @@ an empty vocabulary, and with the vocabulary through the EU endpoint:
 | Realtime 3, context bias, EU endpoint | Same transcripts | | | | 1.75 s |
 
 Context bias is the whole gain: without a vocabulary, Realtime 3's draft is no
-better than 2602's. With it, Realtime 3 spells more of your terms than any
-other backend, where `qwen-local` spelled 30 and Inworld 27 of 37, and it
+better than 2602's. With it, Realtime 3 spelled more of your terms than any
+other backend on October 20, where `qwen-local` spelled 30 and Inworld 27 of
+37. Only GPT Live Transcribe, on October 31, spelled more, 36. Realtime 3
 never wrote a term that was not said. The EU endpoint returned the same
 transcript for all 91 recordings. Finalizing took about 0.8 seconds longer
 than with 2602.
@@ -335,6 +340,31 @@ number style, and five lost a word that qwen-asr wrote twice, such as
 produced "Sint.", one recording lost "Hyprland", one gained "systemd", and
 two changed a word. The worker had its draft ready a median 0.14 seconds
 after the audio ended, 0.25 seconds at the 90th percentile.
+
+### OpenAI GPT Live Transcribe
+
+`openai-api` runs OpenAI's `gpt-live-transcribe` in a Realtime transcription
+session. On October 31 the 91 recordings were played through it at speaking
+pace with the benchmark vocabulary as keywords. OpenAI accepts 24 kHz audio
+only, so the 16 kHz recordings were resampled with ffmpeg first, which adds
+no detail. The drafts were not corrected.
+
+| Backend | Draft WER, all / English / German | With a term / without | Fully right | Terms spelled right | Ready after stop |
+| --- | --- | --- | --- | --- | --- |
+| `openai-api`, GPT Live Transcribe with keywords | 5.6 / 6.5 / 3.1% | 5.6 / 5.6% | 70% | 36 of 37 | 0.80 s |
+| `vercel-api`, MAI-Transcribe-2 | 5.5 / 6.4 / 3.1% | 7.3 / 4.4% | 68% | 19 of 37 | 0.38 s |
+| `qwen-local`, llama.cpp worker | 6.1 / 7.2 / 3.1% | 6.6 / 5.7% | 70% | 30 of 37 | 0.14 s |
+| `voxtral-api`, Realtime 3 with context bias | 6.4 / 7.7 / 2.8% | 7.1 / 5.9% | 66% | 35 of 37 | 2.14 s |
+
+Its draft is level with MAI-Transcribe-2's, within noise, and the keywords
+make the difference on your own terms. It is the only backend whose
+recordings with a term were as accurate as those without, and it spelled one
+term more than Mistral's context bias. The one it missed was "PipeWire",
+written as "PyPI". Its first text came a median 2.1 seconds into a recording,
+against 1.5 for MAI. Its final text was ready 0.80 seconds after the audio
+ended, 0.87 at the 90th percentile, of which 0.2 seconds is the adapter's
+wait for OpenAI to close the connection. See
+[validation](validation.md#openai-gpt-live-transcribe-october-31-2026).
 
 ### Inworld vocabulary hints
 

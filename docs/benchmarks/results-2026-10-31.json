@@ -1,0 +1,27 @@
+{
+ "date": "2026-10-31",
+ "description": "Additions to results-2026-10-20.json: OpenAI's GPT Live Transcribe through openai-api, without correction. The 91 recordings were resampled from 16 to 24 kHz with ffmpeg, since OpenAI's realtime transcription sessions accept 24 kHz only, and played at speaking pace with the benchmark vocabulary as keywords.",
+ "scoring": "As in results-2026-10-20.json.",
+ "openai_api": [
+  {
+   "model": "gpt-live-transcribe",
+   "keywords": true,
+   "date": "2026-10-31",
+   "draft_wer": 5.62,
+   "draft_wer_english": 6.53,
+   "draft_wer_german": 3.1,
+   "draft_wer_with_term": 5.6,
+   "draft_wer_without_term": 5.6,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    36,
+    37
+   ],
+   "first_text_median_seconds": 2.07,
+   "after_audio_median_seconds": 0.8,
+   "after_audio_p90_seconds": 0.87,
+   "corrected_wer": null,
+   "corrected_pass": null
+  }
+ ]
+}

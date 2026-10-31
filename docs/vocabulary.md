@@ -4,8 +4,8 @@ The vocabulary holds two kinds of entries. Both work with every backend and the
 terminal demo, and neither retrains the speech model.
 
 - **Terms** are names and words you often say, spelled the way you want them.
-  They are hints: `qwen-local`, `voxtral-api`, and `inworld-api` bias
-  recognition toward them,
+  They are hints: `qwen-local`, `voxtral-api`, `inworld-api`, and
+  `openai-api` bias recognition toward them,
   and the [correction pass](correction.md) uses them to
   fix mangled names. Nothing is rewritten unless the model decides so.
 - **Replacements** always rewrite a recognized phrase to its target, before
@@ -109,7 +109,8 @@ is bounded to 4096 characters.
 
 `qwen-local` receives every term and replacement target as a spelling hint,
 entirely on your machine. `voxtral-api` sends every one to Mistral as context
-bias, and `inworld-api` sends them to Inworld, with each recording.
+bias, `inworld-api` sends them to Inworld, and `openai-api` sends them to
+OpenAI as keywords, with each recording.
 
 Mistral accepts any characters and sets no count limit, but a long list
 biases each term less.
@@ -119,3 +120,7 @@ Inworld accepts at most 100 hints, made of letters, digits, spaces, and
 hints with other characters, such as `&` or `_`, and drops hints beyond the
 first 100. The daemon log notes each skipped list or dropped count once.
 Inworld notes that a short list biases each term more strongly.
+
+OpenAI sets no documented count limit, but rejects the whole session for a
+keyword containing `<` or `>`. Voxmasq skips those hints and notes them once
+in the daemon log.

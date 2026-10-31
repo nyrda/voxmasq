@@ -118,7 +118,7 @@ sends the text as key events. See [paste and typing](keymasq.md#paste-and-typing
 
 ## Live typing garbles revisions
 
-With correction off, `qwen-local`, Muse, Inworld, and Vercel fix earlier words with Backspaces. Text
+With correction off, `qwen-local`, Muse, Inworld, Vercel, and OpenAI fix earlier words with Backspaces. Text
 ends up duplicated or cut when focus or the cursor moved during dictation, you
 typed yourself, or the application autocorrected or deleted whole grapheme
 clusters. Keep the cursor at the dictation's end until playback finishes, or
@@ -198,3 +198,6 @@ When the overlay fails to start once, the daemon stops trying until it restarts.
   such as `&` or `_`, or beyond its first 100. `journalctl --user -u voxmasq`
   shows `Inworld skips vocabulary hints` or `Inworld uses the first 100`.
   The correction pass still uses every term.
+- `openai-api` does not send hints containing `<` or `>`, which OpenAI
+  rejects. The log shows `OpenAI skips vocabulary hints`. The correction pass
+  still uses every term.

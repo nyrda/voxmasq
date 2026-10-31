@@ -49,8 +49,8 @@ normally; text arrives after loading. Cancelling discards the buffered audio.
 Hosted backends prompt for their API key with hidden input and store it in a
 private file under `~/.config/voxmasq/credentials/`, mode 600. The
 `api_key_file` setting stores only the path. `MISTRAL_API_KEY`,
-`META_API_KEY`, `INWORLD_API_KEY`, and `AI_GATEWAY_API_KEY` override their
-backend's file when set in the daemon's environment; setting one in a terminal
+`META_API_KEY`, `INWORLD_API_KEY`, `AI_GATEWAY_API_KEY`, and `OPENAI_API_KEY`
+override their backend's file when set in the daemon's environment; setting one in a terminal
 does not reach an existing systemd service, so the credential file is usually
 simpler. Keep keys out of CLI arguments, TOML values, and repositories.
 

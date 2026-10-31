@@ -29,6 +29,11 @@ model = "microsoft/mai-transcribe-2-streaming"
 sample_rate = 16000 # 24000 also supported; use a rate the model accepts
 chunk_ms = 80 # 160 also supported
 
+# GPT Live Transcribe. Audio is 24 kHz, and vocabulary terms are keywords.
+[backends.openai-api]
+api_key_file = "~/.config/voxmasq/credentials/openai-api"
+chunk_ms = 80 # 160 also supported
+
 [keymasq]
 insert = "paste" # with correction: copy, then press paste_shortcut; "type" types the text; "clipboard" only copies
 paste_shortcut = "shift+insert" # pastes in terminals and GUI apps; try "ctrl+v" or "ctrl+shift+v"

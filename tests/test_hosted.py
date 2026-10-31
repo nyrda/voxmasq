@@ -10,11 +10,11 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from voxmasq import recording
-from voxmasq.backends import BACKENDS, api, muse, vercel
+from voxmasq.backends import BACKENDS, api, muse, openai_api, vercel
 from voxmasq.config import Config
 from voxmasq.training import CaptureText
 
-MODULES = {"voxtral-api": api, "muse-api": muse, "vercel-api": vercel}
+MODULES = {"voxtral-api": api, "muse-api": muse, "vercel-api": vercel, "openai-api": openai_api}
 
 
 @pytest.fixture(params=list(MODULES))
@@ -62,6 +62,17 @@ async def handshake(ws, config, accepted=None, release=None):
         request = json.loads(await ws.recv())
         assert request["session"]["target_streaming_delay_ms"] == 480
         ack = {"type": "session.updated"}
+    elif config.backend == "openai-api":
+        assert ws.request.headers["Authorization"] == "Bearer test-only"
+        await ws.send(json.dumps({"type": "session.created"}))
+        request = json.loads(await ws.recv())
+        assert request["type"] == "session.update"
+        assert request["session"]["audio"]["input"] == {
+            "format": {"type": "audio/pcm", "rate": 24000},
+            "transcription": {"model": "gpt-live-transcribe"},
+            "turn_detection": None,
+        }
+        ack = {"type": "session.updated"}
     else:
         assert "Authorization" not in ws.request.headers
         request = json.loads(await ws.recv())
@@ -93,6 +104,12 @@ async def collect_audio(ws, name):
         if name == "muse-api":
             assert event == {"type": "endStream"}
             return bytes(audio)
+        if name == "openai-api":
+            if event["type"] == "input_audio_buffer.append":
+                audio.extend(base64.b64decode(event["audio"]))
+                continue
+            assert event == {"type": "input_audio_buffer.commit"}
+            return bytes(audio)
         if event["type"] == "input_audio.append":
             audio.extend(base64.b64decode(event["audio"]))
         else:
@@ -110,6 +127,14 @@ async def transcript(ws, name, text, final=False):
             event = {"type": "transcript-partial", "text": text}
     elif name == "muse-api":
         event = {"type": "transcript", "transcript": text, "final": final}
+    elif name == "openai-api":
+        kind = "completed" if final else "delta"
+        event = {
+            "type": f"conversation.item.input_audio_transcription.{kind}",
+            "item_id": "item_1",
+            "content_index": 0,
+            "transcript" if final else "delta": text,
+        }
     else:
         event = {
             "type": "transcription.done" if final else "transcription.text.delta",
@@ -123,7 +148,7 @@ async def test_capture_and_stop_during_handshake_preserve_opening_audio(
     hosted, monkeypatch, tmp_path
 ):
     config, module = hosted
-    rate = config.options().get("sample_rate", 16000)
+    rate = config.options().get("sample_rate", BACKENDS[config.backend].sample_rate)
     sample = tmp_path / "speech.wav"
     pcm = b"\x00\x40" * rate
     with wave.open(str(sample), "wb") as target:
@@ -208,7 +233,7 @@ async def test_cancel_during_handshake_closes_capture_and_socket(hosted, monkeyp
 
 @pytest.mark.asyncio
 # Vercel rejects sessions at the HTTP upgrade instead; see test_vercel.py.
-@pytest.mark.parametrize("hosted", ["voxtral-api", "muse-api"], indirect=True)
+@pytest.mark.parametrize("hosted", ["voxtral-api", "muse-api", "openai-api"], indirect=True)
 async def test_rejected_handshake_closes_capture_without_exposing_provider_error(
     hosted, monkeypatch
 ):
@@ -253,7 +278,8 @@ async def test_disconnect_before_final_is_an_error(hosted, monkeypatch, code):
     async with peer(module, server, monkeypatch):
         await backend.prepare()
         await backend.begin(lambda text: None)
-        await backend.send(bytes(320))
+        # A second of audio; OpenAI skips committing a buffer too short to transcribe.
+        await backend.send(bytes(16000 * 4))
         try:
             with pytest.raises(RuntimeError, match="disconnected") as error:
                 await asyncio.wait_for(backend.finish(), 2)
