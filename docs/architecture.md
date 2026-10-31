@@ -14,6 +14,8 @@ flowchart LR
     Controller --> Muse[Meta Muse realtime API]
     Controller --> Inworld[Inworld STT realtime API]
     Controller --> Vercel[Vercel AI Gateway streaming transcription]
+    Controller --> OpenAI[OpenAI realtime transcription API]
+    OpenAI --> Draft
     Inworld --> Draft
     Vercel --> Draft
     Muse --> Draft
@@ -95,7 +97,7 @@ An adapter implements:
 To add a backend, add its adapter and descriptor in `backends/__init__.py`, plus
 protocol and lifecycle tests. CLI syntax remains `backend set NAME` and
 `backend configure NAME`, with settings under `[backends.NAME]`. There is no
-external plugin loader. Built-in backends are `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`, and `vercel-api`.
+external plugin loader. Built-in backends are `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`, `vercel-api`, and `openai-api`.
 
 ## Local inference
 
@@ -211,7 +213,21 @@ adapter waits at most 0.2 seconds for the close. `check()` looks the model up
 in the public catalog for configuration and `doctor`, without opening a
 session.
 
-`qwen-local`, Muse, Inworld, and Vercel send `Transcript(text, final)` snapshots. Recording recomputes
+OpenAI uses `wss://api.openai.com/v1/realtime?intent=transcription` with a
+bearer header. After `session.created` it sends one `session.update` for a
+`transcription` session: 24 kHz `audio/pcm`, model `gpt-live-transcribe`, the
+vocabulary hints as `keywords`, and `turn_detection: null`. It waits for
+`session.updated`, so a rejected session fails the start. Audio goes as
+base64 PCM16 in `input_audio_buffer.append` events. Transcript deltas, which
+arrive while audio streams, build the draft without leading whitespace. Stop
+sends one `input_audio_buffer.commit` and waits for the `completed`
+transcript, the final snapshot. A recording under 100 ms finishes empty
+without a commit, which OpenAI would reject. A rejected upgrade, `error`, and
+`failed` events are reported by HTTP status or error code only. OpenAI takes
+about two seconds to finish its closing handshake, so the adapter waits at
+most 0.2 seconds for the close.
+
+`qwen-local`, Muse, Inworld, Vercel, and OpenAI send `Transcript(text, final)` snapshots. Recording recomputes
 vocabulary replacements from each snapshot and replaces the draft with the
 result. With correction on, revisions only update the draft and the overlay;
 nothing is typed or erased in the focused application.

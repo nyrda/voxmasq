@@ -31,6 +31,8 @@ class BackendSpec:
     flush_timeout: int = 30
     capture_during_prepare: bool = False
     capture_during_begin: bool = False
+    # Capture rate for backends without a sample_rate setting.
+    sample_rate: int = 16000
     # begin() also accepts vocabulary and correction terms as recognition hints.
     term_hints: bool = False
     api_key_env: str = ""
@@ -66,6 +68,21 @@ BACKENDS = {
         flush_timeout=60,
         capture_during_begin=True,
         api_key_env="AI_GATEWAY_API_KEY",
+    ),
+    "openai-api": BackendSpec(
+        "openai-api",
+        "GPT Live Transcribe realtime hosted by OpenAI",
+        "voxmasq.backends.openai_api",
+        {
+            "api_key_file": Field("API key", "", secret=True),
+            "chunk_ms": Field("Audio chunk milliseconds", 80, (80, 160)),
+        },
+        flush_timeout=60,
+        capture_during_begin=True,
+        # Realtime transcription sessions accept 24 kHz PCM only.
+        sample_rate=24000,
+        term_hints=True,
+        api_key_env="OPENAI_API_KEY",
     ),
     "qwen-local": BackendSpec(
         "qwen-local",

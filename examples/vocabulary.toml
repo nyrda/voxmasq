@@ -1,6 +1,6 @@
 # Copy to ~/.config/voxmasq/vocabulary.toml; changes apply to the next dictation.
 # Terms are spelling hints for the correction pass and for qwen-local,
-# voxtral-api, and inworld-api recognition.
+# voxtral-api, inworld-api, and openai-api recognition.
 terms = ["Hyprland", "PipeWire", "NixOS", "Keymasq"]
 
 # Replacements always rewrite a recognized phrase, also with correction off.

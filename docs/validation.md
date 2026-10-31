@@ -789,6 +789,41 @@ Limits: a dozen drafts written for the check, run once each through one
 engine and model, without recordings. The benchmark does not measure
 modifiers, or modifiers acted on but never said, yet.
 
+### OpenAI GPT Live Transcribe, October 31, 2026
+
+Live checks streamed a 9.8-second phrase made with `nix run .#tts` at 24 kHz,
+in 80 ms chunks at real-time pacing, first through a raw session and then
+through `voxmasq demo --sample` with `openai-api` against
+`gpt-live-transcribe`. The phrase was "Open the pull request in Hyprland, then
+ask Keymasq to send it. After that, check the PipeWire logs and commit the fix
+to the main branch."
+
+- With `turn_detection: null`, deltas arrived while audio streamed, from 1.4
+  seconds in, each word with a leading space. Stop's commit was answered by
+  `input_audio_buffer.committed`, the last three deltas, and `completed` 0.4
+  to 0.5 seconds later. Its transcript matched the joined deltas.
+- Without hints the draft had "Hyperland", "Keymask", and "Pywire". With
+  `keywords` for the three terms all were right, and the demo with the
+  vocabulary gave the same text. Both runs heard "Opened" and "asked" for
+  "Open" and "ask".
+- A 0.56-second "Hi." was transcribed correctly, and usage was billed as one
+  second. Committing 50 ms or no audio returned `input_audio_buffer_commit_empty`,
+  "Expected at least 100ms of audio", and 100 ms was accepted with an empty
+  transcript. Voxmasq skips the commit below 100 ms.
+- A keyword with `<` returned an `error` with code `invalid_value` and
+  `param` `session.audio.input.transcription.keywords` instead of
+  `session.updated`, and the session fell back to server VAD. A list of 1,000
+  keywords was accepted.
+- An invalid key was rejected at the HTTP upgrade with 401, reported as
+  "OpenAI rejected the API key".
+- After the final transcript, OpenAI took 2.1 seconds to answer the closing
+  handshake, which held every finish that long. With the adapter's 0.2-second
+  close timeout, finish returned 0.2 seconds after the final transcript.
+
+Limits: one generated voice and phrase, run a few times, so these check the
+protocol, not accuracy. For accuracy, see
+[benchmarks](benchmarks.md#openai-gpt-live-transcribe).
+
 ### Correction while speaking, October 13, 2026
 
 Live checks replayed the 10 longest cccbench clips, 46 to 50 seconds of 39C3

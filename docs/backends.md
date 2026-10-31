@@ -15,30 +15,40 @@ upload audio while you dictate.
 | Tier | Backend | Draft WER | Corrected | Ready after stop | Price per hour | Use it when |
 | --- | --- | --- | --- | --- | --- | --- |
 | **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
+| **S** | `openai-api`, GPT Live Transcribe | 5.6% with keywords | Not measured | 0.80 s | $1.02, covered by ChatGPT Pro credits | You have ChatGPT Pro or Business, or dictate many of your own names |
 | **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
 | **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
 | **A** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48, $0.53 in the EU | You want an EU endpoint, or dictate with correction off |
 
 Inworld's corrected figure comes from before its vocabulary hints. Mistral's
 figures are Voxtral Mini Transcribe Realtime 3 with the benchmark vocabulary as
-context bias, measured on October 20 and corrected like the others.
+context bias, measured on October 20 and corrected like the others. OpenAI's
+figures are GPT Live Transcribe with the benchmark vocabulary as keywords,
+measured on October 31 without correction.
 
 - **MAI-Transcribe-2** has the most accurate draft of any backend without any
   hints and the best result after correction. It spells your own terms less
   often (19 of 37 in the benchmark) because it takes no hints, but the
   correction pass fixes most of those. Vercel's catalog lists no price for it;
   check before relying on it.
+- **GPT Live Transcribe** has a draft level with MAI's, 5.6% against 5.5%, and
+  the most fully right drafts, tied with `qwen-local`. It takes your
+  vocabulary as keywords and spells your terms best of all backends (36 of
+  37), and recordings with a term come out as accurate as those without. Its
+  text is ready 0.8 seconds after you stop. At $1.02 per hour it is the most
+  expensive hosted backend, but the API credits included with ChatGPT Pro and
+  Business plans cover it. Its corrected figures are not measured yet.
 - **Muse** has the weakest draft, but correction brings it level with the
   best, and its text is ready fastest. Meta bills audio at $0.18 per hour,
   and new accounts start with free credit, $20 at launch, which is over 100
   hours of dictation. See Meta's
   [pricing](https://dev.meta.ai/docs/pricing-rate-limits).
-- **Inworld** takes your vocabulary as hints and spells your terms second
-  best among the hosted backends (27 of 37), at the lowest price. Its overall
-  accuracy on recordings with a term is level with MAI. It waits about 2.3
+- **Inworld** takes your vocabulary as hints and spells your terms third
+  best among the hosted backends (27 of 37), after OpenAI and Mistral, at the
+  lowest price. Its overall accuracy on recordings with a term is level with MAI. It waits about 2.3
   seconds after you stop for its stream to close.
 - **Mistral** takes your vocabulary as context bias and spells your terms
-  best of all backends (35 of 37), so its draft alone is as good as
+  second best of all backends (35 of 37), after GPT Live Transcribe, so its draft alone is as good as
   `qwen-local`'s and MAI's. After correction that lead is gone, and it lands
   level with Muse and Inworld, within noise: the correction pass fixes term
   spellings anyway, and Realtime 3's remaining mistakes are real words, such
@@ -59,7 +69,8 @@ Free, with audio kept on your machine.
 | **S** | `qwen-local` | 6.1% | 2.2% | You have a GPU with a Vulkan driver |
 
 `qwen-local` takes your vocabulary as spelling hints and spells 30 of 37
-terms right, second only to Mistral's Realtime 3 with context bias. Its
+terms right, behind GPT Live Transcribe with keywords and Mistral's Realtime 3
+with context bias. Its
 figures come from its llama.cpp worker on October 21, which beat the qwen-asr
 runtime it replaced; see
 [benchmarks](benchmarks.md#qwen-local-on-llamacpp). It is the only local
@@ -120,9 +131,9 @@ change them, so confirm before use.
 
 Every backend is a real-time model that transcribes while you speak, so the
 wait after stop does not grow with how long you talked. It is a fraction of a
-second for `qwen-local`, Muse, and Vercel; `voxtral-api` and
-`inworld-api` take a median 1.8 to 2.1 and 2.3 seconds to finalize, as Ready
-after stop in the [hosted table](#hosted) shows.
+second for `qwen-local`, Muse, and Vercel, and 0.8 seconds for OpenAI.
+`voxtral-api` and `inworld-api` take a median 1.8 to 2.1 and 2.3 seconds to
+finalize, as Ready after stop in the [hosted table](#hosted) shows.
 Models that only transcribe a finished recording would add their whole
 processing time after you stop; see
 [benchmarks](benchmarks.md#transcribing-while-you-speak).
@@ -134,6 +145,7 @@ processing time after you stop; see
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | 24 kHz, 80 ms chunks by default | Meta API key |
 | `inworld-api` | Inworld's STT endpoint | 16 kHz, 80 ms chunks | Inworld Basic credentials |
 | `vercel-api` | A streaming model through Vercel AI Gateway | 16 kHz, 80 ms chunks by default | AI Gateway API key |
+| `openai-api` | OpenAI's GPT Live Transcribe endpoint | 24 kHz, 80 ms chunks by default | OpenAI API key |
 
 Every package includes the hosted backends. The API-only (`#api`) package has
 no local model or inference runtime.
@@ -144,14 +156,14 @@ API keys are entered with a hidden prompt and stored in a private credential
 file under `~/.config/voxmasq/credentials/`, mode 600. Interactive changes create
 a new `BACKEND-UNIQUE_ID` file and save its path only when configuration succeeds.
 Existing credential paths still work. `MISTRAL_API_KEY`,
-`META_API_KEY`, `INWORLD_API_KEY`, and `AI_GATEWAY_API_KEY` override their
-backend's file when set in the daemon's environment. Keep keys out of CLI arguments, TOML values, and
+`META_API_KEY`, `INWORLD_API_KEY`, `AI_GATEWAY_API_KEY`, and `OPENAI_API_KEY`
+override their backend's file when set in the daemon's environment. Keep keys out of CLI arguments, TOML values, and
 the repository.
 
 Voxmasq sends no language hint to any hosted backend, so recognition relies
-on each provider's automatic language detection. `voxtral-api` and
-`inworld-api` receive your vocabulary terms and replacement targets with each
-recording.
+on each provider's automatic language detection. `voxtral-api`,
+`inworld-api`, and `openai-api` receive your vocabulary terms and replacement
+targets with each recording.
 
 ## qwen-local
 
@@ -202,8 +214,8 @@ model's final transcript replaces the draft, like Muse and Inworld revisions.
 With correction off, live typing applies these revisions with Backspaces.
 Streaming uses about an eighth of real time on an RX 7900 XT. In the
 [benchmark](benchmarks.md#speech-backends-without-correction), the spelling
-hints made it spell 30 of 37 terms right, second only to `voxtral-api` with
-context bias.
+hints made it spell 30 of 37 terms right, behind `openai-api` with keywords
+and `voxtral-api` with context bias.
 
 The model detects the language itself and supports 30 languages, including
 English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,
@@ -378,3 +390,52 @@ the session starts. `chunk_ms` is 80 or 160.
   limits are a 25-minute session, 5 idle minutes, and 30 seconds to the first
   client message; Voxmasq sends the start frame right after connecting and
   records at most 60 seconds.
+
+## openai-api
+
+OpenAI's GPT Live Transcribe, `gpt-live-transcribe`, in a Realtime
+transcription session over
+`wss://api.openai.com/v1/realtime?intent=transcription`. It is the model
+OpenAI recommends for live transcription. Audio is 24 kHz mono PCM16, the only
+rate these sessions accept, in 80 ms chunks by default, and 160 ms chunks are
+also supported. See the
+[realtime transcription guide](https://developers.openai.com/api/docs/guides/realtime-transcription).
+
+Voxmasq turns turn detection off and commits the audio once, at stop. The
+model sends text while you speak, which Voxmasq joins into the draft, and at
+stop its completed transcript replaces the draft. This makes it a revisable
+backend like Muse and Inworld. With correction on, finished sentences are
+corrected while you speak and only the final text is delivered. With
+correction off, live typing applies the final revision with Backspaces, and
+stdout prints only the final transcript. A recording under 100 ms ends empty,
+since OpenAI rejects committing that little audio.
+
+Your vocabulary terms and replacement targets are sent as keywords, which
+guide recognition without being required in the output. OpenAI rejects the
+whole session for a keyword containing `<` or `>`, so Voxmasq skips those
+and notes them once in the daemon log. Voxmasq sends no prompt, language, or
+noise reduction setting, and the model detects the language itself.
+
+In the [benchmark](benchmarks.md#openai-gpt-live-transcribe) its draft had
+5.6% word errors, level with MAI-Transcribe-2, and spelled 36 of 37 terms,
+the most of any backend. Its text was ready a median 0.8 seconds after the
+audio ended.
+
+- Keys: create an API key on the
+  [API keys page](https://platform.openai.com/api-keys), then run
+  `voxmasq backend configure openai-api`. `OPENAI_API_KEY` overrides the
+  credential file.
+- Price: **$0.017 per minute**, $1.02 per hour of audio, per
+  [pricing](https://developers.openai.com/api/docs/pricing). ChatGPT Pro and
+  eligible Business plans include monthly API credits that cover Realtime
+  usage. Claim them in ChatGPT under Settings, Billing, and choose the API
+  organization your key belongs to. Unused credits expire with each billing
+  cycle. See
+  [API credits for ChatGPT subscriptions](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions).
+- Errors: Voxmasq names a rejected key, an exhausted quota or spend limit, and
+  a rate limit by their error code, without OpenAI's message.
+- Data: OpenAI does not train on API data unless you opt in, and keeps abuse
+  monitoring logs for up to 30 days. Zero data retention needs OpenAI's
+  approval. See [your data](https://developers.openai.com/api/docs/guides/your-data).
+- Limits: a Realtime session lasts at most 60 minutes, and Voxmasq records at
+  most 60 seconds.

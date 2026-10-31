@@ -36,8 +36,10 @@ recording pipeline.
 - `vercel-api`: a streaming model through Vercel AI Gateway's beta WebSocket
   envelope, `microsoft/mai-transcribe-2-streaming` by default, using an AI
   Gateway key. Configuration checks the model in the public catalog.
+- `openai-api`: OpenAI's GPT Live Transcribe in a Realtime transcription
+  session, using an OpenAI API key. Vocabulary terms are keywords.
   Hosted backends capture audio while opening their per-recording session.
-  Qwen, Muse, Inworld, and Vercel emit revisable transcript snapshots that
+  Qwen, Muse, Inworld, Vercel, and OpenAI emit revisable transcript snapshots that
   replace the draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses

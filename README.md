@@ -129,9 +129,10 @@ provider; `qwen-local` is free and keeps audio on your machine.
 | --- | --- | --- |
 | **S** | `qwen-local` | You have a GPU with a Vulkan driver. Free and local, takes your vocabulary as spelling hints, 30 languages |
 | **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
+| **S** | `openai-api`, GPT Live Transcribe | You have ChatGPT Pro or Business. A draft level with MAI's, spells your vocabulary best of all backends, and the text is ready 0.8 s after you stop. $1.02 per hour, covered by the API credits these plans include |
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
 | **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour, $0.53 on the EU endpoint |
+| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms second best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour, $0.53 on the EU endpoint |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
 cannot transcribe while you speak. See
@@ -272,8 +273,8 @@ See [paste and typing](docs/keymasq.md#paste-and-typing).
 ## Names and spellings
 
 List names you often say in `~/.config/voxmasq/vocabulary.toml`. They guide the
-correction pass, and `qwen-local`, `voxtral-api`, and `inworld-api` also use
-them as spelling hints:
+correction pass, and `qwen-local`, `voxtral-api`, `inworld-api`, and
+`openai-api` also use them as spelling hints:
 
 ```toml
 terms = ["Voxmasq", "PipeWire", "Hyprland"]
@@ -324,7 +325,7 @@ the model while idle, notifications, and credentials, and the
 - Recordings stop after 60 seconds; there is no continuous meeting mode.
 - With correction on, text reaches the application only after you stop.
 - Line breaks and tabs become spaces before pasting or typing.
-- With live typing, `qwen-local`, Muse, Inworld, and Vercel revise earlier
+- With live typing, `qwen-local`, Muse, Inworld, Vercel, and OpenAI revise earlier
   words with Backspaces. Keep the cursor at the end of the dictation until it
   finishes.
 - Dictation is tested on NixOS with an AMD RX 7900 XT. The local worker also
