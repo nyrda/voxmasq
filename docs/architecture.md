@@ -102,12 +102,23 @@ external plugin loader. Built-in backends are `qwen-local`, `voxtral-api`, `muse
 ## Local inference
 
 `qwen-local` runs `qwen-live-worker`, Voxmasq's C++ worker in `native/qwen/`,
-linked statically against pinned llama.cpp: libmtmd runs the Qwen3-ASR audio
-encoder and libllama the decoder. The default package builds llama.cpp's
-Vulkan backend, and `#qwen-cuda` its CUDA backend. The pinned Q8_0 decoder and
-bf16 encoder GGUF files are fetched and hash-checked automatically. The worker
-picks the first discrete GPU, or else an integrated one, and runs the decoder
-and encoder on that device only. It has no CPU fallback.
+built against pinned llama.cpp: libmtmd runs the Qwen3-ASR audio encoder and
+libllama the decoder. The default package builds llama.cpp's Vulkan backend,
+and `#qwen-cuda` its CUDA backend. ggml loads the GPU backend and one of its
+CPU backends as shared libraries at startup. The package builds two CPU
+backends, one for AVX2 and FMA and a baseline for processors without, and ggml
+picks the one the processor supports. The pinned Q8_0
+decoder and bf16 encoder GGUF files are fetched and hash-checked
+automatically. `VOXMASQ_QWEN_MODELS` names a folder with one subfolder per
+installed model, `1.7b` or `0.6b`.
+
+The worker takes `--device gpu` or `--device cpu`, `--threads N`, and the
+model folder. On the GPU it picks the first discrete GPU, or else an
+integrated one, and runs the decoder and encoder on that device only. On the
+CPU it loads no layer or buffer onto a GPU. Without `--device cpu`, a missing
+GPU is an error rather than a fallback. The Python backend resolves `auto`
+before the first load, with the worker's `--check-gpu` mode when `device` is
+not `cpu`, and keeps the choice while the backend lives.
 
 Mesa only loads into a process whose glibc is at least as new as its own. The
 wrapper adds Mesa's Vulkan drivers from the package's nixpkgs through
@@ -137,11 +148,13 @@ audio it consumes. Only the last step of a recording can end mid-second;
 silence pads it.
 
 A `--check-gpu` worker mode enumerates devices and exits without loading the
-model; `doctor` uses it for the local-backend check. Daemon startup and backend
-selection validate local dependencies without starting
+model. `doctor` runs the same resolution and reports the device and model.
+Daemon startup and backend selection validate local dependencies, the worker
+and the chosen model's folder, without starting
 a worker or allocating model VRAM. First dictation uses the same capture and reload
 path as an evicted backend. After loading, the worker warms up on one to eight
-seconds of silence, so the first recording meets no uncompiled shapes. The
+seconds of silence, so the first recording meets no uncompiled shapes. The CPU
+compiles no shaders, so it warms up on one second only. The
 worker stays loaded between completed recordings by default. The local
 `idle_timeout_seconds` setting unloads it after an idle interval; zero disables
 unloading. The timer starts when recording/output completion returns the daemon to idle. Eviction and recording start share the control lock.

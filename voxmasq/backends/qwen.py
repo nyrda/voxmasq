@@ -5,6 +5,7 @@ import contextlib
 import os
 import shutil
 import struct
+import sys
 
 from ..process import terminate
 from . import Transcript
@@ -12,11 +13,31 @@ from . import Transcript
 # One bulleted hint per line: a comma list makes the model recite it when speech
 # starts with the first hint, and an English sentence makes it translate German.
 HEADER = "Preserve spelling:"
+# Model folders under VOXMASQ_QWEN_MODELS, each with a decoder and an mmproj-* GGUF.
+MODELS = {"1.7b": "Qwen3-ASR 1.7B", "0.6b": "Qwen3-ASR 0.6B"}
+ADD_MODEL = "see Qwen models in docs/configuration.md to add it"
+
+
+async def check_gpu(worker):
+    """Whether the worker finds a GPU, and its device list, without loading a model."""
+    process = await asyncio.create_subprocess_exec(
+        worker,
+        "--check-gpu",
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, stderr = await asyncio.wait_for(process.communicate(), 15)
+    except TimeoutError:
+        return False, "GPU check timed out"
+    finally:
+        await terminate(process)
+    return process.returncode == 0, stderr.decode(errors="replace").strip()
 
 
 class Backend:
     worker = "qwen-live-worker"
-    model_env = "VOXMASQ_QWEN_MODEL"
+    models_env = "VOXMASQ_QWEN_MODELS"
     protocol = b"qwen-1"
     missing = "Qwen inference is not installed; install the default Voxmasq package"
 
@@ -29,21 +50,78 @@ class Backend:
         self.recording_id = 0
         self.ready = False
         self.startup_seconds = None
+        # The device and model the worker runs, once resolved from the settings, and
+        # the GPU check's result, kept even when resolving fails so retries skip it.
+        self.device = self.model = self.gpu = None
+
+    def installed(self):
+        root = os.environ.get(self.models_env, "")
+        return [m for m in MODELS if root and os.path.isdir(os.path.join(root, m))]
 
     def validate(self):
-        if not shutil.which(self.worker) or not os.environ.get(self.model_env):
+        installed = self.installed()
+        if not shutil.which(self.worker) or not installed:
             raise RuntimeError(self.missing)
+        model = self.options.get("model", "auto")
+        if model != "auto" and model not in installed:
+            have = ", ".join(MODELS[m] for m in installed)
+            raise RuntimeError(f"{MODELS[model]} is not installed, only {have}; {ADD_MODEL}")
+
+    async def resolve(self):
+        """Pick the device and model: auto takes a GPU when there is one, then 1.7B
+        on a GPU and 0.6B on the CPU, where 1.7B lags seconds behind speech."""
+        if self.device:
+            return {"device": self.device, "model": self.model}
+        self.validate()
+        device = self.options.get("device", "auto")
+        if device != "cpu":
+            if self.gpu is None:
+                self.gpu = await check_gpu(self.worker)
+            found, detail = self.gpu
+            if not found and device == "gpu":
+                raise RuntimeError(
+                    f"{detail or 'No supported GPU available'}; qwen-local needs a GPU with a "
+                    "Vulkan driver, or an NVIDIA GPU with the qwen-cuda package. Set device to "
+                    "cpu to use the processor, or use a hosted backend"
+                )
+            if not found:
+                # The worker's device list shows why, such as a driver that did not load.
+                print(f"Voxmasq: no GPU for qwen-local, using the CPU\n{detail}", file=sys.stderr)
+            device = "gpu" if found else "cpu"
+        model = self.options.get("model", "auto")
+        if model == "auto":
+            installed = self.installed()
+            if device == "gpu":
+                model = "1.7b" if "1.7b" in installed else installed[0]
+            elif "0.6b" in installed:
+                model = "0.6b"
+            else:
+                cause = "No GPU found, and the" if self.options.get("device") != "cpu" else "The"
+                raise RuntimeError(
+                    f"{cause} CPU needs Qwen3-ASR 0.6B, which is not installed; {ADD_MODEL}, "
+                    "set model to 1.7b to run 1.7B on the CPU with seconds of delay, or use a "
+                    "hosted backend"
+                )
+        self.device, self.model = device, model
+        return {"device": device, "model": model}
+
+    async def check(self):
+        return await self.resolve()
 
     async def prepare(self):
-        self.validate()
+        await self.resolve()
         if self.ready and self.process.returncode is None:
             return
         await self.close()
         self.events = asyncio.Queue()
         self.recording_id = 0
+        threads = self.options.get("threads", 0)
         self.process = await asyncio.create_subprocess_exec(
             self.worker,
-            os.environ[self.model_env],
+            "--device",
+            self.device,
+            *(["--threads", str(threads)] if threads else []),
+            os.path.join(os.environ[self.models_env], self.model),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
         )
@@ -58,6 +136,12 @@ class Backend:
         except BaseException:
             await self.close()
             raise
+        print(
+            f"Voxmasq: {MODELS[self.model]} loaded on the {self.device.upper()} "
+            f"in {self.startup_seconds:.1f}s",
+            file=sys.stderr,
+            flush=True,
+        )
 
     async def _read(self):
         try:

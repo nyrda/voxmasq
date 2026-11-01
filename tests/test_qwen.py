@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import sys
 import wave
@@ -11,7 +12,8 @@ from voxmasq.recording import record
 from voxmasq.training import CaptureText
 
 WORKER = """#!{python}
-import struct, sys
+import json, struct, sys
+open({argv_path!r}, "w").write(json.dumps(sys.argv[1:]))
 out = sys.stdout.buffer
 def event(tag, data=b"", rid=[0]):
     out.write(struct.pack("<I", 5 + len(data)) + tag + struct.pack("<I", rid[0]) + data)
@@ -43,12 +45,15 @@ while header := read(4):
 
 @pytest.mark.asyncio
 async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, monkeypatch):
-    prompt = tmp_path / "prompt"
+    prompt, argv = tmp_path / "prompt", tmp_path / "argv"
     worker = tmp_path / "qwen-live-worker"
-    worker.write_text(WORKER.format(python=sys.executable, prompt_path=str(prompt)))
+    worker.write_text(
+        WORKER.format(python=sys.executable, prompt_path=str(prompt), argv_path=str(argv))
+    )
     worker.chmod(0o755)
+    (tmp_path / "models" / "0.6b").mkdir(parents=True)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    monkeypatch.setenv("VOXMASQ_QWEN_MODEL", str(tmp_path / "model"))
+    monkeypatch.setenv("VOXMASQ_QWEN_MODELS", str(tmp_path / "models"))
     sample = tmp_path / "sample.wav"
     with wave.open(str(sample), "wb") as output:
         output.setparams((1, 2, 16000, 0, "NONE", ""))
@@ -57,6 +62,7 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
         backend="qwen-local",
         output="stdout",
         correction={"enabled": False},
+        backends={"qwen-local": {"device": "cpu", "model": "0.6b", "threads": 3}},
     )
     backend = BACKENDS["qwen-local"].create(config)
     sink = CaptureText()
@@ -79,4 +85,12 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
         b"Preserve spelling:\n- Hyprland\n- Keymasq\n- NixOS\n- PipeWire\n- Waybar\n- Cachix"
     )
     assert sink.text == "Send it to Keymasq."
+    # The worker loads the chosen model's folder on the chosen device.
+    assert json.loads(argv.read_text()) == [
+        "--device",
+        "cpu",
+        "--threads",
+        "3",
+        str(tmp_path / "models" / "0.6b"),
+    ]
     assert result["inference_seconds"] == 0.5

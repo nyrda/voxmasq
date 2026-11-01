@@ -8,6 +8,8 @@ Voxmasq's own code is MIT-licensed. Dependencies retain their upstream licenses.
 | qwen-asr, streaming method | [924694251d9e0f18e5d86bbd06aa3ab5f870002d](https://github.com/antirez/qwen-asr/tree/924694251d9e0f18e5d86bbd06aa3ab5f870002d) | [MIT](native/LICENSE.qwen-asr), copyright Salvatore Sanfilippo |
 | Qwen3-ASR 1.7B | [Qwen model card](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) | [Apache 2.0](native/LICENSE.model) |
 | Q8_0 and bf16 GGUF conversion | [ggml-org revision 36a678687ba7d07a74ca70ccb0e36902e005fb80](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/tree/36a678687ba7d07a74ca70ccb0e36902e005fb80) | Converted derivative of the model above |
+| Qwen3-ASR 0.6B (`#qwen-small`, or added with `qwenModels`) | [Qwen model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) | [Apache 2.0](native/LICENSE.model) |
+| Q8_0 and bf16 GGUF conversion | [ggml-org revision 928ab958557df9aa2ef1c93e0e83c7ad0933fae2](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/tree/928ab958557df9aa2ef1c93e0e83c7ad0933fae2) | Converted derivative of the model above |
 | Qwen3-TTS 1.7B Base (`#tts` test tool only) | [Qwen model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Apache 2.0 |
 | Q8_0 GGUF conversion (`#tts` test tool only) | [ggml-org revision ca27d74bc954b73dadab5b71ca265d87fc861a7c](https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF/tree/ca27d74bc954b73dadab5b71ca265d87fc861a7c) | Converted derivative of the model above |
 

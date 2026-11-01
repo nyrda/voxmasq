@@ -48,9 +48,22 @@
             p.pycairo
           ]);
           # qwen-local, the default: the llama.cpp worker on Vulkan and the
-          # Qwen3-ASR 1.7B GGUF weights.
+          # Qwen3-ASR GGUF weights, 1.7B by default and 0.6B for the CPU.
           qwenRuntime = pkgs.callPackage ./nix/qwen.nix { };
-          qwenModel = pkgs.callPackage ./nix/qwen-model.nix { };
+          qwenModels = pkgs.callPackage ./nix/qwen-model.nix { };
+          # VOXMASQ_QWEN_MODELS: one folder per installed model, named as the
+          # qwen-local `model` setting.
+          qwenModelFolder =
+            names:
+            assert pkgs.lib.assertMsg (
+              names != [ ] && pkgs.lib.all (name: qwenModels ? ${name}) names
+            ) "Qwen models must be a non-empty list of ${toString (builtins.attrNames qwenModels)}";
+            pkgs.linkFarm "qwen3-asr-models" (
+              map (name: {
+                inherit name;
+                path = qwenModels.${name};
+              }) names
+            );
           # The same worker on CUDA for NVIDIA. The CUDA toolkit and cuBLAS are
           # unfree, so only this runtime uses a nixpkgs that allows them.
           qwenCudaRuntime = pkgs.callPackage ./nix/qwen.nix {
@@ -64,6 +77,7 @@
             {
               withQwen ? true,
               qwen ? qwenRuntime,
+              models ? [ "1.7b" ],
             }:
             pkgs.stdenvNoCC.mkDerivation {
               pname = "voxmasq";
@@ -99,7 +113,7 @@
                   --prefix PYTHONPATH : $out/lib/voxmasq \
                   --set VOXMASQ_DEFAULT_BACKEND ${if withQwen then "qwen-local" else "voxtral-api"} \
                   --set VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
-                  ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_MODEL ${qwenModel}"} \
+                  ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_MODELS ${qwenModelFolder models}"} \
                   ${
                     pkgs.lib.optionalString (
                       withQwen && qwen ? driverFiles
@@ -126,6 +140,10 @@
               postFixup = ''
                 wrapProgram $out/bin/voxmasq-overlay "''${gappsWrapperArgs[@]}"
               '';
+              # The same package with other Qwen models, such as [ "1.7b" "0.6b" ].
+              passthru = pkgs.lib.optionalAttrs withQwen {
+                withModels = models: package { inherit withQwen qwen models; };
+              };
               meta = {
                 description = "Streaming dictation with local Qwen3-ASR or hosted realtime APIs";
                 mainProgram = "voxmasq";
@@ -138,10 +156,14 @@
           default = package { };
           voxmasq = package { };
           qwen-cuda = package { qwen = qwenCudaRuntime; };
+          # Qwen3-ASR 0.6B instead of 1.7B, for machines without a fitting GPU:
+          # qwen-local runs it on the CPU.
+          qwen-small = package { models = [ "0.6b" ]; };
           api = package { withQwen = false; };
           qwen-runtime = qwenRuntime;
           qwen-cuda-runtime = qwenCudaRuntime;
-          qwen-model = qwenModel;
+          qwen-model = qwenModels."1.7b";
+          qwen-model-small = qwenModels."0.6b";
           sample = pkgs.callPackage ./nix/sample.nix { };
           # Test speech for agents and validation, not part of the app.
           tts = pkgs.callPackage ./nix/tts.nix {
@@ -199,28 +221,47 @@
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out
               '';
-          # Evaluates the NixOS module without building or fetching the package.
+          # Evaluates the NixOS module without building or fetching the package,
+          # with the package's own models and with qwenModels.
           nixos-module =
             let
-              machine = nixpkgs.lib.nixosSystem {
-                inherit system;
-                modules = [
-                  self.nixosModules.default
-                  {
-                    services.voxmasq.enable = true;
-                    boot.loader.grub.enable = false;
-                    fileSystems."/".device = "none";
-                    system.stateVersion = "26.05";
-                  }
+              command =
+                settings:
+                let
+                  machine = nixpkgs.lib.nixosSystem {
+                    inherit system;
+                    modules = [
+                      self.nixosModules.default
+                      {
+                        services.voxmasq = {
+                          enable = true;
+                        }
+                        // settings;
+                        boot.loader.grub.enable = false;
+                        fileSystems."/".device = "none";
+                        system.stateVersion = "26.05";
+                      }
+                    ];
+                  };
+                in
+                builtins.unsafeDiscardStringContext machine.config.systemd.user.services.voxmasq.serviceConfig.ExecStart;
+              default = command { };
+              both = command {
+                qwenModels = [
+                  "1.7b"
+                  "0.6b"
                 ];
               };
-              command = builtins.unsafeDiscardStringContext machine.config.systemd.user.services.voxmasq.serviceConfig.ExecStart;
             in
             pkgs.runCommand "voxmasq-nixos-module" { } ''
-              case ${nixpkgs.lib.escapeShellArg command} in
-                */bin/voxmasq\ daemon) touch $out ;;
-                *) exit 1 ;;
-              esac
+              for command in ${nixpkgs.lib.escapeShellArg default} ${nixpkgs.lib.escapeShellArg both}; do
+                case $command in
+                  */bin/voxmasq\ daemon) ;;
+                  *) exit 1 ;;
+                esac
+              done
+              [ ${nixpkgs.lib.escapeShellArg default} != ${nixpkgs.lib.escapeShellArg both} ]
+              touch $out
             '';
         }
       );

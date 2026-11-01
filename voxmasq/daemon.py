@@ -27,10 +27,10 @@ FOLDERS = {"instructions": "Spoken instructions", "modifiers": "Modifiers"}
 def providers(config, correction=True):
     """The dictation backend and correction engine, with their models, for the log."""
     text = f"dictation {config.backend}"
-    if model := config.options().get("model"):
-        text += f", model {model}"
-    if region := config.options().get("region"):
-        text += f", region {region}"
+    # qwen-local logs what auto chose when its worker loads.
+    for key in ("model", "device", "region"):
+        if (value := config.options().get(key)) and value != "auto":
+            text += f", {key} {value}"
     if not correction:
         return text
     settings = config.corrector()

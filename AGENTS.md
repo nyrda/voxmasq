@@ -21,11 +21,14 @@ recording pipeline.
 
 ## Backends
 
-- `qwen-local`: Qwen3-ASR 1.7B through Voxmasq's own llama.cpp worker on
-  Vulkan, the default package's backend and the only local one. The
-  experimental `#qwen-cuda` package builds the same worker on llama.cpp's CUDA
-  backend. Vocabulary terms are spelling hints. Nix supplies the worker, Mesa's
-  Vulkan drivers, and the GGUF model.
+- `qwen-local`: Qwen3-ASR through Voxmasq's own llama.cpp worker on Vulkan,
+  the default package's backend and the only local one. Its `model` setting
+  picks 1.7B or 0.6B and `device` the GPU or the CPU, and `auto` takes 1.7B on
+  a GPU and 0.6B on the CPU. The default package installs 1.7B, `#qwen-small`
+  0.6B. The experimental `#qwen-cuda` package builds the same worker on
+  llama.cpp's CUDA backend. ggml loads the GPU backend and the best CPU
+  variant as shared libraries at runtime. Vocabulary terms are spelling hints.
+  Nix supplies the worker, Mesa's Vulkan drivers, and the GGUF models.
 - `voxtral-api`: hosted Voxtral Mini Transcribe Realtime 3 through Mistral,
   using an API key, on its global, EU, or US endpoint. Vocabulary terms are
   context-bias hints. The API-only

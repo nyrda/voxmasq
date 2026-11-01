@@ -133,6 +133,7 @@ provider; `qwen-local` is free and keeps audio on your machine.
 | **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
 | **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
 | **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms second best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour, $0.53 on the EU endpoint |
+| **B** | `qwen-local`, 0.6B on the CPU | You have no fitting GPU and want it local. Ready 0.7 s after you stop on an 8-core desktop CPU, with twice the word errors after correction |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
 cannot transcribe while you speak. See
@@ -145,7 +146,8 @@ and for access, pricing, languages, and privacy.
 | --- | --- |
 | x86_64 Linux with PipeWire and Wayland | No aarch64 package |
 | Nix with flakes | The installer; see below |
-| For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested. No CPU fallback |
+| For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested |
+| For `qwen-local` without a GPU: the `#qwen-small` package | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
 | For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental, untested on NVIDIA hardware |
 | [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | To paste or type into apps and for the hotkey |
 | pi, Claude Code, or Codex, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
@@ -163,13 +165,15 @@ add `experimental-features = nix-command flakes` to `~/.config/nix/nix.conf`.
 Pick the package for your GPU:
 
 ```sh
-nix profile add github:nyrda/voxmasq            # any Vulkan GPU: qwen-local
-nix profile add github:nyrda/voxmasq#qwen-cuda  # NVIDIA through CUDA, experimental
-nix profile add github:nyrda/voxmasq#api        # hosted backends only
+nix profile add github:nyrda/voxmasq             # any Vulkan GPU: qwen-local
+nix profile add github:nyrda/voxmasq#qwen-cuda   # NVIDIA through CUDA, experimental
+nix profile add github:nyrda/voxmasq#qwen-small  # no GPU: qwen-local 0.6B on the CPU
+nix profile add github:nyrda/voxmasq#api         # hosted backends only
 ```
 
 Every package includes the hosted backends. The default package downloads
-Mesa's Vulkan drivers and the 2.8 GB Qwen3-ASR weights, and `#qwen-cuda`
+Mesa's Vulkan drivers and the 2.8 GB Qwen3-ASR 1.7B weights, `#qwen-small` the
+1.2 GB 0.6B weights instead, and `#qwen-cuda`
 downloads NVIDIA's CUDA runtime and cuBLAS, which are unfree software. When Nix asks whether to trust the flake's
 `nyrda.cachix.org` and `nix-community.cachix.org` caches, answer yes to
 download the prebuilt Vulkan worker and NVIDIA's libraries instead of
