@@ -8,8 +8,9 @@ endif()
 
 # libllama, libmtmd, and ggml as shared libraries, with the selected GPU backend
 # and one CPU backend per x86 instruction set level as modules that ggml loads at
-# runtime. The CPU path then uses AVX2 or AVX-512 where the processor has them,
-# and the binary still runs on processors without. Building ggml builds every
+# runtime. The CPU path then uses AVX2 where the processor has it, and the binary
+# still runs on processors without; nix/qwen.nix trims the levels to the
+# baseline and AVX2. Building ggml builds every
 # backend module; GGML_BACKEND_DIR sets where they are installed and looked up.
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)

@@ -105,8 +105,9 @@ external plugin loader. Built-in backends are `qwen-local`, `voxtral-api`, `muse
 built against pinned llama.cpp: libmtmd runs the Qwen3-ASR audio encoder and
 libllama the decoder. The default package builds llama.cpp's Vulkan backend,
 and `#qwen-cuda` its CUDA backend. ggml loads the GPU backend and one of its
-CPU backends as shared libraries at startup, the one built for the newest x86
-instruction set the processor has, such as AVX2 or AVX-512. The pinned Q8_0
+CPU backends as shared libraries at startup. The package builds two CPU
+backends, one for AVX2 and FMA and a baseline for processors without, and ggml
+picks the one the processor supports. The pinned Q8_0
 decoder and bf16 encoder GGUF files are fetched and hash-checked
 automatically. `VOXMASQ_QWEN_MODELS` names a folder with one subfolder per
 installed model, `1.7b` or `0.6b`.

@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     // The GPU and CPU backends are shared libraries that ggml loads at runtime,
-    // the CPU one built for the newest instruction set this processor has.
+    // with the best of the built CPU backends that this processor supports.
     ggml_backend_load_all();
     if (argc == 2 && !strcmp(argv[1], "--check-gpu")) {
         for (size_t i = 0; i < ggml_backend_dev_count(); i++) {

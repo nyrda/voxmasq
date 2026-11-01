@@ -20,8 +20,8 @@ First public release.
   `device` settings choose them, and `auto` takes 1.7B on a GPU and 0.6B on
   the CPU when there is none. The `#qwen-small` package installs 0.6B instead
   of 1.7B, and the modules' `qwenModels` option or the package's `withModels`
-  install both. The worker loads the best CPU backend for the processor at
-  runtime, with AVX2 or AVX-512 where available, and `threads` sets its CPU
+  install both. The worker loads an AVX2 CPU backend at runtime where the
+  processor has AVX2, and a baseline one otherwise, and `threads` sets its CPU
   threads. `doctor` reports the device and model it would load.
 - Hosted backends: Mistral Voxtral Mini Transcribe Realtime 3, with the
   vocabulary as context bias and a choice of Mistral's global, EU, or US

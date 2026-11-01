@@ -203,7 +203,7 @@ voxtral.cpp for the removed `voxtral-local`, and antirez's qwen-asr on ROCm for
 
 Host: x86_64 NixOS, AMD Ryzen 7 5800X3D and RX 7900 XT, while a game used
 about five cores. The worker loaded its Vulkan backend and the `haswell` CPU
-backend, AVX2 without AVX-512. `doctor` on the packages:
+backend, AVX2. `doctor` on the packages:
 
 | Package | Setting | GPU | `doctor` |
 | --- | --- | --- | --- |

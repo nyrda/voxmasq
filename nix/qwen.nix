@@ -50,10 +50,15 @@ assert lib.elem backend [
       cuda.cuda_cudart
       cuda.libcublas
     ];
-  # ggml looks up its backend modules, such as libggml-cpu-haswell.so, in
-  # GGML_BACKEND_DIR before the executable's directory.
+  # GGML_CPU_ALL_VARIANTS builds 13 x86 CPU backends, which doubled the worker's
+  # build. The patch keeps the baseline, which any x86-64 processor loads, and
+  # AVX2, which the CPU path needs to keep up with speech. ggml looks up its
+  # backend modules, such as libggml-cpu-haswell.so, in GGML_BACKEND_DIR before
+  # the executable's directory.
   preConfigure = ''
-    cmakeFlagsArray+=("-DLLAMA_CPP_SOURCE_DIR=$llama" "-DGGML_BACKEND_DIR=$out/lib")
+    cp -r --no-preserve=mode $llama llama.cpp-source
+    patch -d llama.cpp-source -p1 < ${./qwen-cpu-variants.patch}
+    cmakeFlagsArray+=("-DLLAMA_CPP_SOURCE_DIR=$PWD/llama.cpp-source" "-DGGML_BACKEND_DIR=$out/lib")
   '';
   installPhase = ''
     runHook preInstall
