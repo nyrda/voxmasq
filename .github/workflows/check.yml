@@ -1,6 +1,9 @@
 name: Check
+# Pull requests, and main after a merge, which fills the binary cache. A branch
+# push without a pull request runs nothing, and one with a pull request runs once.
 on:
   push:
+    branches: [main]
   pull_request:
 permissions:
   contents: read
