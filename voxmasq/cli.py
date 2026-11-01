@@ -14,7 +14,7 @@ from .audio import microphones
 from .backends import BACKENDS
 from .config import OVERLAY_STYLES, atomic_write, config_path, credential_path, load, save
 from .daemon import Daemon, control
-from .process import instance_lock, terminate
+from .process import instance_lock
 from .recording import record
 
 
@@ -163,20 +163,6 @@ async def check_online(config, name):
             await check()
         except RuntimeError as error:
             note(f"{error}; saving without checking the model")
-
-
-# Local runtimes report whether their GPU backend is usable without loading a model.
-GPU_CHECKS = {
-    "qwen-local": (
-        "qwen-live-worker",
-        "--check-gpu",
-        "gpu",
-        (
-            "qwen-local needs a GPU with a Vulkan driver, or an NVIDIA GPU with the qwen-cuda "
-            "package; without one, use a hosted backend"
-        ),
-    ),
-}
 
 
 async def choose_microphone():
@@ -522,9 +508,11 @@ async def dispatch(args):
             )
             return 1
         checks["configuration"] = True
+        # qwen-local's check reports the device and model it would load.
+        details = {}
         if hasattr(backend, "check"):
             try:
-                await backend.check()
+                details = await backend.check() or {}
                 checks["model"] = True
             except Exception as exc:
                 checks["model"] = False
@@ -542,32 +530,6 @@ async def dispatch(args):
             from .indicator import executable
 
             checks["overlay"] = executable() is not None
-        if config.backend in GPU_CHECKS:
-            worker, flag, check, hint = GPU_CHECKS[config.backend]
-            try:
-                process = await asyncio.create_subprocess_exec(
-                    worker,
-                    flag,
-                    stdout=asyncio.subprocess.DEVNULL,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                try:
-                    _, stderr = await asyncio.wait_for(process.communicate(), 15)
-                except TimeoutError:
-                    stderr = f"{check} check timed out".encode()
-                finally:
-                    await terminate(process)
-                checks[check] = process.returncode == 0
-                if process.returncode and stderr.strip():
-                    detail = stderr.decode(errors="replace").strip()
-                    error = error or detail
-                    note(detail)
-                if process.returncode and hint:
-                    note(hint)
-            except Exception as exc:
-                checks[check] = False
-                error = error or str(exc)
-                note(str(exc))
         # Clipboard-only delivery works without a Keymasq session.
         if config.output == "keymasq" and not (settings and config.insert == "clipboard"):
             from .output import Session
@@ -586,7 +548,7 @@ async def dispatch(args):
                 checks["keymasq"] = False
                 error = error or str(exc)
                 note(str(exc))
-        report = {"backend": config.backend, "checks": checks}
+        report = {"backend": config.backend, **details, "checks": checks}
         if error:
             report["error"] = error
         print(json.dumps(report, indent=2))

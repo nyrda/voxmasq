@@ -67,6 +67,7 @@ Free, with audio kept on your machine.
 | Tier | Backend | Draft WER | Corrected | Use it when |
 | --- | --- | --- | --- | --- |
 | **S** | `qwen-local` | 6.1% | 2.2% | You have a GPU with a Vulkan driver |
+| **B** | `qwen-local`, 0.6B on the CPU | 9.7% | 4.5%, with Sonnet 5.5 | You have no fitting GPU and want it local |
 
 `qwen-local` takes your vocabulary as spelling hints and spells 30 of 37
 terms right, behind GPT Live Transcribe with keywords and Mistral's Realtime 3
@@ -77,6 +78,15 @@ runtime it replaced; see
 backend: Voxtral Mini Realtime, the other local model benchmarked, had a
 weaker draft than qwen-asr in the same run, 8.9% against 6.9%, and fell
 further behind on recordings with a technical term.
+
+Without a GPU, `qwen-local` runs Qwen3-ASR 0.6B on the processor, in the
+`#qwen-small` package. On an 8-core Ryzen 7 5800X3D the text was ready a
+median 0.7 seconds after you stop, with about 3.5 cores busy while you speak
+and 1.5 GB of RAM. Corrected with Sonnet 5.5, it got 85% of dictations fully
+right, level with 1.7B on a GPU at 86%. But its remaining errors are twice as
+many words, 4.5% against 2.7% with the same model, mostly because it
+sometimes writes English speech in German, which the correction pass keeps.
+See [models and devices](#models-and-devices).
 
 ### Tested, not supported
 
@@ -140,7 +150,7 @@ processing time after you stop; see
 
 | Backend | Runs on | Audio | Credentials |
 | --- | --- | --- | --- |
-| `qwen-local` | Your GPU through Vulkan (default package), or NVIDIA through CUDA (`#qwen-cuda`) | 16 kHz, 160 ms chunks by default | None |
+| `qwen-local` | Your GPU through Vulkan (default package), NVIDIA through CUDA (`#qwen-cuda`), or the CPU with the 0.6B model | 16 kHz, 160 ms chunks by default | None |
 | `voxtral-api` | Mistral's hosted Voxtral endpoint | 16 kHz, 160 ms chunks | Mistral API key |
 | `muse-api` | Meta's Muse Voice Transcribe endpoint | 24 kHz, 80 ms chunks by default | Meta API key |
 | `inworld-api` | Inworld's STT endpoint | 16 kHz, 80 ms chunks | Inworld Basic credentials |
@@ -167,11 +177,11 @@ targets with each recording.
 
 ## qwen-local
 
-The local backend: Qwen3-ASR 1.7B through Voxmasq's own llama.cpp worker on
-Vulkan, in the default package. It runs on any GPU with a Vulkan driver and
-needs about 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an
-Intel Arc A310 on Linux; NVIDIA's Vulkan driver is untested. There is no CPU
-fallback: a CPU takes longer than real time.
+The local backend: Qwen3-ASR through Voxmasq's own llama.cpp worker. The
+default package has the 1.7B model, which runs on any GPU with a Vulkan driver
+and needs about 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an
+Intel Arc A310 on Linux, and NVIDIA's Vulkan driver is untested. The smaller 0.6B
+model also runs on the CPU. See [models and devices](#models-and-devices).
 
 The package carries Mesa's Vulkan drivers for AMD, Intel, and NVIDIA (NVK)
 from its own nixpkgs. Mesa only loads into a program built against a glibc at
@@ -202,8 +212,8 @@ The model loads on first dictation in a few seconds, warms up on one to
 eight seconds of silence, and stays loaded by default; the overlay shows
 Loading model until it is ready. The loaded worker uses about 0.5 GiB of RAM.
 Set `idle_timeout_seconds` to unload it after an idle interval; the next
-recording buffers speech in RAM while it reloads. `doctor` checks for a
-supported GPU without loading the model.
+recording buffers speech in RAM while it reloads. `doctor` reports the device
+and model it would load, without loading it.
 
 Your vocabulary terms and replacement targets are given to the model as
 spelling hints with each recording, entirely on your machine. They bias
@@ -220,6 +230,43 @@ and `voxtral-api` with context bias.
 The model detects the language itself and supports 30 languages, including
 English, German, French, Spanish, Italian, Portuguese, Dutch, Russian,
 Chinese, Japanese, and Korean.
+
+### Models and devices
+
+`model` chooses between Qwen3-ASR 1.7B and 0.6B, and `device` between the GPU
+and the CPU. With both on `auto`, the default, Voxmasq asks the worker for a
+GPU when it first loads. It runs 1.7B on a GPU, and 0.6B on the CPU when there
+is none. It never picks 1.7B for the CPU by itself: that has to be set.
+`threads` sets the CPU threads, half the hardware threads by default.
+
+The default package has only 1.7B, and `#qwen-small` only 0.6B. To have both,
+see [Qwen models](configuration.md#qwen-models).
+
+The 91 benchmark recordings on October 31, 2026, played at speaking pace on a
+Ryzen 7 5800X3D and an RX 7900 XT, corrected with Sonnet 5.5:
+
+| | 1.7B, GPU | 0.6B, GPU | 0.6B, CPU | 1.7B, CPU |
+| --- | --- | --- | --- | --- |
+| Draft WER | 6.1% | 10.2% | 9.7% | 6.1% |
+| Corrected WER | 2.7% | 5.3% | 4.5% | Not measured |
+| Corrected fully right | 86% | 85% | 85% | Not measured |
+| Ready after stop, median / 90th percentile | 0.13 / 0.23 s | 0.10 / 0.17 s | 0.74 / 1.3 s | 2.6 / 3.9 s |
+| CPU cores busy while you speak | 0.05 | 0.04 | 3.5 | 6.5 |
+| Memory | 0.5 GB RAM, 2.8 GB VRAM | 0.3 GB RAM, 1.4 GB VRAM | 1.5 GB RAM | 3.0 GB RAM |
+
+RAM includes the GPU driver's buffers in system memory.
+
+On the CPU, 0.6B keeps up with speech using under half of this processor.
+1.7B is as accurate there as on the GPU but computes 1.2 seconds per second
+of audio. Its steps grow until they keep up, so its draft updates every few
+seconds and the text arrives seconds after you stop. A processor with fewer
+or slower cores than this one lags more, so try `voxmasq demo` first.
+
+0.6B wrote 3 of the 66 English recordings by this German speaker in German,
+which the correction pass kept, and spelled 27 or 28 of the 37 terms right,
+against 30 for 1.7B. On a GPU it needs half the VRAM of 1.7B, for GPUs with
+less than about 3 GiB free. See
+[benchmarks](benchmarks.md#qwen-local-06b-and-the-cpu).
 
 ## voxtral-api
 

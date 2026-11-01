@@ -6,6 +6,9 @@ output = "keymasq"
 [backends.qwen-local]
 chunk_ms = 160
 idle_timeout_seconds = 0 # 0 keeps loaded; 300 unloads after five idle minutes
+model = "auto" # 1.7b on a GPU, 0.6b on the CPU; or "1.7b", "0.6b"
+device = "auto" # a GPU when there is one; or "gpu", "cpu"
+threads = 0 # CPU threads; 0 uses half the hardware threads
 
 # These paths are examples for manually created private files, mode 600.
 # Interactive setup saves its own unique credential paths; keep those values.

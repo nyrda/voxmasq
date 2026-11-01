@@ -1,0 +1,108 @@
+{
+ "meta": {
+  "date": "2026-10-31",
+  "recordings": "the 91 benchmark recordings, played at speaking pace, one at a time",
+  "hardware": "AMD Ryzen 7 5800X3D (8 cores, 16 threads), AMD Radeon RX 7900 XT, 32 GB RAM",
+  "models": "Qwen3-ASR 1.7B and 0.6B, Q8_0 decoder and bf16 encoder GGUF from ggml-org",
+  "cpu_build": "llama.cpp CPU backend with AVX2, FMA, and F16C, 8 threads, 8-step warmup",
+  "correction": "Claude Code with Sonnet 5.5, low reasoning, voxmasq 7ec66d5",
+  "resources": "per worker process: CPU time from /proc, RSS, and amdgpu fdinfo VRAM and GTT",
+  "note": "system_load1_mean includes the worker's own threads and other desktop processes"
+ },
+ "variants": {
+  "qwen-1.7b@vulkan": {
+   "draft_wer_all_en_de": [
+    6.08,
+    7.16,
+    3.1
+   ],
+   "draft_fully_right": 70.3,
+   "terms_spelled": "30/37",
+   "corrected_wer": 2.67,
+   "corrected_fully_right": 85.7,
+   "recordings": 91,
+   "first_text_seconds_median": 2.17,
+   "stop_latency_seconds_median": 0.134,
+   "stop_latency_seconds_p90": 0.228,
+   "inference_per_audio_second": 0.114,
+   "load_seconds_median": 2.129,
+   "recording_cpu_cores_mean": 0.05,
+   "recording_cpu_cores_max": 0.07,
+   "recording_rss_mib_median": 148,
+   "peak_rss_mib_max": 176,
+   "peak_vram_mib_max": 2825,
+   "peak_gtt_mib_max": 327,
+   "system_load1_mean": 3.19
+  },
+  "qwen-0.6b@vulkan": {
+   "draft_wer_all_en_de": [
+    10.22,
+    12.44,
+    4.14
+   ],
+   "draft_fully_right": 62.6,
+   "terms_spelled": "27/37",
+   "corrected_wer": 5.25,
+   "corrected_fully_right": 84.6,
+   "recordings": 91,
+   "first_text_seconds_median": 1.314,
+   "stop_latency_seconds_median": 0.103,
+   "stop_latency_seconds_p90": 0.171,
+   "inference_per_audio_second": 0.084,
+   "load_seconds_median": 1.356,
+   "recording_cpu_cores_mean": 0.04,
+   "recording_cpu_cores_max": 0.08,
+   "recording_rss_mib_median": 122,
+   "peak_rss_mib_max": 154,
+   "peak_vram_mib_max": 1432,
+   "peak_gtt_mib_max": 165,
+   "system_load1_mean": 1.31
+  },
+  "qwen-0.6b@cpu-avx2": {
+   "draft_wer_all_en_de": [
+    9.67,
+    11.93,
+    3.45
+   ],
+   "draft_fully_right": 62.6,
+   "terms_spelled": "28/37",
+   "corrected_wer": 4.51,
+   "corrected_fully_right": 84.6,
+   "recordings": 91,
+   "first_text_seconds_median": 1.8,
+   "stop_latency_seconds_median": 0.74,
+   "stop_latency_seconds_p90": 1.309,
+   "inference_per_audio_second": 0.512,
+   "load_seconds_median": 4.382,
+   "recording_cpu_cores_mean": 3.54,
+   "recording_cpu_cores_max": 4.59,
+   "recording_rss_mib_median": 1491,
+   "peak_rss_mib_max": 1492,
+   "peak_vram_mib_max": 0,
+   "peak_gtt_mib_max": 2,
+   "system_load1_mean": 11.79
+  },
+  "qwen-1.7b@cpu-avx2": {
+   "draft_wer_all_en_de": [
+    6.08,
+    7.41,
+    2.41
+   ],
+   "draft_fully_right": 71.4,
+   "terms_spelled": "30/37",
+   "recordings": 91,
+   "first_text_seconds_median": 3.072,
+   "stop_latency_seconds_median": 2.598,
+   "stop_latency_seconds_p90": 3.925,
+   "inference_per_audio_second": 1.242,
+   "load_seconds_median": 9.616,
+   "recording_cpu_cores_mean": 6.54,
+   "recording_cpu_cores_max": 7.06,
+   "recording_rss_mib_median": 3047,
+   "peak_rss_mib_max": 3050,
+   "peak_vram_mib_max": 0,
+   "peak_gtt_mib_max": 2,
+   "system_load1_mean": 16.96
+  }
+ }
+}

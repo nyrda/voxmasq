@@ -86,13 +86,16 @@ BACKENDS = {
     ),
     "qwen-local": BackendSpec(
         "qwen-local",
-        "Qwen3-ASR 1.7B through llama.cpp on Vulkan, or CUDA (qwen-cuda package)",
+        "Qwen3-ASR 1.7B or 0.6B through llama.cpp on Vulkan, CUDA (qwen-cuda package), or the CPU",
         "voxmasq.backends.qwen",
         {
             "chunk_ms": Field("Audio chunk milliseconds", 160, (160, 320, 640)),
             "idle_timeout_seconds": Field(
                 "Unload after idle seconds (0 keeps loaded)", 0, minimum=0
             ),
+            "model": Field("Model (auto, 1.7b, 0.6b)", "auto", ("auto", "1.7b", "0.6b")),
+            "device": Field("Device (auto, gpu, cpu)", "auto", ("auto", "gpu", "cpu")),
+            "threads": Field("CPU threads (0 uses half the hardware threads)", 0, minimum=0),
         },
         capture_during_prepare=True,
         term_hints=True,

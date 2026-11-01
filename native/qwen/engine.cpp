@@ -103,10 +103,12 @@ Engine::Engine(const Options &options) : options_(options) {
     if (options_.threads <= 0) options_.threads = std::max(1u, std::thread::hardware_concurrency() / 2);
 
     llama_model_params model_params = llama_model_default_params();
-    model_params.n_gpu_layers = 999;
+    bool cpu = options_.device && ggml_backend_dev_type(options_.device) == GGML_BACKEND_DEVICE_TYPE_CPU;
+    model_params.n_gpu_layers = cpu ? 0 : 999;
     // One device for everything: otherwise llama.cpp splits the layers across
-    // every discrete GPU, and the encoder picks its own.
-    ggml_backend_dev_t devices[] = {options_.device, nullptr};
+    // every discrete GPU, and the encoder picks its own. On the CPU, the empty
+    // list keeps every layer and buffer off the GPUs.
+    ggml_backend_dev_t devices[] = {cpu ? nullptr : options_.device, nullptr};
     if (options_.device) model_params.devices = devices;
 #ifdef __APPLE__
     // Unified memory: Metal uses the mapped file in place, so mapping avoids a copy.
@@ -124,7 +126,7 @@ Engine::Engine(const Options &options) : options_(options) {
     create_context(0);
 
     mtmd_context_params mtmd_params = mtmd_context_params_default();
-    mtmd_params.use_gpu = true;
+    mtmd_params.use_gpu = !cpu;
     mtmd_params.device = options_.device;
     mtmd_params.print_timings = false;
     // mtmd's warmup reserves encoder buffers for 30 s of audio; windows are 8 s,

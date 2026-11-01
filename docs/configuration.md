@@ -44,6 +44,35 @@ recording captures audio immediately and buffers it in RAM while the model
 reloads, and the overlay shows Loading model. Speak and release the hotkey
 normally; text arrives after loading. Cancelling discards the buffered audio.
 
+## Qwen models
+
+`qwen-local` runs Qwen3-ASR 1.7B on a GPU and 0.6B on the CPU. With
+`model` and `device` on `auto`, it takes a GPU when the worker finds one, then
+1.7B on the GPU and 0.6B on the CPU:
+
+```sh
+voxmasq backend configure qwen-local --set device cpu --set model 0.6b
+voxmasq backend configure qwen-local --set threads 4
+voxmasq doctor
+```
+
+`device` is `auto`, `gpu`, or `cpu`, and `model` is `auto`, `1.7b`, or
+`0.6b`. Without a GPU, `auto` needs 0.6B and reports an error if it is
+missing. Set `model = "1.7b"` to run 1.7B on the CPU anyway, which lags
+seconds behind speech. `threads` is the number of CPU threads, and 0, the
+default, uses half the hardware threads. `doctor` prints the `device` and
+`model` that `qwen-local` would load. See
+[models and devices](backends.md#models-and-devices) for the speed and
+accuracy of each.
+
+The default package installs 1.7B and `#qwen-small` 0.6B. To install both,
+set `services.voxmasq.qwenModels = [ "1.7b" "0.6b" ];` in the NixOS or Home
+Manager module, or use the package function:
+
+```nix
+inputs.voxmasq.packages.x86_64-linux.default.withModels [ "1.7b" "0.6b" ]
+```
+
 ## Credentials
 
 Hosted backends prompt for their API key with hidden input and store it in a

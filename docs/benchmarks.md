@@ -11,6 +11,8 @@ and `python3 docs/benchmarks/charts.py` redraws the charts from it. The later
 additions are in
 [`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json)
 and [`benchmarks/results-2026-10-31.json`](benchmarks/results-2026-10-31.json).
+The October 31 run of Qwen3-ASR 0.6B and the CPU is in
+[`benchmarks/qwen-0.6b-2026-10-31.json`](benchmarks/qwen-0.6b-2026-10-31.json).
 
 `qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
 since been removed. On October 21 the 91 recordings were run again through the
@@ -365,6 +367,51 @@ against 1.5 for MAI. Its final text was ready 0.80 seconds after the audio
 ended, 0.87 at the 90th percentile, of which 0.2 seconds is the adapter's
 wait for OpenAI to close the connection. See
 [validation](validation.md#openai-gpt-live-transcribe-october-31-2026).
+
+### qwen-local 0.6B and the CPU
+
+On October 31 the 91 recordings were played at speaking pace through the
+llama.cpp worker with Qwen3-ASR 1.7B and 0.6B, on the RX 7900 XT and on the
+Ryzen 7 5800X3D's 8 cores, one at a time. The worker's CPU time, memory, and
+VRAM were read from `/proc` and the amdgpu driver every 50 ms. The CPU build
+used AVX2 and FMA, as the packaged worker now picks on such a processor, with
+8 threads. Each draft was corrected with Sonnet 5.5 through Claude Code, with
+low reasoning.
+
+| | 1.7B, GPU | 0.6B, GPU | 0.6B, CPU | 1.7B, CPU |
+| --- | --- | --- | --- | --- |
+| Draft WER, all / English / German | 6.1 / 7.2 / 3.1% | 10.2 / 12.4 / 4.1% | 9.7 / 11.9 / 3.5% | 6.1 / 7.4 / 2.4% |
+| Draft fully right | 70% | 63% | 63% | 71% |
+| Terms spelled right | 30 of 37 | 27 of 37 | 28 of 37 | 30 of 37 |
+| Corrected WER | 2.7% | 5.3% | 4.5% | Not measured |
+| Corrected fully right | 86% | 85% | 85% | Not measured |
+| Ready after stop, median / 90th percentile | 0.13 / 0.23 s | 0.10 / 0.17 s | 0.74 / 1.31 s | 2.60 / 3.92 s |
+| First draft words, median | 2.2 s | 1.3 s | 1.8 s | 3.1 s |
+| Processing per second of audio | 0.11 s | 0.08 s | 0.51 s | 1.24 s |
+| CPU cores busy while you speak, mean / max | 0.05 / 0.07 | 0.04 / 0.08 | 3.5 / 4.6 | 6.5 / 7.1 |
+| RAM, VRAM | 0.5, 2.8 GB | 0.3, 1.4 GB | 1.5 GB, none | 3.0 GB, none |
+
+The 1.7B drafts on the GPU were the same as on October 21. 0.6B gave the same
+share of fully right dictations after correction, but twice the remaining
+word errors: 57 and 49 words against 29 for 1.7B. 24 of the extra words come
+from three English recordings it wrote partly or wholly in German, such as
+"Sendet zu Anna bevor die Meeting." for "Send it to Anna before the meeting.".
+The correction pass turned those into German sentences rather than back into
+English. 83 of the 91 0.6B drafts were the same on the CPU and the GPU, and the
+others differed in a few words, as streaming steps of different lengths do.
+
+1.7B on the CPU kept its accuracy, but took longer than real time to compute,
+so its steps grew to several seconds and the text came seconds after the
+recording ended. Its corrections were not run. Startup took a median 4.4
+seconds for 0.6B on the CPU with the eight-length warmup the GPU uses. In a
+separate run of six recordings on a busier machine, the one-second CPU warmup
+the worker now uses was ready in a median 2.1 seconds, against 12.7 seconds
+with all eight, and its first draft words came no later.
+
+The worker built as before, without AVX2, took 24 seconds to start and 12
+seconds after the recording ended for 0.6B on one recording, with 7 cores
+busy. Other desktop processes ran during the CPU runs, so an idle machine may
+be a little faster.
 
 ### Inworld vocabulary hints
 

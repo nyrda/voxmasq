@@ -121,8 +121,10 @@ int main(int argc, char **argv) {
     _setmode(_fileno(stdin), _O_BINARY);
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
+    // The GPU and CPU backends are shared libraries that ggml loads at runtime,
+    // the CPU one built for the newest instruction set this processor has.
+    ggml_backend_load_all();
     if (argc == 2 && !strcmp(argv[1], "--check-gpu")) {
-        ggml_backend_load_all();
         for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
             ggml_backend_dev_t device = ggml_backend_dev_get(i);
             fprintf(stderr, "device %zu: %s (%s), type %d\n", i, ggml_backend_dev_name(device),
@@ -137,16 +139,30 @@ int main(int argc, char **argv) {
         return 0;
     }
     qasr::Options options;
-    if (argc == 2 && std::filesystem::is_directory(argv[1])) {
-        if (!find_models(argv[1], options)) {
-            fprintf(stderr, "%s holds no decoder and mmproj GGUF\n", argv[1]);
+    bool cpu = false;
+    int arg = 1;
+    for (; arg + 1 < argc && !strncmp(argv[arg], "--", 2); arg += 2) {
+        std::string flag = argv[arg], value = argv[arg + 1];
+        if (flag == "--device" && (value == "gpu" || value == "cpu")) {
+            cpu = value == "cpu";
+        } else if (flag == "--threads" && atoi(value.c_str()) > 0) {
+            options.threads = atoi(value.c_str());
+        } else {
+            arg = argc;  // an unknown option prints the usage
+        }
+    }
+    if (argc - arg == 1 && std::filesystem::is_directory(argv[arg])) {
+        if (!find_models(argv[arg], options)) {
+            fprintf(stderr, "%s holds no decoder and mmproj GGUF\n", argv[arg]);
             return 2;
         }
-    } else if (argc == 3) {
-        options.model = argv[1];
-        options.mmproj = argv[2];
+    } else if (argc - arg == 2) {
+        options.model = argv[arg];
+        options.mmproj = argv[arg + 1];
     } else {
-        fprintf(stderr, "Usage: qwen-live-worker MODEL_DIR | MODEL.gguf MMPROJ.gguf\n");
+        fprintf(stderr,
+                "Usage: qwen-live-worker [--device gpu|cpu] [--threads N] MODEL_DIR | MODEL.gguf MMPROJ.gguf\n"
+                "       qwen-live-worker --check-gpu\n");
         return 2;
     }
     if (const char *trace = getenv("QWEN_LLAMA_TRACE")) options.trace = *trace && strcmp(trace, "0");
@@ -160,10 +176,15 @@ int main(int argc, char **argv) {
     event('H', "qwen-1");
     auto started = std::chrono::steady_clock::now();
     std::unique_ptr<qasr::Engine> engine;
-    prefer_device_memory();
-    // llama.cpp would fall back to the CPU, which is slower than real time.
-    options.device = gpu();
-    if (!options.device) fail("No supported GPU available");
+    // Without --device cpu, no GPU is an error rather than a silent CPU fallback:
+    // the CPU suits the 0.6B model, and Voxmasq chooses it explicitly.
+    if (cpu) {
+        options.device = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+    } else {
+        prefer_device_memory();
+        options.device = gpu();
+    }
+    if (!options.device) fail(cpu ? "No CPU backend available" : "No supported GPU available");
     try {
         engine = std::make_unique<qasr::Engine>(options);
     } catch (const std::exception &error) {
@@ -173,9 +194,10 @@ int main(int argc, char **argv) {
             ggml_backend_dev_description(options.device));
     event('L', std::to_string(seconds_since(started)));
     // Warm up on silence of every length a step can encode, one to eight seconds,
-    // so the first recording meets no uncompiled shapes.
+    // so the first recording meets no uncompiled shapes. The CPU compiles no
+    // shaders: one second checks the pipeline, and all eight took seconds.
     try {
-        for (int seconds = 1; seconds <= 8; seconds++) {
+        for (int seconds = 1; seconds <= (cpu ? 1 : 8); seconds++) {
             qasr::LiveAudio silence;
             std::vector<float> zeros((size_t)seconds * qasr::kSampleRate, 0.0f);
             silence.append(zeros.data(), zeros.size());

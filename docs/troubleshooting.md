@@ -65,7 +65,8 @@ the installed profile binary, usually `~/.nix-profile/bin/voxmasq`.
 
 ## No supported GPU for qwen-local
 
-`checks.gpu` is false on `qwen-local`. The default package's worker needs a
+`doctor` prints `"device": "cpu"` where you expected `gpu`, or `checks.model`
+is false with No supported GPU available. The default package's worker needs a
 GPU with a Vulkan driver and about 2.8 GiB free VRAM. `doctor` prints the
 devices the worker found. The package brings Mesa's drivers for AMD, Intel,
 and NVIDIA (NVK), and also loads the system's drivers, such as NVIDIA's own.
@@ -76,8 +77,11 @@ VK_LOADER_DEBUG=error voxmasq doctor
 ```
 
 On NVIDIA, the experimental `#qwen-cuda` package uses CUDA instead and needs
-the NVIDIA driver and a Turing or newer GPU (compute capability 7.5). There is
-no CPU fallback. Hosted backends need no GPU:
+the NVIDIA driver and a Turing or newer GPU (compute capability 7.5).
+
+Without a GPU, `qwen-local` runs Qwen3-ASR 0.6B on the CPU. The default
+package has only 1.7B, so install `#qwen-small` or add 0.6B as in
+[Qwen models](configuration.md#qwen-models). Hosted backends need no GPU:
 
 ```sh
 voxmasq backend configure voxtral-api

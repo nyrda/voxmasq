@@ -234,36 +234,51 @@ async def test_doctor_reads_actual_keymasq_connection_field(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("code", [0, 1])
-async def test_doctor_checks_gpu_for_the_local_backend(code, monkeypatch, tmp_path, capsys):
-    import asyncio
+@pytest.mark.parametrize(
+    "gpu, installed, options, code, report",
+    [
+        # auto: 1.7B on a GPU, 0.6B on the CPU.
+        (True, ["1.7b"], {}, 0, {"device": "gpu", "model": "1.7b"}),
+        (False, ["1.7b", "0.6b"], {}, 0, {"device": "cpu", "model": "0.6b"}),
+        # Only 1.7B and no GPU: 1.7B lags on the CPU, so auto does not pick it.
+        (False, ["1.7b"], {}, 1, {"error": "the CPU needs Qwen3-ASR 0.6B"}),
+        (False, ["1.7b"], {"device": "gpu"}, 1, {"error": "No supported GPU available"}),
+        # Explicit settings win over what the GPU check finds.
+        (True, ["1.7b"], {"device": "cpu", "model": "1.7b"}, 0, {"device": "cpu"}),
+        (True, ["1.7b"], {"model": "0.6b"}, 1, {"error": "Qwen3-ASR 0.6B is not installed"}),
+    ],
+)
+async def test_doctor_reports_the_local_device_and_model(
+    gpu, installed, options, code, report, monkeypatch, tmp_path, capsys
+):
     import json
+    import sys
     from argparse import Namespace
 
     from voxmasq.cli import dispatch
 
-    monkeypatch.setenv("VOXMASQ_QWEN_MODEL", "/model")
-    monkeypatch.setattr("shutil.which", lambda name: "/tool/" + name)
-    calls = []
-
-    class Process:
-        returncode = None
-
-        async def communicate(self):
-            self.returncode = code
-            return b"", b"no gpu" if code else b""
-
-    async def spawn(*args, **kwargs):
-        calls.append(args)
-        return Process()
-
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    worker = tmp_path / "bin" / "qwen-live-worker"
+    worker.parent.mkdir()
+    worker.write_text(
+        f"#!{sys.executable}\nimport sys\n"
+        f"assert sys.argv[1:] == ['--check-gpu']\n"
+        f"sys.stderr.write('No supported GPU available\\n')\nsys.exit({0 if gpu else 1})\n"
+    )
+    worker.chmod(0o755)
+    for model in installed:
+        (tmp_path / "models" / model).mkdir(parents=True)
+    monkeypatch.setenv("PATH", f"{worker.parent}:{os.environ['PATH']}")
+    monkeypatch.setenv("VOXMASQ_QWEN_MODELS", str(tmp_path / "models"))
+    which = shutil.which
+    monkeypatch.setattr(
+        "shutil.which", lambda name: which(name) if name == worker.name else "/tool/" + name
+    )
     path = tmp_path / "config.toml"
-    save(Config(backend="qwen-local", output="stdout"), path)
-    assert await dispatch(Namespace(command="doctor", config=path)) == (0 if code == 0 else 1)
-    assert calls[0][:2] == ("qwen-live-worker", "--check-gpu")
-    checks = json.loads(capsys.readouterr().out)["checks"]
-    assert checks["gpu"] == (code == 0)
+    save(Config(backend="qwen-local", output="stdout", backends={"qwen-local": options}), path)
+    assert await dispatch(Namespace(command="doctor", config=path)) == code
+    printed = json.loads(capsys.readouterr().out)
+    for key, value in report.items():
+        assert value in printed[key]
 
 
 @pytest.mark.asyncio

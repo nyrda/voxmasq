@@ -50,8 +50,15 @@ assert lib.elem backend [
       cuda.cuda_cudart
       cuda.libcublas
     ];
+  # ggml looks up its backend modules, such as libggml-cpu-haswell.so, in
+  # GGML_BACKEND_DIR before the executable's directory.
   preConfigure = ''
-    cmakeFlagsArray+=("-DLLAMA_CPP_SOURCE_DIR=$llama")
+    cmakeFlagsArray+=("-DLLAMA_CPP_SOURCE_DIR=$llama" "-DGGML_BACKEND_DIR=$out/lib")
+  '';
+  installPhase = ''
+    runHook preInstall
+    cmake --install . --component worker
+    runHook postInstall
   '';
   cmakeFlags = [
     "-DGGML_NATIVE=OFF"

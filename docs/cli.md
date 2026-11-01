@@ -45,7 +45,10 @@ an input and enable the service:
 
 To run `qwen-local` through CUDA on NVIDIA, set
 `services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.qwen-cuda;`
-(experimental), or `.api` for hosted backends only.
+(experimental), `.qwen-small` for Qwen3-ASR 0.6B on the CPU, or `.api` for
+hosted backends only. `services.voxmasq.qwenModels` sets the installed Qwen
+models, such as `[ "1.7b" "0.6b" ]` for both. See
+[Qwen models](configuration.md#qwen-models).
 The NixOS module defines the user service for every user; the Home Manager
 module covers one. Configuration and credentials stay in `~/.config/voxmasq`
 and are managed with `voxmasq setup` and the configuration commands, not by
@@ -192,6 +195,7 @@ Use generic field assignment for noninteractive configuration:
 
 ```sh
 voxmasq backend configure qwen-local --set idle_timeout_seconds 300
+voxmasq backend configure qwen-local --set device cpu --set model 0.6b
 voxmasq backend configure voxtral-api --set api_key_file /private/path/key
 voxmasq backend configure voxtral-api --set region eu
 ```
@@ -199,6 +203,10 @@ voxmasq backend configure voxtral-api --set region eu
 `chunk_ms` controls how audio is delivered to the backend, 160 ms by default
 for `qwen-local`. It does not change how often the local model decodes, which
 is once a second, or every few seconds on a slow GPU.
+
+`qwen-local`'s `model`, `device`, and `threads` choose the Qwen3-ASR model,
+the GPU or the CPU, and the CPU threads. See
+[Qwen models](configuration.md#qwen-models).
 
 Credentials are entered interactively with hidden input, or read from a private
 file. `MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`, `AI_GATEWAY_API_KEY`, and

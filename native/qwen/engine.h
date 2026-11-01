@@ -24,7 +24,7 @@ constexpr int kSampleRate = 16000;
 struct Options {
     std::string model;   // decoder GGUF
     std::string mmproj;  // audio encoder GGUF
-    ggml_backend_dev_t device = nullptr;  // runs the decoder and the encoder; null lets llama.cpp choose
+    ggml_backend_dev_t device = nullptr;  // runs decoder and encoder: a GPU, the CPU, or null for llama.cpp's choice
     float chunk_sec = 1.0f;  // shortest step; longer ones follow from the GPU's speed
     int rollback = 5;        // text tokens left open after each chunk
     int unfixed_chunks = 2;  // cold-start chunks decoded without a text prefix

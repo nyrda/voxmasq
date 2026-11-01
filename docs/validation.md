@@ -176,6 +176,21 @@ differently from Vulkan, "erst mal" for "erstmal", and spent about 60 seconds
 compiling PTX on its first start. `QWEN_LLAMA_FLASH_ATTN=0`
 turns flash attention off in the worker.
 
+## qwen-local on the CPU
+
+`doctor` shows the device and model `qwen-local` would load. Hiding every
+Vulkan driver checks what happens without a GPU, and `demo` runs it:
+
+```sh
+VK_LOADER_DRIVERS_DISABLE='*' voxmasq doctor
+VK_LOADER_DRIVERS_DISABLE='*' voxmasq demo --sample "$(nix build .#sample --print-out-paths)"
+```
+
+With `device = "cpu"` and a GPU present, the worker should hold no VRAM. On
+amdgpu, the `drm-resident-vram` lines in `/proc/PID/fdinfo/*` of the
+`qwen-live-worker` process stay at 0. The daemon logs the model and device
+when the worker loads, such as `Qwen3-ASR 0.6B loaded on the CPU in 1.5s`.
+
 ## Recorded results
 
 What follows are historical measurements, kept so later changes can be
@@ -183,6 +198,33 @@ compared against the same fixture and host. They are not performance
 guarantees. Results before October 20, 2026 used earlier local workers:
 voxtral.cpp for the removed `voxtral-local`, and antirez's qwen-asr on ROCm for
 `qwen-local`.
+
+### qwen-local 0.6B and the CPU, October 31, 2026
+
+Host: x86_64 NixOS, AMD Ryzen 7 5800X3D and RX 7900 XT, while a game used
+about five cores. The worker loaded its Vulkan backend and the `haswell` CPU
+backend, AVX2 without AVX-512. `doctor` on the packages:
+
+| Package | Setting | GPU | `doctor` |
+| --- | --- | --- | --- |
+| default | auto | Visible | `gpu`, `1.7b` |
+| `#qwen-small` | auto | Visible | `gpu`, `0.6b` |
+| both models | auto | Hidden | `cpu`, `0.6b`, with the worker's device list on stderr |
+| default | auto | Hidden | Fails: the CPU needs Qwen3-ASR 0.6B |
+| default | `device = "cpu"` | Visible | Fails: the CPU needs Qwen3-ASR 0.6B |
+| default | `device = "cpu"`, `model = "1.7b"` | Visible | `cpu`, `1.7b` |
+| default | `device = "gpu"` | Hidden | Fails: No supported GPU available |
+
+The packaged demo, correction off, on the public 11-second sample:
+
+| Package and device | Ready | Paced: first text | Paced: compute | Worker VRAM |
+| --- | --- | --- | --- | --- |
+| default, 1.7B on the GPU | 3.1 s | 1.21 s | 1.42 s | 2.8 GB |
+| both models, 0.6B, GPU hidden | 1.6 s | 1.35 s | 5.67 s | None |
+| both models, 0.6B, `device = "cpu"` | 1.4 s | 1.35 s | 5.57 s | 0 |
+
+Each gave the expected transcript. The 91-recording run is in
+[benchmarks](benchmarks.md#qwen-local-06b-and-the-cpu).
 
 ### qwen-local on llama.cpp, October 20, 2026
 
