@@ -337,8 +337,8 @@ for the backend to be loaded again. The
 daemon's own saves are recognized as holding the configuration in use and
 change nothing. An invalid file keeps what was in use. A notification reports
 a change or a failure. Everything is also read once when the watches are in
-place, without a notification, to catch instruction edits made while the
-daemon started. If watching fails, for example at the inotify watch limit, a
+place, without a notification, to catch edits made while the daemon
+started. If watching fails, for example at the inotify watch limit, a
 notification says so and dictation continues without reloading.
 Keymasq configuration and lifecycle are entirely user-owned.
 

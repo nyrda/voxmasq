@@ -53,8 +53,8 @@ class Daemon:
         self.config, self.path = config, path
         # Settings given on the command line, which hold whatever config.toml says.
         self.overrides = overrides or {}
-        # The settings in config.toml when it was last read after a change.
-        self.loaded = None
+        # The settings config.toml held when it was last read: at startup, these.
+        self.loaded = config.as_dict()
         # The configuration of the current or last recording, with its choices at start.
         self.recording = config
         self.backend = BACKENDS[config.backend].create(config)
@@ -175,22 +175,24 @@ class Daemon:
             )
 
     async def reload(self):
-        """Take the saved settings and instruction files; return whether anything changed.
+        """Take the saved settings and instruction files; return which of the two changed,
+        as "settings" and "instructions".
 
         A recording keeps the configuration it started with: instructions apply to the
         next one, and changed settings wait until the daemon is idle."""
+        changed = []
         while True:
             async with self.lock:
                 config = await asyncio.to_thread(load, self.path)
                 for key, value in self.overrides.items():
                     setattr(config, key, value)
                 config.validate()
-                changed = config.instructions != self.config.instructions
-                if changed:
+                if config.instructions != self.config.instructions:
                     self.config = dataclasses.replace(self.config, instructions=config.instructions)
+                    changed = ["instructions"]
                 saved = config.as_dict()
-                # The first pass only notes the file, and the daemon's own saves change nothing.
-                if self.loaded is None or saved in (self.loaded, self.config.as_dict()):
+                # An unchanged file and the daemon's own saves change nothing.
+                if saved in (self.loaded, self.config.as_dict()):
                     self.loaded = saved
                     return changed
                 running = self.active is not None and not self.active.done()
@@ -198,7 +200,7 @@ class Daemon:
                     # Noted first, so a file that cannot be applied is reported once.
                     self.loaded = saved
                     await self.configure(config, persist=False, restart=False)
-                    return True
+                    return ["settings", *changed]
             await asyncio.sleep(0.2)
 
     async def watch(self, folder, suffix, label):
@@ -213,7 +215,9 @@ class Daemon:
                 except Exception as error:
                     message = f"{label} not loaded: {error}"
                 else:
-                    message = f"{label} loaded" if announce and changed else None
+                    # Named by what changed, whichever file's watcher noticed first.
+                    what = " and ".join(changed).capitalize()
+                    message = f"{what} loaded" if announce and changed else None
                 if message:
                     print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
                     self.notifications.show(message)

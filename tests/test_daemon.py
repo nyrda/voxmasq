@@ -331,6 +331,7 @@ async def test_service_startup_defers_local_inference(
     app = daemon.Daemon(
         Config(backend=name, notifications={"enabled": False}), tmp_path / "config.toml"
     )
+    save(app.config, app.path)
     task = asyncio.create_task(app.run())
     try:
         async with asyncio.timeout(1):
@@ -449,7 +450,7 @@ async def test_command_line_settings_hold_through_configuration_commands(app):
     assert app.config.output == "stdout" and app.backend is backend
     assert load(app.path).output == "keymasq"
     # The save is then the configuration in use, so the watcher applies nothing.
-    assert await app.reload() is False and app.backend is backend
+    assert await app.reload() == [] and app.backend is backend
 
 
 @pytest.fixture
@@ -461,6 +462,7 @@ def watching(tmp_path, monkeypatch):
         Config(backend="voxtral-api", notifications={"enabled": False}, overlay={"enabled": False}),
         tmp_path / "config.toml",
     )
+    save(app.config, app.path)
     shown = []
     monkeypatch.setattr(app.notifications, "show", lambda message, **_: shown.append(message))
     return app, shown
@@ -508,17 +510,16 @@ async def test_saved_instruction_files_apply_without_restart(tmp_path, watching)
 @pytest.mark.asyncio
 async def test_saved_settings_apply_without_restart(tmp_path, watching):
     app, shown = watching
-    save(app.config, app.path)
-    (tmp_path / "instructions").mkdir()
-    (tmp_path / "instructions" / "guild.toml").write_text('before = "x"\n')
+    backend, text = app.backend, app.path.read_text()
+    # Saved after the configuration was read, before the watcher started.
+    app.path.write_text(text + '\n[correction]\nengine = "claude"\n')
     task = asyncio.create_task(app.run())
     try:
-        # Once the files were read at startup, later saves are changes.
-        await until(lambda: app.state == "idle" and "guild" in app.config.instructions)
-        backend, text = app.backend, app.path.read_text()
-        # A correction change leaves the backend, and a model it loaded, alone.
-        app.path.write_text(text + '\n[correction]\nengine = "claude"\n')
         await until(lambda: app.config.value("correction", "engine") == "claude")
+        assert shown == []
+        # A correction change leaves the backend, and a model it loaded, alone.
+        app.path.write_text(text + '\n[correction]\nengine = "claude"\ntimeout_seconds = 30\n')
+        await until(lambda: app.config.value("correction", "timeout_seconds") == 30)
         assert app.backend is backend and shown == ["Settings loaded"]
         # An invalid file keeps the settings in use.
         app.path.write_text("backend = [")
