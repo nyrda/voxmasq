@@ -126,8 +126,8 @@ async def copy(text):
 class Output:
     """Deliver one finished transcript: stdout, the clipboard, or clipboard plus Keymasq.
 
-    Spoken instructions add their configured Keymasq controls around the
-    pasted or escaped text and can choose how it is inserted.
+    Instructions add their configured Keymasq controls around the pasted or
+    escaped text and can choose how it is inserted.
     """
 
     def __init__(self, config):
@@ -157,7 +157,7 @@ class Output:
         after = "".join(i.get("after", "") for i in instructions)
         text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
         # Separate consecutive dictations, unless the controls already end this one.
-        spacing = self.config.keymasq.get("trailing_space", True) and insert != "clipboard"
+        spacing = self.config.value("keymasq", "trailing_space") and insert != "clipboard"
         if text and spacing and not (before or after) and not text[-1].isspace():
             text += " "
         if text:
@@ -210,8 +210,8 @@ class Output:
 class LiveOutput:
     """Type text while recording, revising earlier words with Backspace patches.
 
-    Instructions chosen at start play their `before` controls with the first typed
-    text and their `after` controls once typing finishes."""
+    Instructions chosen at start, and those that always apply, play their `before`
+    controls with the first typed text and their `after` controls once typing finishes."""
 
     def __init__(self, config, instructions=()):
         self.config = config
@@ -267,7 +267,7 @@ class LiveOutput:
     def finish_dictation(self):
         if self.error:
             raise self.error
-        if self.config.output != "keymasq" or not self.config.keymasq.get("trailing_space", True):
+        if self.config.output != "keymasq" or not self.config.value("keymasq", "trailing_space"):
             return
         # As with delivered text, controls already end the dictation.
         if self.before or self.after:

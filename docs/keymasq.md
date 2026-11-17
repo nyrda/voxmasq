@@ -3,7 +3,7 @@
 Voxmasq requires **Keymasq 0.20.0 or newer** for pasting or typing into applications.
 It connects to an already-running Keymasq session and uses tracked playback,
 completion events, ordering, cancellation, and Unicode typing from that release.
-[Spoken instructions](instructions.md) that call saved macros with
+[Instructions](instructions.md) that call saved macros with
 `<macro:NAME>` need the next Keymasq release after 0.20.0; older versions type
 the control as text.
 
@@ -25,7 +25,7 @@ Voxmasq delivers text in one of two modes:
 - With correction on, the default, nothing is sent while you speak. After
   recognition and correction finish, Voxmasq sends one tracked, ordered request
   that pastes or types the final text, with the controls of any
-  [spoken instructions](instructions.md) around it. See
+  [instructions](instructions.md) around it. See
   [paste and typing](#paste-and-typing).
 - With correction off (`enabled = false` under `[correction]`), text is typed
   while you speak. See [live typing](#live-typing).
@@ -123,7 +123,7 @@ primary selection with the bundled `wl-copy`. Then Keymasq inserts it:
 - `insert = "clipboard"` only copies the text. Nothing is sent to Keymasq, so
   this mode works without a Keymasq session, and the overlay shows Copied.
 
-Spoken instructions can choose another mode for one dictation.
+[Instructions](instructions.md) can choose another mode for one dictation.
 
 Shift+Insert is the default because it pastes in terminals and most GUI apps.
 Ctrl+V does not paste in most terminals. Some terminals paste the primary
@@ -140,9 +140,9 @@ you can paste it yourself. Nothing is retried.
 Use `output = "stdout"` or the terminal demo to run without Keymasq. Stdout
 prints the final text once, followed by a newline.
 
-## Spoken instructions
+## Instructions
 
-[Spoken instructions](instructions.md) add Keymasq controls before or after the
+[Instructions](instructions.md) add Keymasq controls before or after the
 final text in the same request, or choose the insert mode for one dictation.
 After a paste, Voxmasq waits `paste_settle_ms`, 150 by default, before the
 controls that follow, because applications read pasted text asynchronously.
@@ -173,8 +173,8 @@ controls once the last words are typed, so nothing plays if nothing was
 recognized. No trailing space is added. Backspace revisions only erase
 dictated text, never what the controls typed, but they assume the cursor
 stays where the controls left it. `--with type` changes nothing here, since
-live typing always types. Modifiers, and instructions that paste or only
-copy, are rejected because they need the correction pass. Cancelling a
+live typing always types. Instructions with a prompt, and ones that paste or
+only copy, are rejected because they need the correction pass. Cancelling a
 recording skips the `after` controls.
 
 Ordering follows the `ordered` setting for append-only backends. `qwen-local`, Muse,
@@ -215,7 +215,7 @@ existing formatting.
 
 With correction on, the space is added to the final text after vocabulary
 replacement and correction, before it is copied, so it is part of the
-clipboard contents too. Clipboard mode and spoken instructions with controls
+clipboard contents too. Clipboard mode and instructions with controls
 add no space. Empty recordings, failures, and cancelled recordings paste
 nothing.
 
@@ -230,4 +230,4 @@ already queued. Local and Mistral queue it when their backend finish call
 returns.
 
 Set `trailing_space = false` under `[keymasq]` in
-`~/.config/voxmasq/config.toml` to disable this. Restart the service after editing.
+`~/.config/voxmasq/config.toml` to disable this.

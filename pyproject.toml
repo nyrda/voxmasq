@@ -7,7 +7,7 @@ requires-python = ">=3.13"
 license = "MIT"
 authors = [{ name = "nyrda", email = "nyrda@keymasq.tools" }]
 keywords = ["dictation", "speech-to-text", "linux", "wayland", "qwen", "voxtral"]
-dependencies = ["websockets", "tomli-w"]
+dependencies = ["websockets", "tomlkit"]
 
 [project.urls]
 Homepage = "https://github.com/nyrda/voxmasq"

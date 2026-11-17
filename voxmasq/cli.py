@@ -3,16 +3,31 @@ import asyncio
 import getpass
 import json
 import os
+import shutil
 import signal
 import sys
 import time
 import uuid
 from pathlib import Path
 
+import tomlkit
+
 from . import __version__
 from .audio import microphones
 from .backends import BACKENDS
-from .config import OVERLAY_STYLES, atomic_write, config_path, credential_path, load, save
+from .config import (
+    DEFAULT_INSTRUCTIONS,
+    ENGINES,
+    OVERLAY_STYLES,
+    SPEEDS,
+    atomic_write,
+    config_path,
+    credential_path,
+    load,
+    load_files,
+    restore_instructions,
+    save,
+)
 from .daemon import Daemon, control
 from .process import instance_lock
 from .recording import record
@@ -57,8 +72,8 @@ def parser():
                 action="append",
                 default=[],
                 metavar="NAME[:SLOT=VALUE]",
-                help="Apply an instruction or modifier to this dictation, as if said first; "
-                "fill a modifier's slot as translate:language=English",
+                help="Apply an instruction to this dictation, as if said first; "
+                "fill a slot of its prompt as translate:language=English",
             )
             s.add_argument(
                 "--correction",
@@ -79,6 +94,28 @@ def parser():
     )
     m.add_parser("list")
     m.add_parser("set").add_argument("name", nargs="?")
+    c = sub.add_parser("correction", help="Show and change the correction pass").add_subparsers(
+        dest="action", required=True
+    )
+    c.add_parser("show", help="Show the correction settings in use")
+    c.add_parser("on", help="Correct dictations before they are delivered")
+    c.add_parser("off", help="Type text live while you speak instead")
+    s = c.add_parser(
+        "set", help="Change the engine, model, or other settings; `default` resets one"
+    )
+    s.add_argument("--engine", choices=ENGINES)
+    s.add_argument("--model", help="A model of the engine; a new engine starts with its default")
+    s.add_argument("--reasoning", metavar="LEVEL")
+    s.add_argument("--speed", choices=[*SPEEDS, "default"])
+    s.add_argument("--timeout", metavar="SECONDS")
+    s.add_argument("--command", dest="program", metavar="PATH", help="The engine's executable")
+    i = sub.add_parser(
+        "instructions", help="List instructions and restore the ones Voxmasq ships"
+    ).add_subparsers(dest="action", required=True)
+    i.add_parser("list", help="Show every instruction, what to say, and what it does")
+    s = i.add_parser("restore", help="Put shipped instructions back: the named ones, or all missing")
+    s.add_argument("names", nargs="*", metavar="NAME")
+    sub.add_parser("settings", help="Show every setting in use, with defaults marked")
     v = sub.add_parser("vocabulary", help="Manage corrections and train vocabulary").add_subparsers(
         dest="action", required=True
     )
@@ -149,6 +186,14 @@ def configure_fields(config, name, assignments=()):
                 options[key] = int(value) if type(f.default) is int else value
     config.backends[name] = options
     config.validate()
+    # Only what differs from the defaults is kept, so the file holds what was chosen.
+    defaults = {
+        key: str(credential_path(name)) if f.secret else f.default
+        for key, f in spec.fields.items()
+    }
+    config.backends[name] = {k: v for k, v in options.items() if v != defaults[k]}
+    if not config.backends[name]:
+        del config.backends[name]
     return credentials
 
 
@@ -184,7 +229,12 @@ async def pick_microphone(config, name=None):
     config.microphone = name
 
 
-async def apply_config(config, path, *, backend_name=None, credentials=None):
+async def apply_config(
+    config, path, *, backend_name=None, credentials=None, backend=True, restart=False
+):
+    """Hand the configuration to the running daemon, or save it. `backend` is false for
+    changes that leave the backend alone, which need no check of its credentials, and
+    `restart` has the daemon load the backend again even if its settings are the same."""
     # New files keep rejected changes from replacing a key used by the daemon.
     staged = []
     try:
@@ -193,7 +243,14 @@ async def apply_config(config, path, *, backend_name=None, credentials=None):
             atomic_write(key_path, secret + "\n")
             staged.append(key_path)
             config.backends.setdefault(name, {})["api_key_file"] = str(key_path)
-        return await _apply_config(config, path, backend_name=backend_name, staged=staged)
+        return await _apply_config(
+            config,
+            path,
+            backend_name=backend_name,
+            staged=staged,
+            backend=backend,
+            restart=restart,
+        )
     finally:
         if staged:
             # Keep files referenced by the saved configuration, and retain them
@@ -209,12 +266,15 @@ async def apply_config(config, path, *, backend_name=None, credentials=None):
                         key_path.unlink(missing_ok=True)
 
 
-async def _apply_config(config, path, *, backend_name=None, staged):
+async def _apply_config(
+    config, path, *, backend_name=None, staged, backend=True, restart=False
+):
     config.validate()
     request = {
         "command": "configure",
         "config": config.as_dict(),
         "config_path": str(path.resolve()),
+        "restart": restart,
     }
     if backend_name is not None:
         request["backend_name"] = backend_name
@@ -227,10 +287,101 @@ async def _apply_config(config, path, *, backend_name=None, staged):
         raise
     if response is not None:
         return result(response)
-    BACKENDS[backend_name or config.backend].create(config).validate()
+    if backend:
+        BACKENDS[backend_name or config.backend].create(config).validate()
     save(config, path)
     print(f"Saved {path}")
     return 0
+
+
+def set_correction(config, **changes):
+    """Change correction settings; None leaves one as it is and `default` resets it."""
+    table = dict(config.correction)
+    engine = changes.pop("engine", None)
+    if engine and engine != config.value("correction", "engine"):
+        # Models, reasoning levels, and executables belong to their engine.
+        for key in ("model", "reasoning", "command"):
+            table.pop(key, None)
+        table["engine"] = engine
+    for key, value in changes.items():
+        if value == "default":
+            table.pop(key, None)
+        elif value is not None:
+            table[key] = value
+    config.correction = table
+    config.validate()
+
+
+def show_settings(config, path, only=None):
+    """Print the settings in use as TOML, marking the ones left at their default."""
+    if only is None:
+        print(f"# Settings in use, from {path}")
+    current = None
+    for table, key, value, default in config.effective():
+        if only and table != only:
+            continue
+        if table != current:
+            current = table
+            print(f"\n[{table}]" if only is None else f"[{table}]")
+        mark = " # default" if value == default else ""
+        print(f"{key} = {tomlkit.item(value).as_string()}{mark}")
+
+
+def show_correction(config, path):
+    show_settings(config, path, only="correction")
+    settings = config.corrector()
+    if settings and not shutil.which(settings["command"]):
+        note(f"{settings['command']} is not on PATH; install it and log in, see docs/correction.md")
+
+
+def describe(entry):
+    """How an instruction is said and what it does, each in a few words."""
+    said = ", ".join(json.dumps(phrase, ensure_ascii=False) for phrase in entry["say"])
+    if said and entry["at"] == "end":
+        said += " at the end"
+    if entry["always"]:
+        said = "always" + (f", or {said}" if said else "")
+    does = []
+    if entry.get("before"):
+        does.append(f"before: {json.dumps(entry['before'], ensure_ascii=False)}")
+    if entry.get("after"):
+        does.append(f"after: {json.dumps(entry['after'], ensure_ascii=False)}")
+    if "paste_shortcut" in entry:
+        does.append(f"pastes with {entry['paste_shortcut']}")
+    elif "insert" in entry:
+        does.append({"paste": "pastes", "type": "types", "clipboard": "only copies"}[entry["insert"]])
+    if "paste_settle_ms" in entry:
+        does.append(f"waits {entry['paste_settle_ms']} ms after pasting")
+    if "prompt" in entry:
+        rule = " ".join(entry["prompt"].split())
+        does.append("prompt: " + (rule if len(rule) <= 72 else rule[:71] + "…"))
+    return said or "not spoken", ", ".join(does)
+
+
+def list_instructions(config, path):
+    folder = path.parent / "instructions"
+    rows = [("NAME", "SAY", "DOES")]
+    rows += [(name, *describe(entry)) for name, entry in config.catalog().items()]
+    # The first columns fit their content, up to a limit; the last takes the rest.
+    widths = [min(max(len(row[column]) for row in rows), limit) for column, limit in ((0, 32), (1, 44))]
+    for row in rows:
+        cells = [
+            text if len(text) <= size else text[: size - 1] + "…"
+            for text, size in zip(row, widths, strict=False)
+        ]
+        print("  ".join(cell.ljust(size) for cell, size in zip(cells, widths, strict=True)), row[2])
+    print()
+    if folder.is_dir():
+        print(f"Each is a file: {folder}/NAME.toml")
+    else:
+        print(f"These ship with Voxmasq; {folder} could not be created to hold your own.")
+    print("Apply one without saying it: voxmasq start --with NAME")
+    missing = [name for name in load_files(DEFAULT_INSTRUCTIONS) if name not in config.instructions]
+    if missing:
+        print(
+            f"Shipped but not in your folder: {', '.join(missing)}. "
+            "Add them with `voxmasq instructions restore`."
+        )
 
 
 async def demo(config, args):
@@ -363,7 +514,7 @@ async def demo(config, args):
 async def correct(config, path, text):
     settings = config.corrector()
     if settings is None:
-        raise ValueError("Correction is disabled; set correction.enabled = true")
+        raise ValueError("Correction is off; turn it on with `voxmasq correction on`")
     from .correction import Corrector, retire
     from .vocabulary import load as load_vocabulary
     from .vocabulary import path_for, replace
@@ -411,6 +562,15 @@ async def dispatch(args):
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
         return await vocabulary_dispatch(args)
+    if args.command == "instructions" and args.action == "restore":
+        # Before the configuration is read, which a broken instruction file fails.
+        names = restore_instructions(args.config.parent / "instructions", args.names)
+        print(
+            f"Restored {', '.join(names)}"
+            if names
+            else "Nothing to restore: every shipped instruction is in your folder"
+        )
+        return 0
     try:
         config = load(args.config)
     except (OSError, ValueError, TypeError) as error:
@@ -435,13 +595,48 @@ async def dispatch(args):
         os.execv(path, argv)
     if args.command == "correct":
         return await correct(config, args.config, args.text)
+    if args.command == "settings":
+        show_settings(config, args.config)
+        return 0
+    if args.command == "instructions":
+        list_instructions(config, args.config)
+        return 0
+    if args.command == "correction":
+        if args.action == "show":
+            show_correction(config, args.config)
+            return 0
+        if args.action == "set":
+            timeout = args.timeout
+            if timeout not in (None, "default"):
+                if not timeout.isdecimal():
+                    raise ValueError("--timeout takes whole seconds or default")
+                timeout = int(timeout)
+            set_correction(
+                config,
+                engine=args.engine,
+                model=args.model,
+                reasoning=args.reasoning,
+                speed=args.speed,
+                timeout_seconds=timeout,
+                command=args.program,
+            )
+        else:
+            set_correction(config, enabled=args.action == "on")
+        code = await apply_config(config, args.config, backend=False)
+        if code == 0:
+            show_correction(config, args.config)
+        return code
     if args.command in {"daemon", "demo"}:
-        for key in ("backend", "microphone", "output"):
-            if getattr(args, key, None) is not None:
-                setattr(config, key, getattr(args, key))
+        overrides = {
+            key: getattr(args, key)
+            for key in ("backend", "microphone", "output")
+            if getattr(args, key, None) is not None
+        }
+        for key, value in overrides.items():
+            setattr(config, key, value)
         config.validate()
         if args.command == "daemon":
-            await Daemon(config, args.config).run()
+            await Daemon(config, args.config, overrides).run()
             return 0
         if getattr(args, "no_correction", False):
             config.correction = {**config.correction, "enabled": False}
@@ -459,7 +654,8 @@ async def dispatch(args):
             return await apply_config(
                 config, args.config, backend_name=args.name, credentials=credentials
             )
-        return await apply_config(config, args.config)
+        # Selecting a backend loads it again, also when it is already selected.
+        return await apply_config(config, args.config, restart=True)
     if args.command == "microphone":
         if args.action == "list":
             await choose_microphone()
@@ -474,7 +670,20 @@ async def dispatch(args):
         credentials = configure_fields(config, config.backend)
         await check_online(config, config.backend)
         await pick_microphone(config)
-        code = await apply_config(config, args.config, credentials=credentials)
+        installed = [name for name in ENGINES if shutil.which(name)]
+        print(
+            "The correction pass fixes misheard words through pi, claude, or codex, "
+            f"logged in; off types live instead. Installed: {', '.join(installed) or 'none'}"
+        )
+        current = config.value("correction", "engine") if config.corrector() else "off"
+        engine = prompt("Correction engine", current)
+        if engine not in {*ENGINES, "off"}:
+            raise ValueError("Correction engine must be pi, claude, codex, or off")
+        if engine == "off":
+            set_correction(config, enabled=False)
+        else:
+            set_correction(config, engine=engine, enabled=True)
+        code = await apply_config(config, args.config, credentials=credentials, restart=True)
         if code == 0:
             from .keymasq import executable, install_superkey
 
@@ -489,8 +698,6 @@ async def dispatch(args):
             print("Start the service with `systemctl --user enable --now voxmasq.service`.")
         return code
     if args.command == "doctor":
-        import shutil
-
         checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}
         error = None
         try:

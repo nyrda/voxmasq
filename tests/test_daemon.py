@@ -5,7 +5,7 @@ import pytest
 
 from voxmasq import daemon
 from voxmasq.backends import BackendSpec
-from voxmasq.config import Config, load
+from voxmasq.config import Config, load, save
 
 
 class FakeBackend:
@@ -331,6 +331,7 @@ async def test_service_startup_defers_local_inference(
     app = daemon.Daemon(
         Config(backend=name, notifications={"enabled": False}), tmp_path / "config.toml"
     )
+    save(app.config, app.path)
     task = asyncio.create_task(app.run())
     try:
         async with asyncio.timeout(1):
@@ -391,17 +392,65 @@ async def test_configure_logs_the_new_providers(app, capsys):
 
 
 @pytest.mark.asyncio
-async def test_configure_keeps_instructions_and_modifiers_from_their_files(app):
+async def test_configure_keeps_instructions_from_their_files(app):
     folder = app.path.parent / "instructions"
     folder.mkdir()
-    (folder / "guild.toml").write_text('say = ["guild chat"]\nat = "start"\nbefore = "x"\n')
-    folder = app.path.parent / "modifiers"
-    folder.mkdir()
-    (folder / "polish.toml").write_text('say = ["polish"]\nprompt = "Polish it."\n')
+    (folder / "guild.toml").write_text('say = ["guild chat"]\nbefore = "x"\n')
     request = Config(output="stdout", notifications={"enabled": False}, overlay={"enabled": False})
     await app.command({"command": "configure", "config": request.as_dict()})
-    assert "guild" in app.config.corrector()["instructions"]
-    assert list(app.config.corrector()["modifiers"]) == ["polish"]
+    assert list(app.config.corrector()["instructions"]) == ["guild"]
+
+
+@pytest.mark.asyncio
+async def test_a_change_that_leaves_the_backend_alone_keeps_it_loaded(app):
+    backend = app.backend
+    request = Config(
+        output="stdout",
+        microphone="mic.one",
+        notifications={"enabled": False},
+        correction={"engine": "claude"},
+        overlay={"enabled": False},
+    )
+    await app.command({"command": "configure", "config": request.as_dict()})
+    assert app.backend is backend and not backend.closed
+    assert load(app.path).microphone == "mic.one"
+    # Selecting the backend again reloads it, to recover a lost worker.
+    await app.command({"command": "backend", "backend": app.config.backend})
+    assert backend.closed and app.backend is not backend
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "arguments, reloaded", [(["backend", "set", "qwen-local"], True), (["microphone", "set", "auto"], False)]
+)
+async def test_selecting_the_backend_again_reloads_it(app, monkeypatch, arguments, reloaded):
+    from voxmasq import cli
+
+    async def control(request, **kwargs):
+        return await app.command(request)
+
+    async def sources():
+        return []
+
+    monkeypatch.setattr(cli, "control", control)
+    monkeypatch.setattr(cli, "microphones", sources)
+    save(app.config, app.path)
+    backend = app.backend
+    assert await cli.dispatch(cli.parser().parse_args(["--config", str(app.path), *arguments])) == 0
+    assert backend.closed == reloaded and (app.backend is not backend) == reloaded
+
+
+@pytest.mark.asyncio
+async def test_command_line_settings_hold_through_configuration_commands(app):
+    app.overrides = {"output": "stdout"}
+    backend = app.backend
+    request = Config(notifications={"enabled": False}, correction={"engine": "claude"})
+    await app.command({"command": "configure", "config": request.as_dict()})
+    # The daemon keeps printing, and the file keeps what it was given.
+    assert app.config.output == "stdout" and app.backend is backend
+    assert load(app.path).output == "keymasq"
+    # The save is then the configuration in use, so the watcher applies nothing.
+    assert await app.reload() == [] and app.backend is backend
 
 
 @pytest.fixture
@@ -413,6 +462,7 @@ def watching(tmp_path, monkeypatch):
         Config(backend="voxtral-api", notifications={"enabled": False}, overlay={"enabled": False}),
         tmp_path / "config.toml",
     )
+    save(app.config, app.path)
     shown = []
     monkeypatch.setattr(app.notifications, "show", lambda message, **_: shown.append(message))
     return app, shown
@@ -425,37 +475,32 @@ async def until(condition):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "kind, fields",
-    [("instructions", 'at = "start"\nbefore = "x"\n'), ("modifiers", 'prompt = "x"\n')],
-)
-async def test_saved_instruction_and_modifier_files_apply_without_restart(
-    tmp_path, watching, kind, fields
-):
+async def test_saved_instruction_files_apply_without_restart(tmp_path, watching):
     app, shown = watching
 
     def files():
-        return getattr(app.config, kind)
+        return app.config.instructions
 
-    file = tmp_path / kind / "guild.toml"
+    file = tmp_path / "instructions" / "guild.toml"
     # Saved after the configuration was read, before the watcher started.
     file.parent.mkdir()
-    file.write_text(f'say = ["guild chat"]\n{fields}')
+    file.write_text('say = ["guild chat"]\nbefore = "x"\n')
     task = asyncio.create_task(app.run())
     try:
         await until(lambda: "guild" in files())
         assert shown == []
-        # The folder may be removed and created again; modifiers come back as the defaults.
+        # The folder may be removed; it comes back with the shipped instructions.
         shutil.rmtree(file.parent)
-        await until(lambda: "guild" not in files())
-        assert ("translate" in files()) == (kind == "modifiers")
-        file.parent.mkdir(exist_ok=True)
-        file.write_text(f'say = ["guild chat"]\n{fields}')
+        await until(lambda: "guild" not in files() and "translate" in files())
+        file.write_text('say = ["guild chat"]\nbefore = "x"\n')
         await until(lambda: "guild" in files())
         file.write_text("say = [")
         await until(lambda: shown and "not loaded" in shown[-1])
         assert files()["guild"]["say"] == ["guild chat"]
-        file.write_text(f'say = ["clan chat"]\n{fields}')
+        # A phrase another file already uses keeps the previous instructions too.
+        file.write_text('say = ["copy"]\nbefore = "x"\n')
+        await until(lambda: "share the phrase" in shown[-1])
+        file.write_text('say = ["clan chat"]\nbefore = "x"\n')
         await until(lambda: files()["guild"]["say"] == ["clan chat"])
     finally:
         app.shutdown.set()
@@ -463,21 +508,26 @@ async def test_saved_instruction_and_modifier_files_apply_without_restart(
 
 
 @pytest.mark.asyncio
-async def test_a_phrase_can_move_from_an_instruction_to_a_modifier(tmp_path, watching):
+async def test_saved_settings_apply_without_restart(tmp_path, watching):
     app, shown = watching
-    instruction = tmp_path / "instructions" / "polish.toml"
-    instruction.parent.mkdir()
-    instruction.write_text('say = ["polish"]\nat = "start"\nbefore = "x"\n')
-    (tmp_path / "modifiers").mkdir()
+    backend, text = app.backend, app.path.read_text()
+    # Saved after the configuration was read, before the watcher started.
+    app.path.write_text(text + '\n[correction]\nengine = "claude"\n')
     task = asyncio.create_task(app.run())
     try:
-        await until(lambda: "polish" in app.config.instructions)
-        # Saved first, the modifier still collides with the instruction's phrase.
-        (tmp_path / "modifiers" / "tidy.toml").write_text('say = ["polish"]\nprompt = "x"\n')
-        await until(lambda: shown and "not loaded" in shown[-1])
-        instruction.unlink()
-        await until(lambda: "tidy" in app.config.modifiers)
-        assert "polish" not in app.config.instructions
+        await until(lambda: app.config.value("correction", "engine") == "claude")
+        assert shown == []
+        # A correction change leaves the backend, and a model it loaded, alone.
+        app.path.write_text(text + '\n[correction]\nengine = "claude"\ntimeout_seconds = 30\n')
+        await until(lambda: app.config.value("correction", "timeout_seconds") == 30)
+        assert app.backend is backend and shown == ["Settings loaded"]
+        # An invalid file keeps the settings in use.
+        app.path.write_text("backend = [")
+        await until(lambda: "Settings not loaded" in shown[-1])
+        assert app.config.value("correction", "engine") == "claude"
+        app.path.write_text(text.replace("voxtral-api", "muse-api"))
+        await until(lambda: app.config.backend == "muse-api")
+        assert backend.closed and app.backend is not backend
     finally:
         app.shutdown.set()
         await task
@@ -509,8 +559,11 @@ async def test_invalid_vocabulary_can_be_fixed_without_backend_reconfiguration(a
 async def test_start_flags_apply_to_that_recording_only(app, monkeypatch):
     from voxmasq import cli
 
-    # A modifier without phrases can only be chosen at start.
-    app.config.modifiers = {"clean-up": {"say": [], "prompt": "Clean it up."}}
+    # An instruction without phrases can only be chosen at start.
+    app.config.instructions = {
+        "clean-up": {"prompt": "Clean it up."},
+        "type": {"say": ["type"], "insert": "type"},
+    }
     started = []
 
     async def recording(config, backend, stop, state, chosen, **kwargs):
@@ -528,9 +581,9 @@ async def test_start_flags_apply_to_that_recording_only(app, monkeypatch):
     async def start(*flags):
         return await cli.dispatch(cli.parser().parse_args(["start", *flags]))
 
-    with pytest.raises(ValueError, match="need correction on"):
+    with pytest.raises(ValueError, match="needs correction on"):
         await start("--with", "clean-up")
-    with pytest.raises(ValueError, match="Unknown instruction or modifier: nope"):
+    with pytest.raises(ValueError, match="Unknown instruction: nope"):
         await start("--correction", "--with", "nope")
     assert app.state == "idle" and app.active is None
     assert await start("--correction", "--with", "clean-up", "--with", "type") == 0
@@ -538,7 +591,7 @@ async def test_start_flags_apply_to_that_recording_only(app, monkeypatch):
     await app.command({"command": "stop"})
     await app.active
     [(settings, chosen)] = started
-    assert settings["modifiers"]["clean-up"]["always"] is True
-    assert chosen == {"type": {"say": ["type", "type out"], "at": "start", "insert": "type"}}
+    assert settings["instructions"]["clean-up"]["always"] is True
+    assert list(chosen) == ["clean-up", "type"] and chosen["type"]["insert"] == "type"
     # The daemon's own configuration is unchanged for the next recording.
     assert app.config.corrector() is None

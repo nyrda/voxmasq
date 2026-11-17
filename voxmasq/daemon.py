@@ -10,7 +10,7 @@ import time
 import uuid
 
 from .backends import BACKENDS
-from .config import load, load_folders, runtime_dir, save
+from .config import load, runtime_dir, save
 from .indicator import Indicator
 from .notifications import Notifications
 from .process import instance_lock
@@ -20,8 +20,6 @@ from .vocabulary import path_for
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
-# The folders beside config.toml that apply when saved, and their labels.
-FOLDERS = {"instructions": "Spoken instructions", "modifiers": "Modifiers"}
 
 
 def providers(config, correction=True):
@@ -51,8 +49,12 @@ def providers(config, correction=True):
 
 
 class Daemon:
-    def __init__(self, config, path):
+    def __init__(self, config, path, overrides=None):
         self.config, self.path = config, path
+        # Settings given on the command line, which hold whatever config.toml says.
+        self.overrides = overrides or {}
+        # The settings config.toml held when it was last read: at startup, these.
+        self.loaded = config.as_dict()
         # The configuration of the current or last recording, with its choices at start.
         self.recording = config
         self.backend = BACKENDS[config.backend].create(config)
@@ -67,7 +69,7 @@ class Daemon:
         self.last_result = None
         self.error = None
         self.recording_id = None
-        self.notifications = Notifications(config.notifications.get("enabled", True))
+        self.notifications = Notifications(config.value("notifications", "enabled"))
         self.indicator = Indicator(config.indicator()) if config.indicator() else None
         self.preparing = None
 
@@ -172,27 +174,50 @@ class Daemon:
                 "error" if self.error and attempted_inference and not self.backend.ready else "idle"
             )
 
-    async def watch_files(self, kind):
-        """Apply saved changes to spoken instruction or modifier files without a restart."""
-        label = FOLDERS[kind]
-        folder = self.path.parent / kind
+    async def reload(self):
+        """Take the saved settings and instruction files; return which of the two changed,
+        as "settings" and "instructions".
+
+        A recording keeps the configuration it started with: instructions apply to the
+        next one, and changed settings wait until the daemon is idle."""
+        changed = []
+        while True:
+            async with self.lock:
+                config = await asyncio.to_thread(load, self.path)
+                for key, value in self.overrides.items():
+                    setattr(config, key, value)
+                config.validate()
+                if config.instructions != self.config.instructions:
+                    self.config = dataclasses.replace(self.config, instructions=config.instructions)
+                    changed = ["instructions"]
+                saved = config.as_dict()
+                # An unchanged file and the daemon's own saves change nothing.
+                if saved in (self.loaded, self.config.as_dict()):
+                    self.loaded = saved
+                    return changed
+                running = self.active is not None and not self.active.done()
+                if not (running or self.training or self.state in {"starting", "switching"}):
+                    # Noted first, so a file that cannot be applied is reported once.
+                    self.loaded = saved
+                    await self.configure(config, persist=False, restart=False)
+                    return ["settings", *changed]
+            await asyncio.sleep(0.2)
+
+    async def watch(self, folder, suffix, label):
+        """Apply saved changes to config.toml or the instruction files without a restart."""
         # The first pass only catches edits made while the daemon started.
         announce = False
         try:
             folder.parent.mkdir(parents=True, exist_ok=True)
-            async for _ in changes(folder, ".toml"):
-                # Recordings keep the configuration they started with.
-                async with self.lock:
-                    try:
-                        # Both folders, so a name or phrase can move from one to the other.
-                        files = await asyncio.to_thread(load_folders, self.path.parent)
-                        config = dataclasses.replace(self.config, **files)
-                        config.validate_instructions()
-                    except (OSError, ValueError) as error:
-                        message = f"{label} not loaded: {error}"
-                    else:
-                        self.config = config
-                        message = f"{label} loaded" if announce else None
+            async for _ in changes(folder, suffix):
+                try:
+                    changed = await self.reload()
+                except Exception as error:
+                    message = f"{label} not loaded: {error}"
+                else:
+                    # Named by what changed, whichever file's watcher noticed first.
+                    what = " and ".join(changed).capitalize()
+                    message = f"{what} loaded" if announce and changed else None
                 if message:
                     print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
                     self.notifications.show(message)
@@ -237,29 +262,48 @@ class Daemon:
         if not BACKENDS[self.config.backend].capture_during_prepare:
             await self.backend.prepare()
 
-    async def configure(self, config):
-        candidate = BACKENDS[config.backend].create(config)
-        candidate.validate()
-        self.set_state("switching")
-        await self.backend.close()
-        self.backend = candidate
+    async def configure(self, config, *, persist=True, restart=True):
+        """Apply a configuration, and save it unless it was read from config.toml.
+
+        The backend is replaced when its settings changed, when it failed, or when
+        `restart` asks for it; otherwise a loaded model stays loaded."""
+        # The file gets the configuration as given; the daemon keeps its command line.
+        saved, config = config, dataclasses.replace(config, **self.overrides)
+        restart = (
+            restart
+            or self.state == "error"
+            or config.backend != self.config.backend
+            or config.options() != self.config.options()
+        )
+        if restart:
+            candidate = BACKENDS[config.backend].create(config)
+            candidate.validate()
+            self.set_state("switching")
+            await self.backend.close()
+            self.backend = candidate
+        elif persist:
+            save(saved, self.path)
         if config.indicator() != self.config.indicator():
             if self.indicator:
                 await self.indicator.close()
             self.indicator = Indicator(config.indicator()) if config.indicator() else None
         self.config = config
-        self.notifications.enabled = config.notifications.get("enabled", True)
+        self.notifications.enabled = config.value("notifications", "enabled")
         try:
-            await self.initialize_backend()
-            save(config, self.path)
+            if restart:
+                await self.initialize_backend()
+                if persist:
+                    save(saved, self.path)
             print(f"Voxmasq: {providers(config)}", file=sys.stderr, flush=True)
             self.preparing = asyncio.create_task(self.prepare_correction(self.preparing))
-            self.error = None
-            self.set_state("idle")
+            if restart:
+                self.error = None
+                self.set_state("idle")
         except Exception as error:
-            await candidate.close()
-            self.error = str(error)
-            self.set_state("error")
+            if restart:
+                await candidate.close()
+                self.error = str(error)
+                self.set_state("error")
             raise
 
     async def command(self, request):
@@ -290,7 +334,7 @@ class Daemon:
                 names = request.get("with", [])
                 correction = request.get("correction")
                 if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-                    raise ValueError("with must be a list of instruction and modifier names")
+                    raise ValueError("with must be a list of instruction names")
                 if correction is not None and type(correction) is not bool:
                     raise ValueError("correction must be true or false")
                 # Recordings keep the configuration they started with.
@@ -331,23 +375,24 @@ class Daemon:
                 elif "config" in request:
                     from .config import Config
 
-                    # Instructions and modifiers are not sent; keep the ones just read
-                    # from their files.
-                    config = Config(
-                        **request["config"],
-                        instructions=config.instructions,
-                        modifiers=config.modifiers,
-                    )
+                    # Instructions are not sent; keep the ones just read from their files.
+                    config = Config(**request["config"], instructions=config.instructions)
                 config.validate()
                 target = request.get("backend_name")
                 if target is not None and target != self.config.backend:
                     BACKENDS[target].create(config).validate()
                     updated = copy.deepcopy(self.config)
-                    updated.backends[target] = config.options(target)
+                    # Only what was set, so defaults stay out of the file.
+                    if options := config.backends.get(target):
+                        updated.backends[target] = options
+                    else:
+                        updated.backends.pop(target, None)
                     save(updated, self.path)
                     self.config = updated
                     return self.snapshot()
-                await self.configure(config)
+                # Selecting a backend also reloads one that failed or lost its worker.
+                restart = name == "backend" or request.get("restart") is True
+                await self.configure(config, restart=restart)
             else:
                 raise ValueError(f"Unknown command: {name}")
             return self.snapshot()
@@ -421,7 +466,11 @@ class Daemon:
             opener = asyncio.create_task(self.initialize_backend())
             self.preparing = asyncio.create_task(self.prepare_correction())
             stopper = asyncio.create_task(self.shutdown.wait())
-            watchers = [asyncio.create_task(self.watch_files(kind)) for kind in FOLDERS]
+            folder = self.path.parent
+            watchers = [
+                asyncio.create_task(self.watch(folder / "instructions", ".toml", "Instructions")),
+                asyncio.create_task(self.watch(folder, self.path.name, "Settings")),
+            ]
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
                 if opener in done:

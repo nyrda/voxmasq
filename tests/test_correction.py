@@ -11,10 +11,16 @@ import pytest
 from voxmasq import correction
 from voxmasq.backends import Transcript
 from voxmasq.cli import correct
-from voxmasq.config import Config
+from voxmasq.config import DEFAULT_INSTRUCTIONS, Config, load_files
 from voxmasq.correction import Corrector, apply_patch, apply_reply, system_prompt
-from voxmasq.instructions import BUILTIN
 from voxmasq.recording import record
+
+# The shipped instructions that only act on delivery; tests add their own prompts.
+BASIC = {
+    name: entry
+    for name, entry in load_files(DEFAULT_INSTRUCTIONS).items()
+    if "prompt" not in entry
+}
 
 # Stand-ins for the pi, Claude Code, and Codex CLIs. Each speaks its tool's line
 # protocol, logs every received message, and answers drafts with the replies in
@@ -154,11 +160,12 @@ def sample(path, seconds):
     return path
 
 
-async def dictate(tmp_path, capsys, backend, correction, seconds=1, **settings):
+async def dictate(tmp_path, capsys, backend, correction, seconds=1, instructions=None, **settings):
     config = Config(
         **{"output": "stdout", **settings},
         correction=correction,
         overlay={"enabled": False},
+        instructions={**BASIC, **(instructions or {})},
     )
     states = []
     result = await asyncio.wait_for(
@@ -331,8 +338,9 @@ async def test_pi_requests_ultrafast_only_from_models_that_have_it(
 
 def test_terms_and_instructions_follow_a_cacheable_prefix():
     guild = {"guild": {"say": ["guild chat"], "at": "start"}}
+    basic = Config(instructions=BASIC).corrector()["instructions"]
     prefix = os.path.commonprefix(
-        [system_prompt(["Hyprland"], BUILTIN), system_prompt(["Keymasq", "NixOS"], guild)]
+        [system_prompt(["Hyprland"], basic), system_prompt(["Keymasq", "NixOS"], guild)]
     )
     # Providers cache prompt prefixes from 1024 tokens, roughly 4 characters each.
     assert len(prefix) > 4400
@@ -420,8 +428,8 @@ async def test_revised_text_is_corrected_again(
         ({"command": "/nonexistent/pi"}, "", "No such file"),
         ({"timeout_seconds": 1}, "<patch></patch>", "timed out"),
         ({}, "Sure! Here is the corrected text.", "no patch"),
-        # Only a modifier allows a reply to rewrite the draft.
-        ({}, "<text>Keep this text, send.</text>", "without a modifier"),
+        # Only an instruction with a prompt allows a reply to rewrite the draft.
+        ({}, "<text>Keep this text, send.</text>", "without an instruction to"),
     ],
 )
 async def test_failed_correction_delivers_the_draft_with_exact_instructions(
@@ -474,7 +482,7 @@ TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text i
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "modifiers, deltas, replies, drafts, out",
+    "instructions, deltas, replies, drafts, out",
     [
         # Said in the first chunk, then named with every later one.
         (
@@ -522,7 +530,7 @@ TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text i
             ["<draft>Um, this works. I think.</draft>"],
             "This works, I think.\n",
         ),
-        # Chosen at start: named with every chunk like a spoken modifier.
+        # Chosen at start: named with every chunk like a spoken one.
         (
             {"tidy": {"prompt": "Remove filler words.", "always": True, "chosen": True}},
             ["Um, this works"],
@@ -534,19 +542,19 @@ TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate the text i
         ),
     ],
 )
-async def test_modifiers_change_the_whole_text(
-    tmp_path, capsys, engine, modifiers, deltas, replies, drafts, out
+async def test_prompts_change_the_whole_text(
+    tmp_path, capsys, engine, instructions, deltas, replies, drafts, out
 ):
     command = engine("pi", replies)
     backend = Backend(deltas, final=".")
     printed, _, _ = await dictate(
-        tmp_path, capsys, backend, {"command": command}, seconds=4, modifiers=modifiers
+        tmp_path, capsys, backend, {"command": command}, seconds=4, instructions=instructions
     )
     calls = engine.calls()
     assert [c["message"] for c in calls[1:]] == drafts
     assert printed == out
     argv = calls[0]["argv"]
-    [rule] = [m["prompt"] for m in modifiers.values()]
+    [rule] = [entry["prompt"] for entry in instructions.values()]
     assert rule in argv[argv.index("--system-prompt") + 1]
 
 
@@ -565,7 +573,7 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
             ["Translate to English, guten Morgen, send"],
             [("clipboard", "good morning"), ENTER],
         ),
-        # The first reply drops the modifier's phrase, so its rewrite is rejected; the
+        # The first reply drops the instruction's phrase, so its rewrite is rejected; the
         # phrase is then matched exactly, and the text stays German.
         (
             [f"<text>Good morning.</text>\n{HEARD}", "Sure! Here you go."],
@@ -573,20 +581,20 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
             [("clipboard", "guten Morgen. Bis bald")],
         ),
         # A patch without an instruction list: the phrase is matched exactly, but
-        # the model never applied the modifier.
+        # the model never applied the prompt.
         (
             ["<patch>\n</patch>"],
             ["Translate to English, guten Morgen, send"],
             [("clipboard", "guten Morgen")],
         ),
         # The phrase follows a lead-in the exact match cannot skip, and the rewrite
-        # drops it, so the report is all that shows the modifier was said.
+        # drops it, so the report is all that shows the instruction was said.
         (
             [f"<text>Good morning, send.</text>\n{HEARD_SEND}"],
             ["Okay, translate to English, guten Morgen, send"],
             [("clipboard", "Okay, translate to English, guten Morgen")],
         ),
-        # A patch while the modifier applies: its rule needs the whole text.
+        # A patch while the prompt applies: it needs the whole text.
         (
             [f"<patch>\n</patch>\n{HEARD_SEND}"],
             ["Translate to English, guten Morgen, send"],
@@ -594,7 +602,7 @@ ENTER = ("keymasq", "<shortcut:shift+insert><wait:150><enter>")
         ),
     ],
 )
-async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
+async def test_text_a_spoken_prompt_did_not_fully_reach_is_only_copied(
     tmp_path, capsys, engine, delivered, replies, deltas, sent
 ):
     command = engine("pi", replies)
@@ -606,7 +614,7 @@ async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
         seconds=4,
         output="keymasq",
         keymasq={"session_socket": "/unused"},
-        modifiers={"translate": TRANSLATE},
+        instructions={"translate": TRANSLATE},
     )
     # Otherwise the text is only copied: no paste, and no Enter for "send".
     assert delivered == sent
@@ -622,7 +630,7 @@ async def test_text_a_spoken_modifier_did_not_fully_reach_is_only_copied(
         "<text>/home/anna/projects, send.</text>\n<instructions>\nsend: send\n</instructions>",
     ],
 )
-async def test_a_resent_dictation_keeps_the_modifiers_heard_before(
+async def test_a_resent_dictation_keeps_the_instructions_heard_before(
     tmp_path, capsys, engine, delivered, resent
 ):
     first = "<text>Okay, path, /home/anna.</text>\n<instructions>\npath: path\n</instructions>"
@@ -634,7 +642,7 @@ async def test_a_resent_dictation_keeps_the_modifiers_heard_before(
         seconds=4,
         output="keymasq",
         keymasq={"session_socket": "/unused"},
-        modifiers={"path": {"say": ["path"], "prompt": "Write it as a path.", "stream": False}},
+        instructions={"path": {"say": ["path"], "prompt": "Write it as a path.", "stream": False}},
     )
     assert delivered == [("clipboard", "Okay, path, home Anna. Projects")]
 
@@ -652,7 +660,7 @@ async def test_a_resent_dictation_keeps_the_modifiers_heard_before(
         ),
     ],
 )
-async def test_a_modifier_phrase_counts_only_at_the_start(
+async def test_a_prompt_phrase_counts_only_at_the_start(
     tmp_path, capsys, engine, delivered, said, sent
 ):
     command = engine("pi", f"<text>{said}, good morning, send.</text>\n{HEARD_SEND}")
@@ -663,20 +671,50 @@ async def test_a_modifier_phrase_counts_only_at_the_start(
         {"command": command},
         output="keymasq",
         keymasq={"session_socket": "/unused"},
-        modifiers={"translate": TRANSLATE},
+        instructions={"translate": TRANSLATE},
     )
     # Either way the text is pasted, and "send" presses Enter.
     assert delivered == [("clipboard", sent), ENTER]
 
 
 @pytest.mark.asyncio
+async def test_one_instruction_can_change_the_text_and_wrap_it(tmp_path, capsys, engine, delivered):
+    party = {
+        "say": ["party chat"],
+        "before": "/p ",
+        "after": "<enter>",
+        "paste_shortcut": "ctrl+v",
+        "prompt": "Translate the text into English.",
+    }
+    reply = (
+        "<text>Party chat, good morning.</text>\n"
+        "<instructions>\nparty: Party chat\n</instructions>"
+    )
+    await dictate(
+        tmp_path,
+        capsys,
+        Backend(["Party chat, guten Morgen"], final="."),
+        {"command": engine("pi", reply)},
+        output="keymasq",
+        keymasq={"session_socket": "/unused"},
+        instructions={"party": party},
+    )
+    assert delivered == [
+        ("clipboard", "good morning."),
+        ("keymasq", "/p <shortcut:ctrl+v><wait:150><enter>"),
+    ]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("answered", [False, True])
 async def test_replies_for_chunks_a_revision_dropped_do_not_count(engine, monkeypatch, answered):
-    # The first chunk's reply names the modifier, but a revision drops the chunk while
+    # The first chunk's reply names the instruction, but a revision drops the chunk while
     # the turn runs or after it answered; the whole draft's reply then names none.
     command = engine("pi", [f"<text>Good.</text>\n{HEARD}", "<patch>\n</patch>"])
     monkeypatch.setenv("DELAY", "0" if answered else "0.3")
-    config = Config(correction={"command": command}, modifiers={"translate": TRANSLATE})
+    config = Config(
+        correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE}
+    )
     corrector = Corrector(config.validate().corrector())
     corrector.start()
     try:
@@ -697,17 +735,19 @@ async def test_replies_for_chunks_a_revision_dropped_do_not_count(engine, monkey
         "<draft>Translate to English, gut.</draft>",
         "<draft>Translate to English, guten Morgen, send.</draft>",
     ]
-    # Exact matching found the modifier, which no reply that counted applied.
+    # Exact matching found the instruction, which no reply that counted applied.
     assert spoken == ["translate", "send"] and corrector.missed(spoken)
 
 
 @pytest.mark.asyncio
-async def test_correct_command_fails_when_a_spoken_modifier_was_not_applied(
+async def test_correct_command_fails_when_a_spoken_prompt_was_not_applied(
     tmp_path, capsys, engine
 ):
     # A patch without an instruction list: the phrase is matched exactly, untranslated.
     command = engine("pi", "<patch>\n</patch>")
-    config = Config(correction={"command": command}, modifiers={"translate": TRANSLATE})
+    config = Config(
+        correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE}
+    )
     assert await correct(config, tmp_path / "config.toml", "Translate to English, hallo") == 1
     out, err = capsys.readouterr()
     assert out == "hallo\n" and "not applied" in err

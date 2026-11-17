@@ -3,7 +3,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-import tomli_w
+import tomlkit
 
 
 def executable():
@@ -14,7 +14,7 @@ def install_superkey():
     directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     path = directory / "keymasq/superkeys/voxmasq.toml"
     command = shlex.quote(str(executable()))
-    definition = tomli_w.dumps(
+    definition = tomlkit.dumps(
         {
             "name": "Voxmasq",
             "mode": "overload",

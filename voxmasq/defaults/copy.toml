@@ -1,0 +1,5 @@
+# "Copy, good morning" only copies the text. Nothing is sent to the application.
+# Voxmasq put this file in your instructions folder. Edit it, delete it, or add your
+# own beside it; saved changes apply to the next dictation. See docs/instructions.md.
+say = ["copy", "to clipboard"]
+insert = "clipboard"

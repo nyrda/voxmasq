@@ -129,8 +129,8 @@ finished; start during flushing, correcting, or draining reports busy.
 
 | Option | Meaning |
 | --- | --- |
-| `--with NAME` | Apply an [instruction](instructions.md) or [modifier](modifiers.md) as if it were said first. Repeat it for several. |
-| `--with NAME:SLOT=VALUE` | Apply a modifier and fill a slot of its rule, such as `translate:language=English` |
+| `--with NAME` | Apply an [instruction](instructions.md) as if it were said first. Repeat it for several. |
+| `--with NAME:SLOT=VALUE` | Apply an instruction and fill a slot of its prompt, such as `translate:language=English` |
 | `--correction`, `--no-correction` | Turn the [correction pass](correction.md) on or off for this dictation |
 
 ```sh
@@ -141,22 +141,22 @@ voxmasq start --with translate:language=English
 voxmasq start --no-correction         # type live while you speak
 ```
 
-A modifier whose `prompt` has a word in braces, such as `{language}`, needs a
-value for each one, given once per slot as `--with NAME:SLOT=VALUE`. Voxmasq
-writes the value into the rule, so the model gets a fixed instruction such
-as "Translate the text into English". Quote values with spaces:
-`--with "translate:language=Brazilian Portuguese"`.
+An instruction whose `prompt` has a word in braces, such as `{language}`,
+needs a value for each one, given once per slot as `--with NAME:SLOT=VALUE`.
+Voxmasq writes the value into the prompt, so the model gets a fixed
+instruction such as "Translate the text into English". Quote values with
+spaces: `--with "translate:language=Brazilian Portuguese"`.
 
-Instructions and modifiers without phrases can be chosen too, such as the
-built-in `paste`. Spoken instructions still apply on top, and a spoken insert
-mode wins over a chosen one. A chosen modifier applies like a spoken one: it
-is named to the model with every sentence, and a reply that does not rewrite
-the text counts as failed. A recording that heard nothing sends nothing, so chosen
+Instructions without phrases can be chosen too, such as the shipped `paste`.
+`voxmasq instructions list` shows every name. Spoken instructions still apply
+on top, and a spoken insert mode wins over a chosen one. A chosen prompt
+applies like a spoken one: it is named to the model with every sentence, and
+a reply that does not rewrite the text counts as failed. A recording that heard nothing sends nothing, so chosen
 controls such as Enter never play on their own. With correction off, chosen
 instructions still apply to the live typing, see
 [live typing](keymasq.md#chosen-instructions-while-typing-live). Unknown names
 are rejected before recording starts, and so are choices live typing cannot
-honor: modifiers, and instructions that paste or only copy. The choices
+honor: instructions with a prompt, and ones that paste or only copy. The choices
 last for this dictation only. Bind them in Keymasq profiles to choose per
 application, see [Keymasq bindings](keymasq.md#per-application-choices).
 
@@ -166,7 +166,8 @@ a waiting control client leaves the daemon recording; use `cancel` explicitly.
 
 ## Configuration commands
 
-`setup` asks for backend, backend-specific settings, and microphone, then installs
+`setup` asks for backend, backend-specific settings, microphone, and the
+correction engine, then installs
 the [Voxmasq push-to-talk superkey](keymasq.md#push-to-talk) in Keymasq. It preserves
 an existing superkey file. You map the superkey to a key or button and enable the
 Voxmasq service yourself. Configuration commands save settings and
@@ -186,7 +187,26 @@ voxmasq backend configure openai-api
 voxmasq backend set voxtral-api
 voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
+voxmasq correction show
+voxmasq correction set --engine codex --model gpt-6.1-terra
+voxmasq correction off
+voxmasq instructions list
+voxmasq instructions restore
+voxmasq settings
 ```
+
+| Command | What it does |
+| --- | --- |
+| `correction show` | Prints the correction settings in use, with defaults marked |
+| `correction set` | Changes `--engine`, `--model`, `--reasoning`, `--speed`, `--timeout`, or `--command`. The value `default` resets one. A new engine starts with its own model and reasoning level |
+| `correction on`, `correction off` | Turns the correction pass on, or off for live typing |
+| `instructions list` | Lists every [instruction](instructions.md) with its phrases and what it does, and names shipped ones missing from your folder |
+| `instructions restore [NAME ...]` | Puts shipped instruction files back: the named ones, replacing their files, or every missing one |
+| `settings` | Prints every setting in use as TOML, with `# default` on the ones you left alone |
+
+Commands that write `config.toml` keep its comments, order, and layout, and
+write only what you chose. A change that leaves the backend alone keeps a
+loaded local model loaded.
 
 `microphone set` validates the name against `pw-dump` sources; `auto` always
 selects the PipeWire default.
@@ -251,8 +271,9 @@ overlay, and only the final text is delivered. With correction off, they apply
 live corrections through [ordered Keymasq macros](keymasq.md#revisable-dictation),
 and their stdout output prints only the final transcript.
 
-Hand-editing TOML requires a service restart. Normal CLI configuration changes
-persist and apply immediately while idle. Backend switches validate the target,
+CLI configuration changes persist and apply immediately while idle, and a
+hand-edited `config.toml` applies when saved, see
+[configuration](configuration.md). Backend switches validate the target,
 close the previous backend, then initialize the new one. Local inference loads
 lazily on the next recording. Preparation failure leaves
 an explicit error state; no cloud fallback or automatic retranscription occurs.
@@ -313,12 +334,12 @@ voxmasq overlay --style caption --state correcting
 
 `correct TEXT` runs the configured correction pass on one draft, as if it were
 the text of a recording that just stopped. It prints the result on stdout, with
-[spoken instructions](instructions.md) and [modifiers](modifiers.md) removed, and a
+[instructions](instructions.md) removed, and a
 JSON report on stderr with the engine, model, `warm_seconds` for session
 startup and warm-up, the correction metrics, `correction_tier`, the service tier
-Codex used, and `instructions`, the names of any instructions and modifiers it found. Vocabulary replacements apply to the text first,
+Codex used, and `instructions`, the names of any instructions it found. Vocabulary replacements apply to the text first,
 and terms and replacement targets are included as known terms. It does not need the daemon. Exit status is 1 when
-correction failed or a spoken modifier was not applied; the text is still printed. It sends the text to the
+correction failed or a spoken prompt was not applied. The text is still printed. It sends the text to the
 engine's provider.
 
 `overlay` previews the overlay with synthetic speech and levels, without a
@@ -328,8 +349,9 @@ defaulting to the configured style. `--state` holds one of `recording`,
 recording, correcting, and done. Press Ctrl+C to close it. It needs a Wayland
 compositor with wlr-layer-shell and says so when that is missing.
 
-There are no configuration commands for `[correction]` and `[overlay]`. Edit
-them in the configuration file, then restart the service. See the
+`[correction]` has its own [commands](#configuration-commands). There are
+none for `[overlay]`, `[keymasq]`, and `[notifications]`: edit them in
+`config.toml`, and they apply when you save. See the
 [example configuration](../examples/config.toml).
 
 ## Vocabulary commands

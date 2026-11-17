@@ -48,7 +48,7 @@ def test_atomic_storage_conflicts_and_normalized_removal(tmp_path):
     path = tmp_path / "vocabulary.toml"
     assert load(path) == ({}, [])
     # Hand-written terms survive replacement updates.
-    path.write_text('terms = ["Hyprland"]\n')
+    path.write_text('# Names I say often.\nterms = ["Hyprland"]\n')
     update(path, {"key mask": "Keymasq"})
     update(path, {"vox mask": "Voxmasq"})
     with pytest.raises(ValueError, match="already maps"):
@@ -58,6 +58,7 @@ def test_atomic_storage_conflicts_and_normalized_removal(tmp_path):
     update(path, remove="key mask")
     assert load(path) == ({"vox mask": "Voxmasq"}, ["Hyprland"])
     assert path.stat().st_mode & 0o777 == 0o600
+    assert path.read_text().startswith("# Names I say often.\n")
 
 
 @pytest.mark.parametrize(

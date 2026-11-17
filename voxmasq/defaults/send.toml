@@ -1,0 +1,6 @@
+# "Good morning, send" pastes "Good morning" and presses Enter.
+# Voxmasq put this file in your instructions folder. Edit it, delete it, or add your
+# own beside it; saved changes apply to the next dictation. See docs/instructions.md.
+say = ["send"]
+at = "end"
+after = "<enter>"

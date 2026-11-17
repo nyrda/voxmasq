@@ -7,8 +7,9 @@ The system prompt starts with fixed rules and examples long enough for providers
 to cache, so later recordings and the warm-up itself read them cheaply. Drafts
 arrive as chunks: finished sentences while the user speaks, and the remainder at
 stop. The model replies with a patch instead of rewritten text, and lists the
-spoken instructions it heard, such as "send". While a modifier such as
-"translate to English" applies, it replies with the whole changed chunk instead.
+instructions it heard, such as "send". While an instruction with a prompt applies,
+such as "translate to English", it replies with the whole changed chunk instead. The
+model's prompt calls such an instruction a modifier, and so does this module.
 """
 
 import asyncio
@@ -178,9 +179,9 @@ def apply_reply(chunk, reply, rewrite=False, required=False):
             raise ValueError("Correction changed too much of the draft")
         return text, int(text != chunk), 0, True
     if required:
-        raise ValueError("Correction did not apply the modifier")
+        raise ValueError("Correction did not rewrite the text as instructed")
     if match and "<patch>" not in reply:
-        raise ValueError("Correction rewrote the draft without a modifier")
+        raise ValueError("Correction rewrote the draft without an instruction to")
     return *apply_patch(chunk, reply), False
 
 
@@ -774,8 +775,9 @@ class Corrector:
 
     def __init__(self, settings, terms=()):
         self.settings = settings
-        self.modifiers = settings.get("modifiers") or {}
-        self.catalog = {**(settings.get("instructions") or {}), **self.modifiers}
+        self.catalog = settings.get("instructions") or {}
+        # Instructions that change the text, by their prompt.
+        self.modifiers = {name: entry for name, entry in self.catalog.items() if "prompt" in entry}
         self.session = SESSIONS[settings["engine"]](settings, system_prompt(terms, self.catalog))
         self.always = [name for name, entry in self.modifiers.items() if entry["always"]]
         # Modifiers chosen at start, which apply as if said.
@@ -899,7 +901,7 @@ class Corrector:
             if not instructions.leads(chunk.draft, starts):
                 # Further in, its words were text, so the report does not count.
                 chunk.said = []
-            chunk.error = "Correction applied a modifier that was not said at the start"
+            chunk.error = "Correction applied an instruction that was not said at the start"
             return
         chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = text, applied, skipped, rewritten
         if chunk.complete and spoken is not None:
@@ -966,7 +968,7 @@ class Corrector:
         # From the current first chunk, so reports of chunks a revision dropped do not count;
         # a resent whole dictation carries what the chunks it replaced heard.
         first = self.chunks[0] if self.chunks else None
-        heard ={*first.said, *(n for n, _ in first.heard)} if first else set()
+        heard = {*first.said, *(n for n, _ in first.heard)} if first else set()
         heard = heard & set(self.modifiers) - set(self.always)
         return bool(found - heard) or bool(self.error and (found or heard))
 
@@ -979,7 +981,9 @@ class Corrector:
         last = self.chunks[-1].spoken if self.chunks else None
         text, spoken = instructions.resolve(text, self.catalog, first, last)
         if self.missed(spoken) and not self.error:
-            self.error = self.metrics["correction_error"] = "A spoken modifier was not applied"
+            self.error = self.metrics["correction_error"] = (
+                "A spoken instruction was not applied to the text"
+            )
         return text, spoken
 
     async def close(self):

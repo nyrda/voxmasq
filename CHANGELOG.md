@@ -53,26 +53,34 @@ First public release.
   newer, typed (`insert = "type"`), or only copied (`insert = "clipboard"`).
   With correction off, text is typed live, with ordered Backspace revisions
   for revisable backends.
-- Spoken instructions at the start or end of a dictation: "send" presses
-  Enter, "type" types, and "copy" only copies. Define more as
-  `instructions/NAME.toml` files, for example to run a saved Keymasq macro
-  (Keymasq after 0.20.0), or to paste into a game's chat with its own paste
-  shortcut and settle wait. Saved files apply without a restart.
-- Modifiers said at the start of a dictation change the text itself through
-  the correction pass: "translate to English", "clean up", "path", and
-  "address" translate it, turn it into clear prose, or write it as a file
-  path or web address. They are `modifiers/NAME.toml` files, which Voxmasq
-  creates with these defaults when the folder is missing, each with phrases
-  that can hold a `{slot}`, a rule for the model, `always` to apply it to
-  every dictation, and `stream = false` to correct the whole dictation in one
-  turn. Text a spoken modifier did not fully reach is only copied.
-- `voxmasq start --with NAME` and `toggle --with NAME` apply instructions and
-  modifiers to one dictation as if said first, such as `--with type` or
-  `--with clean-up`, `--with translate:language=English` fills a modifier's
-  slot, and `--correction` or `--no-correction` turns the
-  correction pass on or off for it. Chosen instructions also play their
-  controls around live typing. Bind them in Keymasq profiles to choose per
-  application.
+- Instructions said at the start or end of a dictation wrap the text, change
+  it, or both. "send" presses Enter, "type" types, and "copy" only copies.
+  "translate to English", "clean up", "path", and "address" have the
+  correction pass translate the text, turn it into clear prose, or write it
+  as a file path or web address. Each is one `instructions/NAME.toml` file,
+  in a folder Voxmasq creates with these when it is missing. A file can hold
+  phrases, which can have a `{slot}`, Keymasq controls before and after the
+  text, for example to run a saved macro (Keymasq after 0.20.0), an insert
+  mode, its own paste shortcut and settle wait, a `prompt` for the model,
+  `always` to apply it to every dictation, and `stream = false` to correct
+  the whole dictation in one turn. One file can combine them, such as a party
+  chat instruction that translates and sends. Text a spoken prompt did not
+  fully reach is only copied. Saved files apply without a restart.
+- `voxmasq start --with NAME` and `toggle --with NAME` apply instructions to
+  one dictation as if said first, such as `--with type` or `--with clean-up`,
+  `--with translate:language=English` fills a slot, and `--correction` or
+  `--no-correction` turns the correction pass on or off for it. Chosen
+  instructions also play their controls around live typing. Bind them in
+  Keymasq profiles to choose per application.
+- `voxmasq instructions list` shows every instruction with its phrases and
+  what it does, and `voxmasq instructions restore` puts shipped files back.
+- `voxmasq correction show`, `set`, `on`, and `off` change the correction
+  engine, model, reasoning level, speed, and timeout, `voxmasq settings`
+  prints every setting in use with defaults marked, and `setup` asks for the
+  correction engine. Commands that write `config.toml` keep its comments,
+  order, and layout and write only what was chosen. A saved `config.toml`
+  applies to the running service without a restart, and a change that leaves
+  the backend alone keeps a loaded local model loaded.
 - Click-through layer-shell overlay with a waveform, live draft words, and the
   result, in `pill`, `wave`, `orb`, or `caption` styles. Desktop notifications
   cover the rest.

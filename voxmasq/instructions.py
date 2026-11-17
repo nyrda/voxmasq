@@ -1,23 +1,17 @@
-"""Spoken instructions at the start or end of a dictation, such as "send".
+"""Instructions said at the start or end of a dictation, such as "send".
 
-Instructions act on delivery: they add Keymasq controls or choose how the text
-is inserted. Modifiers, said at the start or always on, change the text itself:
-the correction model applies their rule while it corrects. The model names the
-instructions and modifiers it heard and quotes their words. The quotes must
-match the edges of the corrected text, so the model can only choose configured
-ones, never write keystrokes or drop other text. Without a usable answer, the
-configured phrases are matched exactly.
+An instruction wraps the text, changes it, or both. Wrapping acts on delivery: it adds
+Keymasq controls or chooses how the text is inserted. An instruction with a `prompt`
+changes the text itself: the correction model applies the prompt while it corrects. The
+model's own prompt calls those modifiers, and so does the code that talks to it. The
+model names the instructions it heard and quotes their words. The quotes must match the
+edges of the corrected text, so the model can only choose configured instructions, never
+write keystrokes or drop other text. Without a usable answer, the configured phrases
+are matched exactly.
 """
 
 import re
 
-BUILTIN = {
-    "send": {"say": ["send"], "at": "end", "after": "<enter>"},
-    "type": {"say": ["type", "type out"], "at": "start", "insert": "type"},
-    # Off by default: paste is the default mode, and "paste" often starts a sentence.
-    "paste": {"say": [], "at": "start", "insert": "paste"},
-    "copy": {"say": ["copy", "to clipboard"], "at": "start", "insert": "clipboard"},
-}
 WORD = re.compile(r"\w+(?:['’]\w+)*")
 # A {slot} in a phrase stands for any one spoken word, as in "translate to {language}".
 SLOT = re.compile(r"\{\w+\}")
@@ -50,20 +44,6 @@ Modifiers are instructions that change the text itself, and their rules override
 Recognize modifiers like instructions, only where they are addressed to the tool, and list them in the same instruction list. A message can name the modifiers heard in earlier chunks inside <modifiers></modifiers>; they apply to the newest chunk too. A draft marked <draft complete> holds the whole dictation again and replaces the earlier chunks.
 
 While a modifier applies, reply with the whole changed chunk inside <text></text> in place of the patch, then the instruction list. Keep the words of instructions and modifiers at the start and end of the chunk, corrected as in a patch but never translated or rephrased, and change only the text between them."""
-
-
-def combine(table):
-    """Built-in instructions overlaid with configured ones, including those without phrases,
-    which can still be chosen at start."""
-    merged = {name: dict(entry) for name, entry in BUILTIN.items()}
-    for name, entry in table.items():
-        merged[name] = {**merged.get(name, {}), **entry}
-    return merged
-
-
-def merge(table):
-    """The instructions that can be spoken; entries without phrases are off."""
-    return {name: entry for name, entry in combine(table).items() if entry.get("say")}
 
 
 def words(text):
@@ -155,7 +135,7 @@ def _exact(keys, head, tail, choices, forward):
         best = None
         for name, entry in choices.items():
             for phrase in entry["say"]:
-                # Slots are a modifier feature; instruction phrases match literally.
+                # A word in braces is a slot only for a prompt; otherwise it is a word.
                 want = pattern(phrase) if "prompt" in entry else words(phrase)
                 start = head if forward else tail - len(want)
                 found = keys[start : start + len(want)]

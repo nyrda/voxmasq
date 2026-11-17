@@ -5,7 +5,7 @@ import tomllib
 import pytest
 
 from voxmasq import config as settings
-from voxmasq.config import Config, api_key, atomic_write, load, save
+from voxmasq.config import Config, api_key, atomic_write, load, restore_instructions, save
 
 
 def test_generic_backend_config_roundtrip(tmp_path):
@@ -29,8 +29,6 @@ def test_generic_backend_config_roundtrip(tmp_path):
     (folder / "guild.toml").write_text(
         'say = ["guild chat"]\nat = "start"\nbefore = "<macro:G>"\ninsert = "type"\n'
     )
-    # An existing modifiers folder is used as it is, even when empty.
-    (tmp_path / "modifiers").mkdir()
     path = tmp_path / "config.toml"
     save(config, path)
     assert load(path) == config
@@ -39,44 +37,52 @@ def test_generic_backend_config_roundtrip(tmp_path):
     assert "instructions" not in tomllib.loads(path.read_text())
 
 
-def test_absent_modifiers_folder_starts_with_editable_defaults(tmp_path, monkeypatch):
+SHIPPED = {"send", "type", "copy", "paste", "translate", "clean-up", "path", "address"}
+
+
+def test_absent_instructions_folder_starts_with_the_shipped_files(tmp_path, monkeypatch):
     # Packaged files are read-only, as in the Nix store.
     packaged = tmp_path / "packaged"
-    shutil.copytree(settings.DEFAULT_MODIFIERS, packaged)
+    shutil.copytree(settings.DEFAULT_INSTRUCTIONS, packaged)
     for file in packaged.iterdir():
         file.chmod(0o444)
-    monkeypatch.setattr(settings, "DEFAULT_MODIFIERS", packaged)
+    monkeypatch.setattr(settings, "DEFAULT_INSTRUCTIONS", packaged)
     path = tmp_path / "home" / "config.toml"
-    folder = path.parent / "modifiers"
-    defaults = {"translate", "clean-up", "path", "address"}
-    assert set(load(path).modifiers) == defaults
-    # The copies belong to the user: deleted ones stay deleted, until the folder goes.
+    folder = path.parent / "instructions"
+    assert set(load(path).instructions) == SHIPPED
+    # The copies belong to the user: deleted ones stay deleted, until restored.
     assert all(file.stat().st_mode & 0o200 for file in folder.iterdir())
     (folder / "path.toml").unlink()
-    assert set(load(path).modifiers) == defaults - {"path"}
+    (folder / "send.toml").write_text('say = ["over"]\nat = "end"\nafter = "<enter>"\n')
+    assert set(load(path).instructions) == SHIPPED - {"path"}
+    assert restore_instructions(folder) == ["path"]
+    assert load(path).instructions["send"]["say"] == ["over"]
+    # Naming one replaces the edited file.
+    assert restore_instructions(folder, ["send"]) == ["send"]
+    assert load(path).instructions["send"]["say"] == ["send"]
     for file in folder.iterdir():
         file.unlink()
-    assert load(path).modifiers == {}
-    shutil.rmtree(folder)
-    assert set(load(path).modifiers) == defaults
-    # A configuration folder that cannot be written still gets the defaults.
+    assert load(path).instructions == {}
+    # A configuration folder that cannot be written still gets the shipped ones.
     shutil.rmtree(folder)
     path.parent.chmod(0o500)
     try:
-        assert set(load(path).modifiers) == defaults
+        assert set(load(path).instructions) == SHIPPED
     finally:
         path.parent.chmod(0o700)
     assert not folder.exists()
 
 
-def test_default_modifiers_leave_out_what_instructions_already_use(tmp_path):
+def test_restoring_never_breaks_a_working_folder(tmp_path):
     folder = tmp_path / "instructions"
     folder.mkdir()
-    (folder / "path.toml").write_text('say = ["go to"]\nat = "start"\nbefore = "x"\n')
-    (folder / "web.toml").write_text('say = ["address"]\nat = "start"\nbefore = "x"\n')
-    # A configuration that worked before modifiers still loads.
-    assert set(load(tmp_path / "config.toml").modifiers) == {"translate", "clean-up"}
-    assert {file.stem for file in (tmp_path / "modifiers").iterdir()} == {"translate", "clean-up"}
+    (folder / "web.toml").write_text('say = ["address"]\nbefore = "x"\n')
+    # The shipped address instruction is said with the same phrase.
+    with pytest.raises(ValueError, match="share the phrase"):
+        restore_instructions(folder)
+    assert [file.name for file in folder.iterdir()] == ["web.toml"]
+    with pytest.raises(ValueError, match="ships no instruction named web"):
+        restore_instructions(folder, ["web"])
 
 
 @pytest.mark.parametrize(
@@ -116,13 +122,14 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(correction={"batch_seconds": -1}),
         Config(overlay={"style": "banner"}),
         Config(overlay={"position": "left"}),
-        Config(instructions={"guild": {"say": ["guild chat"], "before": "<macro:G>"}}),
+        # An instruction does something, at the start or the end.
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start"}}),
+        Config(instructions={"guild": {"say": ["guild chat"], "at": "middle", "before": "x"}}),
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start", "after": "a\nb"}}),
         Config(instructions={"guild chat": {"say": ["guild"], "at": "start", "before": "x"}}),
         Config(instructions={"send": {"keys": "<enter>"}}),
         Config(instructions={"send": {"insert": "print"}}),
-        Config(instructions={"send": {"say": ["!"]}}),
+        Config(instructions={"send": {"say": ["!"], "after": "<enter>"}}),
         # Controls must not combine with the dictated text or the next control.
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start", "before": "<"}}),
         Config(instructions={"send": {"after": "x\\"}}),
@@ -131,20 +138,25 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(keymasq={"paste_shortcut": "v"}),
         Config(instructions={"send": {"paste_settle_ms": -1}}),
         # Instructions without phrases can still be chosen at start, so they are checked.
-        Config(instructions={"guild": {"say": [], "at": "start", "before": "<"}}),
-        # Custom instructions need phrases; built-ins keep theirs.
-        Config(instructions={"guild": {"at": "start", "before": "<macro:G>"}}),
+        Config(instructions={"guild": {"before": "<"}}),
         # Phrases must identify one instruction at their edge.
-        Config(instructions={"over": {"say": ["Send"], "at": "end", "after": "<enter>"}}),
-        # Modifiers need a rule, and a name and start phrases of their own.
-        Config(modifiers={"polish": {"say": ["polish"]}}),
-        Config(modifiers={"polish": {"say": ["polish"], "prompt": "Polish it.", "at": "end"}}),
-        Config(modifiers={"send": {"say": ["polish"], "prompt": "Polish it."}}),
-        Config(modifiers={"polish": {"say": ["copy"], "prompt": "Polish it."}}),
+        Config(
+            instructions={
+                "send": {"say": ["send"], "at": "end", "after": "<enter>"},
+                "over": {"say": ["Send"], "at": "end", "after": "<enter>"},
+            }
+        ),
+        # A prompt needs text, changes the whole dictation from its start, and is
+        # what streaming is about.
+        Config(instructions={"polish": {"say": ["polish"], "prompt": " "}}),
+        Config(instructions={"polish": {"say": ["polish"], "prompt": "Polish it.", "at": "end"}}),
+        Config(instructions={"polish": {"say": ["polish"], "before": "x", "stream": False}}),
         # A slot matches any word, so these two phrases match the same words.
         Config(
-            instructions={"en": {"say": ["translate to English"], "at": "start", "before": "x"}},
-            modifiers={"translate": {"say": ["translate to {language}"], "prompt": "Translate."}},
+            instructions={
+                "en": {"say": ["translate to English"], "before": "x"},
+                "translate": {"say": ["translate to {language}"], "prompt": "Translate."},
+            }
         ),
     ],
 )
@@ -153,14 +165,24 @@ def test_invalid_settings_are_rejected(config):
         config.validate()
 
 
-def test_instruction_overrides_keep_builtin_effects():
+def test_the_model_hears_spoken_instructions_and_prompts_that_always_apply():
     config = Config(
-        instructions={"send": {"say": ["over"]}, "copy": {"say": []}, "type": {"insert": "paste"}}
+        instructions={
+            "send": {"say": ["send"], "at": "end", "after": "<enter>"},
+            # Without phrases: chosen with --with, or always on.
+            "party": {"before": "/p ", "after": "<enter>"},
+            "formal": {"prompt": "Make it formal."},
+            "tidy": {"prompt": "Tidy it.", "always": True},
+            "space": {"paste_settle_ms": 0, "always": True},
+        }
     ).validate()
-    catalog = config.corrector()["instructions"]
-    assert catalog["send"] == {"say": ["over"], "at": "end", "after": "<enter>"}
-    assert catalog["type"]["say"] == ["type", "type out"]
-    assert "copy" not in catalog
+    assert list(config.corrector()["instructions"]) == ["send", "tidy"]
+    # Always-on instructions apply to every dictation, before the chosen ones.
+    _, applied = config.choose(["party"])
+    assert list(applied) == ["tidy", "space", "party"]
+    # One that is also chosen counts as chosen, so its settings win.
+    _, applied = config.choose(["tidy"])
+    assert list(applied) == ["space", "tidy"]
 
 
 def test_private_credentials_and_environment_override(tmp_path, monkeypatch):
@@ -494,11 +516,11 @@ async def test_doctor_reports_invalid_config_as_json(tmp_path, capsys, contents)
 TRANSLATE = {"say": ["translate to {language}"], "prompt": "Translate into {language}."}
 
 
-def test_chosen_modifier_slots_are_filled_from_the_command_line():
-    config, _ = Config(modifiers={"translate": TRANSLATE}).choose(
+def test_chosen_slots_are_filled_from_the_command_line():
+    config, _ = Config(instructions={"translate": TRANSLATE}).choose(
         ["translate:language=Brazilian Portuguese"]
     )
-    entry = config.corrector()["modifiers"]["translate"]
+    entry = config.corrector()["instructions"]["translate"]
     assert entry["prompt"] == "Translate into Brazilian Portuguese."
     assert entry["always"] is True
 
@@ -510,9 +532,183 @@ def test_chosen_modifier_slots_are_filled_from_the_command_line():
         ("translate:tone=formal", "has no slot tone"),
         ("translate:language", "NAME:SLOT=VALUE"),
         ("translate:language=a\nb", "one short line"),
-        ("send:language=English", "takes no values"),
+        ("send:language=English", "send has no slot language"),
     ],
 )
-def test_chosen_modifier_slots_are_checked(choice, error):
+def test_chosen_slots_are_checked(choice, error):
     with pytest.raises(ValueError, match=error):
-        Config(modifiers={"translate": TRANSLATE}).choose([choice])
+        Config(instructions={"translate": TRANSLATE, "send": {"after": "<enter>"}}).choose([choice])
+
+
+COMMENTED = """\
+# My settings.
+backend = "voxtral-api" # the EU one
+output = "stdout"
+
+[backends.voxtral-api]
+region = "eu"
+
+[correction]
+engine = "codex" # on my plan
+model = "gpt-6.1-terra"
+# reasoning = "medium"
+
+# How the overlay looks.
+[overlay]
+style = "wave"
+"""
+
+
+def test_saving_keeps_the_comments_and_layout_of_what_did_not_change(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(COMMENTED)
+    config = load(path)
+    config.correction = {"engine": "claude", "timeout_seconds": 30}
+    config.backends["muse-api"] = {"sample_rate": 16000}
+    save(config, path)
+    assert path.read_text() == """\
+# My settings.
+backend = "voxtral-api" # the EU one
+output = "stdout"
+
+[backends.voxtral-api]
+region = "eu"
+
+[backends.muse-api]
+sample_rate = 16000
+
+[correction]
+engine = "claude" # on my plan
+# reasoning = "medium"
+timeout_seconds = 30
+
+# How the overlay looks.
+[overlay]
+style = "wave"
+"""
+
+
+@pytest.mark.parametrize(
+    "text, values",
+    [
+        # A line of a multi-line string can look like a table.
+        ('command = """first\n[section]\nlast"""\n', {"command": "first\n[section]\nlast"}),
+        # Tables of one parent may be written apart from each other.
+        (
+            (
+                '[backends.voxtral-api]\nregion = "eu"\n\n[overlay]\nstyle = "wave"\n\n'
+                "[backends.muse-api]\nchunk_ms = 160\n"
+            ),
+            {
+                "backends": {
+                    "voxtral-api": {"region": "eu"},
+                    "muse-api": {"chunk_ms": 160},
+                    "vercel-api": {"chunk_ms": 160},
+                },
+                "overlay": {"style": "wave"},
+            },
+        ),
+        # Comments that head the file stay above what is added.
+        ("# My settings.\n", {"backend": "muse-api"}),
+        ("# My settings.\n", {}),
+    ],
+)
+def test_any_valid_file_reads_back_as_what_was_saved(tmp_path, text, values):
+    path = tmp_path / "config.toml"
+    path.write_text(text)
+    settings.write_toml(path, {**values, "correction": {"engine": "claude"}})
+    assert tomllib.loads(path.read_text()) == {**values, "correction": {"engine": "claude"}}
+    assert path.read_text().startswith(text.splitlines()[0])
+
+
+def test_a_file_that_cannot_be_read_is_never_replaced(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("# My settings.\nbackend = [\n")
+    with pytest.raises(ValueError, match="left unchanged"):
+        settings.write_toml(path, {"backend": "muse-api"})
+    assert path.read_text() == "# My settings.\nbackend = [\n"
+
+
+def test_a_new_file_holds_only_what_was_chosen(tmp_path):
+    path = tmp_path / "config.toml"
+    save(Config(backend="muse-api", correction={"engine": "claude"}), path)
+    assert path.read_text() == 'backend = "muse-api"\n\n[correction]\nengine = "claude"\n'
+    # Configuring a backend adds what differs from its defaults.
+    from voxmasq.cli import configure_fields
+
+    config = load(path)
+    configure_fields(config, "muse-api", [("sample_rate", "16000"), ("chunk_ms", "80")])
+    assert config.backends == {"muse-api": {"sample_rate": 16000}}
+
+
+async def run(path, *arguments):
+    from voxmasq import cli
+
+    return await cli.dispatch(cli.parser().parse_args(["--config", str(path), *arguments]))
+
+
+@pytest.mark.asyncio
+async def test_correction_command_changes_the_engine_and_its_settings(tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text(COMMENTED)
+    # A model and reasoning level belong to their engine, so a new engine starts with its own.
+    assert await run(path, "correction", "set", "--engine", "claude", "--speed", "standard") == 0
+    assert load(path).correction == {"engine": "claude", "speed": "standard"}
+    assert 'model = "claude-sonnet-5-5" # default' in capsys.readouterr().out
+    assert await run(path, "correction", "set", "--model", "claude-opus-5-5", "--timeout", "30") == 0
+    assert await run(path, "correction", "set", "--speed", "default") == 0
+    assert await run(path, "correction", "off") == 0
+    assert load(path).correction == {
+        "engine": "claude",
+        "model": "claude-opus-5-5",
+        "timeout_seconds": 30,
+        "enabled": False,
+    }
+    assert load(path).corrector() is None
+    with pytest.raises(ValueError, match="reasoning for claude"):
+        await run(path, "correction", "set", "--reasoning", "minimal")
+    # The comments are still there.
+    assert "# How the overlay looks." in path.read_text()
+
+
+@pytest.mark.asyncio
+async def test_settings_command_prints_every_setting_in_use(tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text(COMMENTED)
+    assert await run(path, "settings") == 0
+    out = capsys.readouterr().out
+    # The output is TOML: what is in use, with what was left alone marked.
+    printed = tomllib.loads(out)
+    assert printed["correction"]["model"] == "gpt-6.1-terra"
+    assert printed["backends"] == {
+        "voxtral-api": {"api_key_file": printed["backends"]["voxtral-api"]["api_key_file"], "region": "eu"}
+    }
+    assert 'paste_shortcut = "shift+insert" # default' in out
+    assert 'engine = "codex"\n' in out
+
+
+@pytest.mark.asyncio
+async def test_instructions_command_lists_what_to_say_and_what_it_does(tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    folder = tmp_path / "instructions"
+    folder.mkdir()
+    (folder / "send.toml").write_text('say = ["send"]\nat = "end"\nafter = "<enter>"\n')
+    (folder / "party.toml").write_text(
+        'before = "/p "\npaste_shortcut = "ctrl+v"\nprompt = "Translate into English."\n'
+        "always = true\n"
+    )
+    assert await run(path, "instructions", "list") == 0
+    lines = [" ".join(line.split()) for line in capsys.readouterr().out.splitlines()]
+    assert 'send "send" at the end after: "<enter>"' in lines
+    assert (
+        'party always before: "/p ", pastes with ctrl+v, prompt: Translate into English.' in lines
+    )
+    assert any("Shipped but not in your folder: " in line and "translate" in line for line in lines)
+    assert await run(path, "instructions", "restore", "translate") == 0
+    assert "translate" in load(path).instructions
+    # A file edited into something invalid is what restoring is for.
+    (folder / "send.toml").write_text("say = [")
+    with pytest.raises(ValueError, match=r"send\.toml"):
+        await run(path, "instructions", "list")
+    assert await run(path, "instructions", "restore", "send") == 0
+    assert load(path).instructions["send"]["after"] == "<enter>"
