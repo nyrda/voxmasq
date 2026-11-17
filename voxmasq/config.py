@@ -121,8 +121,11 @@ CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
 
 
 def shortcut(value):
-    """A Keymasq shortcut without its angle brackets, such as shift+insert."""
-    return bool(value) and not any(c in value for c in "<> ")
+    """A Keymasq shortcut without its angle brackets, such as shift+insert.
+
+    Keymasq needs modifiers and a key; it checks their names when it plays the shortcut."""
+    parts = value.split("+")
+    return len(parts) >= 2 and all(parts) and not any(c in value for c in "<> ")
 
 
 def check_table(name, table, fields):

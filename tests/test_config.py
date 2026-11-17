@@ -127,6 +127,8 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start", "before": "<"}}),
         Config(instructions={"send": {"after": "x\\"}}),
         Config(instructions={"send": {"paste_shortcut": "<ctrl+v>"}}),
+        Config(instructions={"send": {"paste_shortcut": "ctrl+"}}),
+        Config(keymasq={"paste_shortcut": "v"}),
         Config(instructions={"send": {"paste_settle_ms": -1}}),
         # Instructions without phrases can still be chosen at start, so they are checked.
         Config(instructions={"guild": {"say": [], "at": "start", "before": "<"}}),
