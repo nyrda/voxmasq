@@ -331,7 +331,9 @@ once, so a running recording keeps the ones it started with. Changed settings
 wait until no recording, training, or backend switch is running and are then
 applied like a configuration command, without saving. The backend is closed
 and created again only when its name or options changed or it had failed, so
-another correction model or microphone keeps a loaded local model. The
+another correction model or microphone keeps a loaded local model. The same
+holds for configuration commands, except that `backend set` and `setup` ask
+for the backend to be loaded again. The
 daemon's own saves are recognized as holding the configuration in use and
 change nothing. An invalid file keeps what was in use. A notification reports
 a change or a failure. Everything is also read once when the watches are in

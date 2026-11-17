@@ -419,6 +419,27 @@ async def test_a_change_that_leaves_the_backend_alone_keeps_it_loaded(app):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "arguments, reloaded", [(["backend", "set", "qwen-local"], True), (["microphone", "set", "auto"], False)]
+)
+async def test_selecting_the_backend_again_reloads_it(app, monkeypatch, arguments, reloaded):
+    from voxmasq import cli
+
+    async def control(request, **kwargs):
+        return await app.command(request)
+
+    async def sources():
+        return []
+
+    monkeypatch.setattr(cli, "control", control)
+    monkeypatch.setattr(cli, "microphones", sources)
+    save(app.config, app.path)
+    backend = app.backend
+    assert await cli.dispatch(cli.parser().parse_args(["--config", str(app.path), *arguments])) == 0
+    assert backend.closed == reloaded and (app.backend is not backend) == reloaded
+
+
+@pytest.mark.asyncio
 async def test_command_line_settings_hold_through_configuration_commands(app):
     app.overrides = {"output": "stdout"}
     backend = app.backend

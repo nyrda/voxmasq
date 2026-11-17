@@ -387,7 +387,8 @@ class Daemon:
                     self.config = updated
                     return self.snapshot()
                 # Selecting a backend also reloads one that failed or lost its worker.
-                await self.configure(config, restart=name == "backend")
+                restart = name == "backend" or request.get("restart") is True
+                await self.configure(config, restart=restart)
             else:
                 raise ValueError(f"Unknown command: {name}")
             return self.snapshot()

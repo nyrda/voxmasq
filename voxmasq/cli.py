@@ -229,9 +229,12 @@ async def pick_microphone(config, name=None):
     config.microphone = name
 
 
-async def apply_config(config, path, *, backend_name=None, credentials=None, backend=True):
+async def apply_config(
+    config, path, *, backend_name=None, credentials=None, backend=True, restart=False
+):
     """Hand the configuration to the running daemon, or save it. `backend` is false for
-    changes that leave the backend alone, which need no check of its credentials."""
+    changes that leave the backend alone, which need no check of its credentials, and
+    `restart` has the daemon load the backend again even if its settings are the same."""
     # New files keep rejected changes from replacing a key used by the daemon.
     staged = []
     try:
@@ -241,7 +244,12 @@ async def apply_config(config, path, *, backend_name=None, credentials=None, bac
             staged.append(key_path)
             config.backends.setdefault(name, {})["api_key_file"] = str(key_path)
         return await _apply_config(
-            config, path, backend_name=backend_name, staged=staged, backend=backend
+            config,
+            path,
+            backend_name=backend_name,
+            staged=staged,
+            backend=backend,
+            restart=restart,
         )
     finally:
         if staged:
@@ -258,12 +266,15 @@ async def apply_config(config, path, *, backend_name=None, credentials=None, bac
                         key_path.unlink(missing_ok=True)
 
 
-async def _apply_config(config, path, *, backend_name=None, staged, backend=True):
+async def _apply_config(
+    config, path, *, backend_name=None, staged, backend=True, restart=False
+):
     config.validate()
     request = {
         "command": "configure",
         "config": config.as_dict(),
         "config_path": str(path.resolve()),
+        "restart": restart,
     }
     if backend_name is not None:
         request["backend_name"] = backend_name
@@ -643,7 +654,8 @@ async def dispatch(args):
             return await apply_config(
                 config, args.config, backend_name=args.name, credentials=credentials
             )
-        return await apply_config(config, args.config)
+        # Selecting a backend loads it again, also when it is already selected.
+        return await apply_config(config, args.config, restart=True)
     if args.command == "microphone":
         if args.action == "list":
             await choose_microphone()
@@ -671,7 +683,7 @@ async def dispatch(args):
             set_correction(config, enabled=False)
         else:
             set_correction(config, engine=engine, enabled=True)
-        code = await apply_config(config, args.config, credentials=credentials)
+        code = await apply_config(config, args.config, credentials=credentials, restart=True)
         if code == 0:
             from .keymasq import executable, install_superkey
 
