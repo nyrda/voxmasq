@@ -146,8 +146,10 @@ prints the final text once, followed by a newline.
 final text in the same request, or choose the insert mode for one dictation.
 After a paste, Voxmasq waits `paste_settle_ms`, 150 by default, before the
 controls that follow, because applications read pasted text asynchronously.
-Raise it if an application sends before the text arrives. Clipboard mode sends
-no keystrokes, including instruction controls.
+Raise it if an application sends before the text arrives. An instruction can
+set its own `paste_shortcut` and `paste_settle_ms`, for example Ctrl+V and a
+shorter wait for one game's chat. Clipboard mode sends no keystrokes,
+including instruction controls.
 
 ## Live typing
 

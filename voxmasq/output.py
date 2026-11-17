@@ -146,8 +146,13 @@ class Output:
             self.chars = len(text)
             return
         insert = self.config.insert
+        paste_shortcut = self.config.paste_shortcut
+        settle = self.config.paste_settle_ms
+        # The last instruction that sets a value wins, as with the insert mode.
         for instruction in instructions:
             insert = instruction.get("insert", insert)
+            paste_shortcut = instruction.get("paste_shortcut", paste_shortcut)
+            settle = instruction.get("paste_settle_ms", settle)
         before = "".join(i.get("before", "") for i in instructions)
         after = "".join(i.get("after", "") for i in instructions)
         text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
@@ -164,10 +169,10 @@ class Output:
         if not text:
             body = ""
         elif insert == "paste":
-            body = f"<shortcut:{self.config.paste_shortcut}>"
+            body = f"<shortcut:{paste_shortcut}>"
             # Applications read pasted text asynchronously; let it land before Enter.
-            if after and self.config.paste_settle_ms:
-                body += f"<wait:{self.config.paste_settle_ms}>"
+            if after and settle:
+                body += f"<wait:{settle}>"
         else:
             body = literal_text(text)
         try:

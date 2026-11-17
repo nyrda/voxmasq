@@ -469,6 +469,8 @@ Output combines the instructions: every `before` in spoken order, the pasted or
 typed text, then every `after`, in one tracked, ordered request. After a paste
 shortcut it waits `paste_settle_ms` before `after` controls, since applications
 read pasted text asynchronously. The last
+instruction that sets `paste_shortcut` or `paste_settle_ms` overrides the
+`[keymasq]` value. The last
 instruction that sets `insert` chooses paste, type, or clipboard; clipboard sends
 nothing to Keymasq. A dictation of only instructions sends just their controls
 and leaves the clipboard unchanged. Modifiers add no controls. Result metrics

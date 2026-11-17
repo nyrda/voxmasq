@@ -7,3 +7,6 @@ at = "start" # or "end"
 before = "<macro:Guild chat>" # Keymasq controls; <macro:NAME> needs Keymasq after 0.20.0
 after = "" # e.g. "<enter>"
 insert = "type" # optional: paste, type, or clipboard
+# Optional, for pasting: a paste key and wait for this instruction in place of [keymasq]'s.
+# paste_shortcut = "ctrl+v"
+# paste_settle_ms = 40

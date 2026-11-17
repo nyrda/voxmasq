@@ -94,6 +94,18 @@ SEND = {"after": "<enter>"}
             "Hi.",
             "<macro:Guild chat><shortcut:shift+insert><wait:150><enter>",
         ),
+        # An instruction can paste with its own shortcut and wait, as in a game's chat.
+        (
+            "type",
+            [
+                {"before": "/p ", "insert": "paste", "paste_shortcut": "ctrl+v"},
+                {"paste_settle_ms": 40},
+                SEND,
+            ],
+            "Hi.",
+            "Hi.",
+            "/p <shortcut:ctrl+v><wait:40><enter>",
+        ),
         ("paste", [{"insert": "type"}, SEND], "a <b>", "a <b>", "a \\<b><enter>"),
         ("paste", [SEND], "", None, "<enter>"),
         # Clipboard mode sends nothing to Keymasq, not even instruction controls.

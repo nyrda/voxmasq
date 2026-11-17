@@ -66,6 +66,8 @@ is a commented starting point.
 | `before` | Keymasq controls played before the text. |
 | `after` | Keymasq controls played after the text. |
 | `insert` | Optional: `"paste"`, `"type"`, or `"clipboard"` for this dictation. |
+| `paste_shortcut` | Optional: the paste key for this dictation, such as `"ctrl+v"`, in place of `[keymasq]`'s. |
+| `paste_settle_ms` | Optional: the wait after pasting before `after` controls, in place of `[keymasq]`'s. |
 
 An instruction needs `say`, `at`, and at least one of `before`, `after`, or
 `insert`. With `say = []` it is never heard, but
@@ -95,16 +97,26 @@ instruction.
 
 Adapt these to your applications.
 
-Open a chat channel with a typed command, without a saved macro. Many games
-ignore paste shortcuts, so this one types the text:
+Open a game's party chat with a typed command, paste with Ctrl+V, and send.
+Games often ignore Shift+Insert, and a short wait keeps the Enter quick, while
+other applications keep the `[keymasq]` paste settings. Lower
+`paste_settle_ms` until the game sends an empty line, then raise it a little:
 
 ```toml
-# party.toml: "party chat, on my way, send"
+# party.toml: "party chat, on my way"
 say = ["party chat"]
 at = "start"
-before = "<enter><wait:100>/p "
-insert = "type"
+before = "/p "
+after = "<enter>"
+insert = "paste"
+paste_shortcut = "ctrl+v"
+paste_settle_ms = 40
 ```
+
+Bind `voxmasq start --with party` to a key to use it without saying "party
+chat". If the game drops the keys right after the one that opens chat, wait a
+frame there, as in `/<wait:16>p `. For a game that ignores paste shortcuts,
+use `insert = "type"` and leave out the paste settings.
 
 Start a new line in chat apps where Enter sends, to dictate a message in
 several parts:
@@ -145,7 +157,8 @@ insert = "type"
 - Applications read pasted text asynchronously, so after a paste Voxmasq
   waits `paste_settle_ms`, 150 by default, before the `after` controls. Raise
   it under `[keymasq]` if an application sends before the text arrives.
-- If several instructions set `insert`, the last one spoken wins.
+- If several instructions set `insert`, `paste_shortcut`, or
+  `paste_settle_ms`, the last one spoken wins.
 - Clipboard mode sends no keystrokes at all, including `before` and `after`.
 - A dictation of only instructions sends just their controls and leaves the
   clipboard unchanged.

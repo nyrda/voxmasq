@@ -104,12 +104,28 @@ CORRECTION_FIELDS = {
     "batch_seconds": int,
 }
 OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
-INSTRUCTION_FIELDS = {"say": list, "at": str, "before": str, "after": str, "insert": str}
+INSTRUCTION_FIELDS = {
+    "say": list,
+    "at": str,
+    "before": str,
+    "after": str,
+    "insert": str,
+    "paste_shortcut": str,
+    "paste_settle_ms": int,
+}
 MODIFIER_FIELDS = {"say": list, "prompt": str, "always": bool, "stream": bool}
 # Copied into an absent modifiers folder, where the user edits them.
 DEFAULT_MODIFIERS = Path(__file__).with_name("modifiers")
 # Keymasq controls that read the same whatever follows: every < is closed or escaped.
 CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
+
+
+def shortcut(value):
+    """A Keymasq shortcut without its angle brackets, such as shift+insert.
+
+    Keymasq needs modifiers and a key; it checks their names when it plays the shortcut."""
+    parts = value.split("+")
+    return len(parts) >= 2 and all(parts) and not any(c in value for c in "<> ")
 
 
 def check_table(name, table, fields):
@@ -296,7 +312,7 @@ class Config:
         check_table("keymasq", self.keymasq, KEYMASQ_FIELDS)
         if self.insert not in INSERT_MODES:
             raise ValueError("keymasq.insert must be paste, type, or clipboard")
-        if not self.paste_shortcut or any(c in self.paste_shortcut for c in "<> "):
+        if not shortcut(self.paste_shortcut):
             raise ValueError("keymasq.paste_shortcut must look like shift+insert")
         check_table("correction", self.correction, CORRECTION_FIELDS)
         engine = self.correction.get("engine", "pi")
@@ -361,6 +377,10 @@ class Config:
                 raise ValueError(f"{label}: insert must be paste, type, or clipboard")
             if not any(entry.get(key) for key in ("before", "after", "insert")):
                 raise ValueError(f"{label} needs before, after, or insert")
+            if "paste_shortcut" in entry and not shortcut(entry["paste_shortcut"]):
+                raise ValueError(f"{label}: paste_shortcut must look like shift+insert")
+            if not 0 <= entry.get("paste_settle_ms", 0) <= 5000:
+                raise ValueError(f"{label}: paste_settle_ms must be between 0 and 5000")
             for key in ("before", "after"):
                 value = entry.get(key, "")
                 if len(value) > 1000 or any(unicodedata.category(c).startswith("C") for c in value):
