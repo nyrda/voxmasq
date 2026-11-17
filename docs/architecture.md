@@ -60,7 +60,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `notifications.py` sends optional desktop state notifications asynchronously.
 - `correction.py` runs the warm pi, Claude Code, or Codex session and applies its patches, or its whole-text replies while an instruction's prompt applies.
 - `instructions.py` holds the prompt sections for instructions and the edge matching that removes their phrases from the text.
-- `defaults/` holds the instruction files Voxmasq ships and copies into the user's configuration.
+- `defaults/` holds the instructions Voxmasq ships, one file each, which become the tables of a new `instructions.toml`.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
@@ -310,23 +310,26 @@ into the next table. Top-level settings at their default and empty tables are
 not written. A file that tomlkit cannot parse is left unchanged and the
 command fails.
 
-Instructions are files in the `instructions` folder next to `config.toml`,
-one `NAME.toml` each. An instruction wraps the text with `before`, `after`,
-and the insert settings, changes it with a `prompt`, or does both. The one
-file write outside configuration commands seeds that folder: when it does
-not exist, reading the configuration copies the shipped instructions from
-`voxmasq/defaults/` into a hidden folder and renames it into place, so it
-never appears half written. Copies are written as new private files, not
-with the read-only modes of the Nix store. If the folder cannot be created,
-the shipped instructions apply directly. `voxmasq instructions restore`
-copies shipped files back, the named ones or every missing one, and writes
-nothing when the result would be invalid.
+Instructions are tables in `instructions.toml` next to `config.toml`, one
+`[NAME]` each. An instruction wraps the text with `before`, `after`, and the
+insert settings, changes it with a `prompt`, or does both. The one file write
+outside configuration commands seeds that file: when it does not exist,
+reading the configuration writes the shipped instructions from
+`voxmasq/defaults/`, each with the comment above its values, to a hidden file
+and links it into place, so it never appears half written and an existing
+file is never replaced. The file is private, not read-only like the Nix
+store. If it cannot be created, the shipped instructions apply directly.
+`voxmasq instructions restore` edits the file through tomlkit: a named table
+is replaced where it stands, keeping the comments that lead into the next
+table, and missing ones are appended. It writes nothing when the result would
+be invalid or the file is not valid TOML.
 
-The daemon watches the instructions folder, `config.toml`, and their parents
-through inotify, so the folder can be created, removed, or replaced by a
-symlink. A removed folder is seeded again. Once events settle for 0.1
-seconds, it reads the configuration and every visible instruction file under
-the daemon lock. Instructions replace those in its configuration object at
+The daemon watches the configuration folder and its parent through inotify,
+so the folder can be created, removed, or replaced by a symlink, and a
+removed `instructions.toml` is seeded again. Once events on a visible `.toml`
+file settle for 0.1 seconds, it reads `config.toml` and `instructions.toml`
+under the daemon lock. `vocabulary.toml` changes nothing there, since each
+recording reads it. Instructions replace those in its configuration object at
 once, so a running recording keeps the ones it started with. Changed settings
 wait until no recording, training, or backend switch is running and are then
 applied like a configuration command, without saving. The backend is closed

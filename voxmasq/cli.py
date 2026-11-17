@@ -359,7 +359,7 @@ def describe(entry):
 
 
 def list_instructions(config, path):
-    folder = path.parent / "instructions"
+    file = path.parent / "instructions.toml"
     rows = [("NAME", "SAY", "DOES")]
     rows += [(name, *describe(entry)) for name, entry in config.catalog().items()]
     # The first columns fit their content, up to a limit; the last takes the rest.
@@ -371,15 +371,15 @@ def list_instructions(config, path):
         ]
         print("  ".join(cell.ljust(size) for cell, size in zip(cells, widths, strict=True)), row[2])
     print()
-    if folder.is_dir():
-        print(f"Each is a file: {folder}/NAME.toml")
+    if file.is_file():
+        print(f"Each is a [NAME] table in {file}")
     else:
-        print(f"These ship with Voxmasq; {folder} could not be created to hold your own.")
+        print(f"These ship with Voxmasq. {file} could not be created to hold your own.")
     print("Apply one without saying it: voxmasq start --with NAME")
     missing = [name for name in load_files(DEFAULT_INSTRUCTIONS) if name not in config.instructions]
     if missing:
         print(
-            f"Shipped but not in your folder: {', '.join(missing)}. "
+            f"Shipped but not in your file: {', '.join(missing)}. "
             "Add them with `voxmasq instructions restore`."
         )
 
@@ -564,11 +564,11 @@ async def dispatch(args):
         return await vocabulary_dispatch(args)
     if args.command == "instructions" and args.action == "restore":
         # Before the configuration is read, which a broken instruction file fails.
-        names = restore_instructions(args.config.parent / "instructions", args.names)
+        names = restore_instructions(args.config.parent / "instructions.toml", args.names)
         print(
             f"Restored {', '.join(names)}"
             if names
-            else "Nothing to restore: every shipped instruction is in your folder"
+            else "Nothing to restore: every shipped instruction is in your file"
         )
         return 0
     try:

@@ -1,5 +1,4 @@
 import asyncio
-import shutil
 
 import pytest
 
@@ -393,9 +392,9 @@ async def test_configure_logs_the_new_providers(app, capsys):
 
 @pytest.mark.asyncio
 async def test_configure_keeps_instructions_from_their_files(app):
-    folder = app.path.parent / "instructions"
-    folder.mkdir()
-    (folder / "guild.toml").write_text('say = ["guild chat"]\nbefore = "x"\n')
+    (app.path.parent / "instructions.toml").write_text(
+        '[guild]\nsay = ["guild chat"]\nbefore = "x"\n'
+    )
     request = Config(output="stdout", notifications={"enabled": False}, overlay={"enabled": False})
     await app.command({"command": "configure", "config": request.as_dict()})
     assert list(app.config.corrector()["instructions"]) == ["guild"]
@@ -421,7 +420,8 @@ async def test_a_change_that_leaves_the_backend_alone_keeps_it_loaded(app):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "arguments, reloaded", [(["backend", "set", "qwen-local"], True), (["microphone", "set", "auto"], False)]
+    "arguments, reloaded",
+    [(["backend", "set", "qwen-local"], True), (["microphone", "set", "auto"], False)],
 )
 async def test_selecting_the_backend_again_reloads_it(app, monkeypatch, arguments, reloaded):
     from voxmasq import cli
@@ -475,33 +475,35 @@ async def until(condition):
 
 
 @pytest.mark.asyncio
-async def test_saved_instruction_files_apply_without_restart(tmp_path, watching):
+async def test_saved_instructions_apply_without_restart(tmp_path, watching):
     app, shown = watching
 
-    def files():
+    def instructions():
         return app.config.instructions
 
-    file = tmp_path / "instructions" / "guild.toml"
+    file = tmp_path / "instructions.toml"
     # Saved after the configuration was read, before the watcher started.
-    file.parent.mkdir()
-    file.write_text('say = ["guild chat"]\nbefore = "x"\n')
+    file.write_text('[guild]\nsay = ["guild chat"]\nbefore = "x"\n')
     task = asyncio.create_task(app.run())
     try:
-        await until(lambda: "guild" in files())
+        await until(lambda: "guild" in instructions())
         assert shown == []
-        # The folder may be removed; it comes back with the shipped instructions.
-        shutil.rmtree(file.parent)
-        await until(lambda: "guild" not in files() and "translate" in files())
-        file.write_text('say = ["guild chat"]\nbefore = "x"\n')
-        await until(lambda: "guild" in files())
-        file.write_text("say = [")
-        await until(lambda: shown and "not loaded" in shown[-1])
-        assert files()["guild"]["say"] == ["guild chat"]
-        # A phrase another file already uses keeps the previous instructions too.
-        file.write_text('say = ["copy"]\nbefore = "x"\n')
+        # The file may be removed; it comes back with the shipped instructions.
+        file.unlink()
+        await until(lambda: "guild" not in instructions() and "translate" in instructions())
+        assert shown == ["Instructions loaded"]
+        file.write_text('[guild]\nsay = ["guild chat"]\nbefore = "x"\n')
+        await until(lambda: "guild" in instructions())
+        file.write_text("[guild]\nsay = [")
+        await until(lambda: "not loaded" in shown[-1])
+        assert instructions()["guild"]["say"] == ["guild chat"]
+        # A phrase another instruction already uses keeps the previous ones too.
+        file.write_text(
+            '[guild]\nsay = ["copy"]\nbefore = "x"\n[copy]\nsay = ["copy"]\ninsert = "clipboard"\n'
+        )
         await until(lambda: "share the phrase" in shown[-1])
-        file.write_text('say = ["clan chat"]\nbefore = "x"\n')
-        await until(lambda: files()["guild"]["say"] == ["clan chat"])
+        file.write_text('[guild]\nsay = ["clan chat"]\nbefore = "x"\n')
+        await until(lambda: instructions()["guild"]["say"] == ["clan chat"])
     finally:
         app.shutdown.set()
         await task
@@ -523,7 +525,7 @@ async def test_saved_settings_apply_without_restart(tmp_path, watching):
         assert app.backend is backend and shown == ["Settings loaded"]
         # An invalid file keeps the settings in use.
         app.path.write_text("backend = [")
-        await until(lambda: "Settings not loaded" in shown[-1])
+        await until(lambda: "Configuration not loaded" in shown[-1])
         assert app.config.value("correction", "engine") == "claude"
         app.path.write_text(text.replace("voxtral-api", "muse-api"))
         await until(lambda: app.config.backend == "muse-api")

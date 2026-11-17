@@ -175,7 +175,7 @@ class Daemon:
             )
 
     async def reload(self):
-        """Take the saved settings and instruction files; return which of the two changed,
+        """Take the saved settings and instructions; return which of the two changed,
         as "settings" and "instructions".
 
         A recording keeps the configuration it started with: instructions apply to the
@@ -204,7 +204,7 @@ class Daemon:
             await asyncio.sleep(0.2)
 
     async def watch(self, folder, suffix, label):
-        """Apply saved changes to config.toml or the instruction files without a restart."""
+        """Apply saved changes to config.toml or instructions.toml without a restart."""
         # The first pass only catches edits made while the daemon started.
         announce = False
         try:
@@ -215,7 +215,7 @@ class Daemon:
                 except Exception as error:
                     message = f"{label} not loaded: {error}"
                 else:
-                    # Named by what changed, whichever file's watcher noticed first.
+                    # Named by what changed.
                     what = " and ".join(changed).capitalize()
                     message = f"{what} loaded" if announce and changed else None
                 if message:
@@ -467,10 +467,9 @@ class Daemon:
             self.preparing = asyncio.create_task(self.prepare_correction())
             stopper = asyncio.create_task(self.shutdown.wait())
             folder = self.path.parent
-            watchers = [
-                asyncio.create_task(self.watch(folder / "instructions", ".toml", "Instructions")),
-                asyncio.create_task(self.watch(folder, self.path.name, "Settings")),
-            ]
+            # config.toml and instructions.toml, and vocabulary.toml, which changes nothing
+            # here since each recording reads it.
+            watchers = [asyncio.create_task(self.watch(folder, ".toml", "Configuration"))]
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
                 if opener in done:

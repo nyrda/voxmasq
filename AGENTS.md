@@ -47,10 +47,10 @@ recording pipeline.
   replace the draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
-TOML with backend settings under `[backends.NAME]` and one
-`instructions/NAME.toml` file per instruction, a folder Voxmasq seeds with
-the instructions it ships when missing. The daemon applies saved changes to
-`config.toml` and the instruction files without a restart, and CLI commands
+TOML with backend settings under `[backends.NAME]` in `config.toml`, and
+one `[NAME]` table per instruction in `instructions.toml`, a file Voxmasq
+seeds with the instructions it ships when missing. The daemon applies saved
+changes to `config.toml` and `instructions.toml` without a restart, and CLI commands
 that write `config.toml` keep its comments. See `docs/architecture.md`
 for lifecycle and protocol details.
 
@@ -58,15 +58,15 @@ for lifecycle and protocol details.
 
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
-  and inotify reloading of `config.toml` and the instruction files.
+  and inotify reloading of `config.toml` and `instructions.toml`.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
 - `voxmasq/backends/`: backend registry and inference adapters; `qwen.py`
   drives the local worker over its private pipe protocol.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   the shared Codex app server, and the pi priority-tier extension.
 - `voxmasq/instructions.py`, `voxmasq/defaults/`: the model's prompt sections
-  for instructions and edge matching, and the shipped instruction files
-  copied into a missing `instructions` folder.
+  for instructions and edge matching, and the shipped instructions, one file
+  each, that make up a missing `instructions.toml`.
 - `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)

@@ -44,14 +44,14 @@ binary; see [service](cli.md#service).
 
 - Missing API key: run `voxmasq backend configure BACKEND` and enter the key,
   or check `api_key_file` and file permissions (`chmod 600`).
-- Hand-edited `~/.config/voxmasq/config.toml` or a file in
-  `~/.config/voxmasq/instructions/` with an unknown field or value.
+- Hand-edited `~/.config/voxmasq/config.toml` or
+  `~/.config/voxmasq/instructions.toml` with an unknown field or value.
   `voxmasq backend configure BACKEND --set FIELD VALUE` and
   `voxmasq correction set` validate each change.
 - Wrong backend selected: `qwen-local` needs the default or `#qwen-cuda`
   package; the `#api` package only supports hosted backends.
 
-A saved `config.toml` and saved instruction files apply without a restart.
+A saved `config.toml` or `instructions.toml` applies without a restart.
 An invalid one shows a notification and keeps what was in use until it is
 fixed. CLI configuration commands apply to an idle daemon immediately.
 `voxmasq settings` prints every setting in use.

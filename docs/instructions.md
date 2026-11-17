@@ -8,8 +8,9 @@ text, change the text, or both:
 - **Change**: have the correction model rewrite the text by a prompt.
   "Translate to English, guten Morgen" pastes `good morning`.
 
-Each instruction is one small file. You apply it by saying its phrase, by
-choosing it when recording starts, or by setting it to apply always.
+Each instruction is a table in one file, `instructions.toml`. You apply it
+by saying its phrase, by choosing it when recording starts, or by setting it
+to apply always.
 
 Saying "in guild chat, good morning, send" with the
 [guild instruction](#write-your-own) below delivers `good morning` in one
@@ -56,41 +57,54 @@ can be only instructions: "send" alone presses Enter.
 `paste` has no phrase because pasting is already the default and "paste"
 often starts a sentence.
 
-## The instructions folder
+## The instructions file
 
-Each instruction is a file in the `instructions` folder next to
-`config.toml`, by default `~/.config/voxmasq/instructions/`. The file name is
-the instruction's name. When the folder does not exist, Voxmasq creates it
-with the eight instructions above, each with a comment that explains it.
+All instructions live in `instructions.toml` next to `config.toml`, by
+default `~/.config/voxmasq/instructions.toml`. Each one is a table, and the
+table name is the instruction's name:
 
-- Edit a file to change its phrases or what it does.
-- Delete a file to remove that instruction. It stays deleted.
-- Add a file for an instruction of your own.
+```toml
+# "Good morning, send" pastes "Good morning" and presses Enter.
+[send]
+say = ["send"]
+at = "end"
+after = "<enter>"
+```
+
+When the file does not exist, Voxmasq creates it with the eight instructions
+above, each with a comment that explains it.
+
+- Edit a table to change its phrases or what it does.
+- Delete a table to remove that instruction. It stays deleted.
+- Add a table for an instruction of your own.
 
 ```sh
 voxmasq instructions list            # every instruction, what to say, what it does
-voxmasq instructions restore         # put back every shipped file that is missing
-voxmasq instructions restore send    # replace send.toml with the shipped one
+voxmasq instructions restore         # add every shipped instruction that is missing
+voxmasq instructions restore send    # replace the [send] table with the shipped one
 ```
 
 Saved changes apply to the next dictation without a restart, and a
 notification says whether they loaded. An invalid file keeps the previous
-instructions in use. `restore NAME` also replaces a file that no longer
-loads, and `restore` writes nothing if a shipped phrase would collide with
-one of yours. Instructions added in later Voxmasq versions
-appear in `list` as shipped but not in your folder.
+instructions in use. `restore` keeps the rest of the file as it is: a named
+table is replaced where it stands, and missing ones are added at the end. It
+writes nothing if a shipped phrase would collide with one of yours, or if the
+file is not valid TOML. Instructions added in later Voxmasq versions appear
+in `list` as shipped but not in your file.
 
 ## Write your own
 
-Create `~/.config/voxmasq/instructions/guild.toml`:
+Add a table to `~/.config/voxmasq/instructions.toml`:
 
 ```toml
+# "in guild chat, good morning, send" posts to guild chat.
+[guild]
 say = ["guild chat", "in guild chat"]
 before = "<macro:Guild chat>"
 ```
 
-[`examples/instructions/`](../examples/instructions) holds commented starting
-points.
+[`examples/instructions.toml`](../examples/instructions.toml) holds commented
+starting points.
 
 | Field | Meaning |
 | --- | --- |
@@ -116,8 +130,7 @@ needs the Keymasq release after 0.20.0, and older versions type the control
 as text. You write these controls. The dictated text itself is still pasted
 or escaped, so it can never become keystrokes.
 
-- File names use letters, digits, `-`, and `_` before `.toml`. Hidden files
-  are ignored.
+- Names use letters, digits, `-`, and `_`, as in `[to-party]`.
 - Each phrase can belong to one instruction per edge.
 - Each `<` in `before` and `after` must be closed with `>` or escaped as `\<`,
   and the value must not end with a backslash, so a control cannot run into
@@ -125,10 +138,10 @@ or escaped, so it can never become keystrokes.
 
 ### Change the text
 
-A `prompt` makes the correction model rewrite the dictation. Create
-`formal.toml`:
+A `prompt` makes the correction model rewrite the dictation:
 
 ```toml
+[formal]
 say = ["formal", "make it formal"]
 prompt = "Rewrite the text in a formal, polite register. Keep the meaning and the language."
 ```
@@ -137,6 +150,7 @@ A word in braces in a phrase, such as `{language}`, stands for whatever you
 say in its place, and the same word in `prompt` refers to it:
 
 ```toml
+[translate]
 say = ["translate to {language}", "translate into {language}"]
 prompt = "Translate the text into {language}. Keep names, code, commands, paths, and URLs as they are."
 ```
@@ -146,13 +160,14 @@ the text from the first sentence on. Two phrases that can match the same
 words, such as "translate to {language}" and "translate to English", count as
 the same phrase.
 
-### Wrap and change in one file
+### Wrap and change at once
 
-One instruction can do both. This `party.toml` translates what you say, opens
-a game's party chat, pastes with Ctrl+V, and sends:
+One instruction can do both. This one translates what you say, opens a
+game's party chat, pastes with Ctrl+V, and sends:
 
 ```toml
 # "party chat, bin gleich da" sends "/p I'll be right there"
+[party]
 say = ["party chat"]
 prompt = "Translate the text into English."
 before = "/p "
@@ -174,7 +189,8 @@ Start a new line in chat apps where Enter sends, to dictate a message in
 several parts:
 
 ```toml
-# new-line.toml: "first point done, new line"
+# "first point done, new line"
+[new-line]
 say = ["new line"]
 at = "end"
 after = "<shortcut:shift+enter>"
@@ -183,7 +199,8 @@ after = "<shortcut:shift+enter>"
 Search in the browser's address bar:
 
 ```toml
-# search.toml: "look up nix flake check"
+# "look up nix flake check"
+[search]
 say = ["look up"]
 before = "<shortcut:ctrl+l><wait:100>"
 after = "<enter>"
@@ -198,8 +215,8 @@ insert = "type"
   [per-application choices](keymasq.md#per-application-choices) and
   [choices at start](cli.md#choices-at-start). An instruction without `say`
   can only be applied this way or with `always`.
-- **For every dictation**: add `always = true` to its file. To clean up every
-  dictation, add it to `clean-up.toml`. Saying "clean up" then changes
+- **For every dictation**: add `always = true` to its table. To clean up
+  every dictation, add it under `[clean-up]`. Saying "clean up" then changes
   nothing, but the words are still removed from the text.
 
 ## How instructions are recognized

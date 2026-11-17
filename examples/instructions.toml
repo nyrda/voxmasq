@@ -1,0 +1,27 @@
+# Starting points for ~/.config/voxmasq/instructions.toml. Copy a table into
+# that file. The table name is the instruction's name, and saved changes apply
+# to the next dictation. See docs/instructions.md for every field.
+
+# Wraps the text. "in guild chat, good morning, send" opens guild chat, types
+# "good morning", and presses Enter through the send instruction.
+[guild]
+say = ["guild chat", "in guild chat"]
+# at = "end" # where the phrase is said, "start" by default
+before = "<macro:Guild chat>" # Keymasq controls. <macro:NAME> needs Keymasq after 0.20.0
+# after = "<enter>"
+insert = "type" # optional: paste, type, or clipboard
+# For pasting: a paste key and wait for this instruction in place of [keymasq]'s.
+# paste_shortcut = "ctrl+v"
+# paste_settle_ms = 40
+
+# Changes the text and wraps it. "party chat, bin gleich da" sends
+# "/p I'll be right there" to a game's party chat.
+[party]
+say = ["party chat"] # leave out to only choose it: voxmasq start --with party
+prompt = "Translate the text into English."
+before = "/p "
+after = "<enter>"
+# Games often ignore Shift+Insert, and a short wait keeps the Enter quick.
+paste_shortcut = "ctrl+v"
+paste_settle_ms = 40
+# always = true # apply to every dictation without saying it

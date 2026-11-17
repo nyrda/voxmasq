@@ -57,15 +57,16 @@ First public release.
   it, or both. "send" presses Enter, "type" types, and "copy" only copies.
   "translate to English", "clean up", "path", and "address" have the
   correction pass translate the text, turn it into clear prose, or write it
-  as a file path or web address. Each is one `instructions/NAME.toml` file,
-  in a folder Voxmasq creates with these when it is missing. A file can hold
+  as a file path or web address. Each is a `[NAME]` table in
+  `instructions.toml`, which Voxmasq creates with these when it is missing. A
+  table can hold
   phrases, which can have a `{slot}`, Keymasq controls before and after the
   text, for example to run a saved macro (Keymasq after 0.20.0), an insert
   mode, its own paste shortcut and settle wait, a `prompt` for the model,
   `always` to apply it to every dictation, and `stream = false` to correct
-  the whole dictation in one turn. One file can combine them, such as a party
+  the whole dictation in one turn. One table can combine them, such as a party
   chat instruction that translates and sends. Text a spoken prompt did not
-  fully reach is only copied. Saved files apply without a restart.
+  fully reach is only copied. Saved changes apply without a restart.
 - `voxmasq start --with NAME` and `toggle --with NAME` apply instructions to
   one dictation as if said first, such as `--with type` or `--with clean-up`,
   `--with translate:language=English` fills a slot, and `--correction` or
@@ -73,7 +74,7 @@ First public release.
   instructions also play their controls around live typing. Bind them in
   Keymasq profiles to choose per application.
 - `voxmasq instructions list` shows every instruction with its phrases and
-  what it does, and `voxmasq instructions restore` puts shipped files back.
+  what it does, and `voxmasq instructions restore` puts shipped ones back.
 - `voxmasq correction show`, `set`, `on`, and `off` change the correction
   engine, model, reasoning level, speed, and timeout, `voxmasq settings`
   prints every setting in use with defaults marked, and `setup` asks for the

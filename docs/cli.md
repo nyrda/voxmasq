@@ -200,8 +200,8 @@ voxmasq settings
 | `correction show` | Prints the correction settings in use, with defaults marked |
 | `correction set` | Changes `--engine`, `--model`, `--reasoning`, `--speed`, `--timeout`, or `--command`. The value `default` resets one. A new engine starts with its own model and reasoning level |
 | `correction on`, `correction off` | Turns the correction pass on, or off for live typing |
-| `instructions list` | Lists every [instruction](instructions.md) with its phrases and what it does, and names shipped ones missing from your folder |
-| `instructions restore [NAME ...]` | Puts shipped instruction files back: the named ones, replacing their files, or every missing one |
+| `instructions list` | Lists every [instruction](instructions.md) with its phrases and what it does, and names shipped ones missing from your file |
+| `instructions restore [NAME ...]` | Puts shipped instructions back into `instructions.toml`: the named ones, replacing their tables, or every missing one |
 | `settings` | Prints every setting in use as TOML, with `# default` on the ones you left alone |
 
 Commands that write `config.toml` keep its comments, order, and layout, and
