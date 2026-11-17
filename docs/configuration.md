@@ -1,18 +1,33 @@
 # Configuration
 
 Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME`
-when set. Spoken instructions are files in the `instructions` folder beside it,
-[modifiers](modifiers.md) are files in the `modifiers` folder, which Voxmasq
-creates with its defaults when it is missing, and vocabulary is
-`vocabulary.toml`. The
+when set. [Instructions](instructions.md) are files in the `instructions`
+folder beside it, which Voxmasq creates with the ones it ships when it is
+missing, and vocabulary is `vocabulary.toml`. The
 [example configuration](../examples/config.toml) lists every key with its
 default.
 
-CLI configuration commands validate each change, save it, and apply it to an
-idle service immediately; during a recording they report busy. After editing
-`config.toml` by hand, restart the service with
-`systemctl --user restart voxmasq.service`. Instruction, modifier, and
-vocabulary files apply to the next dictation when saved.
+Change settings with the CLI or edit the file. Both apply to the running
+service without a restart:
+
+- CLI commands validate each change, save it, and apply it. During a
+  recording they report busy. They keep the comments, order, and layout of
+  your file, and write only what you chose, not the defaults.
+- A saved `config.toml` applies as soon as the service is idle, and a
+  notification says Settings loaded. An invalid file keeps the settings in
+  use and the notification names the problem. A change that leaves the
+  backend alone, such as another correction model, keeps a loaded local model
+  loaded.
+- Instruction and vocabulary files apply to the next dictation when saved.
+
+```sh
+voxmasq settings             # every setting in use, with defaults marked
+voxmasq instructions list    # every instruction, what to say, what it does
+```
+
+`voxmasq settings` prints TOML, so a line from it can go into `config.toml`
+as it is. Settings given to `voxmasq daemon` on the command line, such as
+`--output stdout`, hold whatever the file says.
 
 ## Backend and microphone
 
@@ -93,8 +108,20 @@ engine = "pi" # or "claude" or "codex"
 reasoning = "low"
 ```
 
-The correction pass is on by default and uses pi with GPT-6.1 Sol. See
-[the correction pass](correction.md) to choose a model for the login you
+The correction pass is on by default and uses pi with GPT-6.1 Sol. Change it
+without opening the file:
+
+```sh
+voxmasq correction show
+voxmasq correction set --engine codex
+voxmasq correction set --model gpt-6.1-terra --reasoning low
+voxmasq correction set --model default    # back to the engine's default
+voxmasq correction off                    # type live instead
+```
+
+A model and reasoning level belong to their engine, so `--engine` starts the
+new engine with its own defaults unless you name them in the same command.
+See [the correction pass](correction.md) to choose a model for the login you
 have, for every key, and for cost and privacy. Test it with
 `voxmasq correct "the draft I want to check"`.
 

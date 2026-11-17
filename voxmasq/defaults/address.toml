@@ -1,6 +1,6 @@
-# A modifier: "address github dot com slash nyrda" pastes "https://github.com/nyrda".
-# Voxmasq put this file in your modifiers folder. Edit it, delete it, or add your
-# own beside it; saved changes apply to the next dictation. See docs/modifiers.md.
+# "address github dot com slash nyrda" pastes "https://github.com/nyrda".
+# Voxmasq put this file in your instructions folder. Edit it, delete it, or add your
+# own beside it; saved changes apply to the next dictation. See docs/instructions.md.
 say = ["address", "web address"]
 prompt = "The whole text is one web address. Write it as a URL: spoken dot, slash, colon, dash, and underscore become characters, and words after the domain are path segments joined with /. A leading http or https, even run together with the domain as in httpx.com, is the scheme. Write https:// unless the user clearly says http alone or another scheme; recognizers often drop the s. Local addresses such as localhost take http://."
 # An address is one unit, so it is corrected in one turn after you stop, not

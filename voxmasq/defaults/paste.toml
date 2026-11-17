@@ -1,0 +1,6 @@
+# Pastes the text, for when insert under [keymasq] is "type" or "clipboard".
+# It has no phrase, because "paste" often starts a sentence. Choose it with
+# `voxmasq start --with paste`, or give it one: say = ["paste"]
+# Voxmasq put this file in your instructions folder. Edit it, delete it, or add your
+# own beside it; saved changes apply to the next dictation. See docs/instructions.md.
+insert = "paste"

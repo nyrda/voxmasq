@@ -6,9 +6,7 @@ import tomllib
 import unicodedata
 from pathlib import Path
 
-import tomli_w
-
-from .config import atomic_write
+from .config import write_toml
 
 
 def path_for(config_path):
@@ -92,7 +90,7 @@ def update(path, additions=None, *, remove=None, force=False):
             mappings[source.strip()] = target.strip()
         validate(mappings)
         document = {"terms": terms} if terms else {}
-        atomic_write(path, tomli_w.dumps({**document, "replacements": mappings}))
+        write_toml(path, {**document, "replacements": mappings})
     return mappings
 
 

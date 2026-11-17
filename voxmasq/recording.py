@@ -176,8 +176,8 @@ async def record(
                 print(flush=True)
         else:
             text = current().strip()
-            # Instructions chosen at start count as said first, so spoken ones override
-            # them; an empty recording sends nothing.
+            # Instructions chosen at start, and those that always apply, count as said
+            # first, so spoken ones override them; an empty recording sends nothing.
             preset, chosen = chosen or {}, []
             if text:
                 state("correcting")
@@ -186,13 +186,13 @@ async def record(
                 metrics.update(corrector.metrics)
                 if spoken:
                     metrics["instructions"] = spoken
-                # Modifiers already changed the text; only instructions affect delivery.
+                # Prompts already changed the text; what is left acts on delivery.
                 actions = settings["instructions"]
                 chosen = [actions[name] for name in spoken if name in actions]
                 # An instruction both chosen and spoken applies once, where it was said.
                 preset = {n: e for n, e in preset.items() if n not in spoken}
                 if corrector.missed(spoken):
-                    # A modifier that missed part of the text, such as half a translation,
+                    # A prompt that missed part of the text, such as half a translation,
                     # must not reach the application; the text is only copied.
                     chosen.append({"insert": "clipboard"})
             if text or chosen:

@@ -9,11 +9,12 @@ layer-shell overlay. With correction on (default), nothing is typed while
 recording: pi, Claude Code, or Codex patches the draft, finished sentences while you
 speak and the rest after stop, then the final text is delivered once, copied to
 the clipboard and pasted or typed through an existing Keymasq session, or
-printed to stdout. Spoken instructions at the start
-or end, such as "send", add Keymasq controls or choose paste, typing, or
-clipboard only. Modifiers at the start, such as "translate to English", have
-the correction model change the text itself. `voxmasq start --with NAME`
-applies either without saying it, and `--correction` or `--no-correction`
+printed to stdout. Instructions said at the start
+or end wrap the text, change it, or both: "send" adds Keymasq controls, "type"
+chooses paste, typing, or clipboard only, and one with a `prompt`, such as
+"translate to English", has the correction model change the text itself.
+`voxmasq start --with NAME` applies one without saying it, `always = true` in
+its file applies it to every dictation, and `--correction` or `--no-correction`
 overrides the correction pass, for one recording. With correction off, text is typed live through Keymasq or
 printed to stdout as it is recognized. CLI recording
 controls use a private Unix socket. The terminal demo shares the daemon's
@@ -46,25 +47,26 @@ recording pipeline.
   replace the draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
-TOML with backend settings under `[backends.NAME]`, one
-`instructions/NAME.toml` file per spoken instruction, and one
-`modifiers/NAME.toml` file per modifier, a folder Voxmasq seeds with defaults
-when missing. See `docs/architecture.md`
+TOML with backend settings under `[backends.NAME]` and one
+`instructions/NAME.toml` file per instruction, a folder Voxmasq seeds with
+the instructions it ships when missing. The daemon applies saved changes to
+`config.toml` and the instruction files without a restart, and CLI commands
+that write `config.toml` keep its comments. See `docs/architecture.md`
 for lifecycle and protocol details.
 
 ## Code structure
 
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
-  and inotify reloading of spoken instruction files.
+  and inotify reloading of `config.toml` and the instruction files.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
 - `voxmasq/backends/`: backend registry and inference adapters; `qwen.py`
   drives the local worker over its private pipe protocol.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   the shared Codex app server, and the pi priority-tier extension.
-- `voxmasq/instructions.py`, `voxmasq/modifiers/`: built-in spoken
-  instructions, modifier prompts, and edge matching; the default modifier
-  files copied into a missing `modifiers` folder.
+- `voxmasq/instructions.py`, `voxmasq/defaults/`: the model's prompt sections
+  for instructions and edge matching, and the shipped instruction files
+  copied into a missing `instructions` folder.
 - `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)

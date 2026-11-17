@@ -10,13 +10,12 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import tomli_w
+import tomlkit
+from tomlkit.exceptions import TOMLKitError
+from tomlkit.items import Comment, Table, Whitespace
 
 from .backends import BACKENDS
-from .instructions import BUILTIN as BUILTIN_INSTRUCTIONS
 from .instructions import SLOT, pattern, words
-from .instructions import combine as combine_instructions
-from .instructions import merge as merge_instructions
 
 
 def config_dir():
@@ -51,6 +50,97 @@ def atomic_write(path, text, mode=0o600):
         os.replace(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+
+def _trivia(item):
+    return isinstance(item, Whitespace | Comment)
+
+
+def _end(table):
+    """The items that end a table's text: its own, or those of its last sub-table."""
+    body = table.body if hasattr(table, "body") else table.value.body
+    return _end(body[-1][1]) if body and isinstance(body[-1][1], Table) else body
+
+
+def _add(table, key, value):
+    """Add a key where a person would: a value after the table's last value, a new table
+    at the end, and both before the blank lines and comments that lead into what follows."""
+    container = table if hasattr(table, "body") else getattr(table, "value", None)
+    if not hasattr(container, "body"):
+        # A table written in several places, with others between: tomlkit places the key.
+        table[key] = value
+        return
+    body = container.body
+    if isinstance(value, dict):
+        end, trivia = _end(container), []
+        while end and _trivia(end[-1][1]):
+            trivia.insert(0, end.pop())
+        if end:
+            # The new table starts its own paragraph, and what led into the next
+            # table still does.
+            end.append((None, tomlkit.nl()))
+        else:
+            # Only comments so far: they head the file.
+            end.extend(trivia)
+            trivia = []
+            if end and not isinstance(end[-1][1], Whitespace):
+                end.append((None, tomlkit.nl()))
+        table[key] = value
+        _end(container).extend(trivia)
+        return
+    end = next((i for i, (_, item) in enumerate(body) if isinstance(item, Table)), len(body))
+    index = end
+    while index and _trivia(body[index - 1][1]):
+        index -= 1
+    if index:
+        # Comments right below the values belong to them, up to the first blank line.
+        blank = next((i for i in range(index, end) if isinstance(body[i][1], Whitespace)), None)
+        index = index if blank is None else blank
+    else:
+        # Only comments so far: they head the file.
+        index = end
+    if index < len(body):
+        container._insert_at(index, key, value)
+    else:
+        table[key] = value
+
+
+def _merge(table, values):
+    """Make a parsed TOML table hold `values`, touching only what differs."""
+    for key in [key for key in table if key not in values]:
+        del table[key]
+    for key, value in values.items():
+        current = table.get(key)
+        if isinstance(value, dict) and isinstance(current, dict):
+            _merge(current, value)
+        elif current is None:
+            # An empty table says nothing, so none is written.
+            if value != {}:
+                _add(table, key, value)
+        elif (current.unwrap() if hasattr(current, "unwrap") else current) != value:
+            table[key] = value
+
+
+def write_toml(path, values, defaults=None):
+    """Write `values` to a TOML file. What the file already holds and did not change
+    keeps its comments, order, and layout, and a value equal to its entry in `defaults`
+    is only written where the file already has the key."""
+    path = Path(path).expanduser()
+    try:
+        document = tomlkit.parse(path.read_text())
+    except FileNotFoundError:
+        document = tomlkit.document()
+    except TOMLKitError as error:
+        # Never replace a file that cannot be read back, with all it holds.
+        raise ValueError(f"{path} was left unchanged, it is not valid TOML: {error}") from error
+    defaults = defaults or {}
+    values = {
+        key: value
+        for key, value in values.items()
+        if key in document or key not in defaults or defaults[key] != value
+    }
+    _merge(document, values)
+    atomic_write(path, tomlkit.dumps(document))
 
 
 def api_key(options, backend="voxtral-api"):
@@ -100,10 +190,24 @@ CORRECTION_FIELDS = {
     "reasoning": str,
     "speed": str,
     "timeout_seconds": int,
-    # No longer used: finished sentences are corrected while speaking. Older files still load.
-    "batch_seconds": int,
 }
 OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
+# The defaults of each settings table; `voxmasq settings` prints them. The correction
+# command, model, and reasoning level default by engine, and the Keymasq socket by session.
+DEFAULTS = {
+    "keymasq": {
+        "insert": "paste",
+        "paste_shortcut": "shift+insert",
+        "paste_settle_ms": 150,
+        "trailing_space": True,
+        "ordered": True,
+        "down_ms": 2,
+        "pause_ms": 2,
+    },
+    "notifications": {"enabled": True},
+    "correction": {"enabled": True, "engine": "pi", "speed": "fast", "timeout_seconds": 20},
+    "overlay": {"enabled": True, "style": "pill", "position": "bottom", "margin": 48},
+}
 INSTRUCTION_FIELDS = {
     "say": list,
     "at": str,
@@ -112,10 +216,13 @@ INSTRUCTION_FIELDS = {
     "insert": str,
     "paste_shortcut": str,
     "paste_settle_ms": int,
+    "prompt": str,
+    "always": bool,
+    "stream": bool,
 }
-MODIFIER_FIELDS = {"say": list, "prompt": str, "always": bool, "stream": bool}
-# Copied into an absent modifiers folder, where the user edits them.
-DEFAULT_MODIFIERS = Path(__file__).with_name("modifiers")
+# The instructions Voxmasq ships. They are copied into an absent instructions folder,
+# where the user edits them.
+DEFAULT_INSTRUCTIONS = Path(__file__).with_name("defaults")
 # Keymasq controls that read the same whatever follows: every < is closed or escaped.
 CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
 
@@ -138,6 +245,24 @@ def check_table(name, table, fields):
             raise ValueError(f"{name}.{key} cannot be negative")
 
 
+def load_files(folder):
+    """The instructions in a folder, one NAME.toml file each; hidden files are skipped."""
+    try:
+        paths = sorted(folder.iterdir())
+    except (FileNotFoundError, NotADirectoryError):
+        return {}
+    table = {}
+    for path in paths:
+        if path.suffix != ".toml" or path.name.startswith("."):
+            continue
+        try:
+            with path.open("rb") as source:
+                table[path.stem] = tomllib.load(source)
+        except tomllib.TOMLDecodeError as error:
+            raise ValueError(f"{folder.name}/{path.name}: {error}") from error
+    return table
+
+
 @dataclass
 class Config:
     backend: str = field(
@@ -150,8 +275,8 @@ class Config:
     notifications: dict = field(default_factory=dict)
     correction: dict = field(default_factory=dict)
     overlay: dict = field(default_factory=dict)
-    instructions: dict = field(default_factory=dict)
-    modifiers: dict = field(default_factory=dict)
+    # One entry per file in the instructions folder; without a folder, the shipped ones.
+    instructions: dict = field(default_factory=lambda: load_files(DEFAULT_INSTRUCTIONS))
 
     def options(self, name=None):
         name = name or self.backend
@@ -162,57 +287,69 @@ class Config:
                 result[key] = str(credential_path(name))
         return result
 
+    def value(self, table, key):
+        """A setting of the keymasq, notifications, correction, or overlay table."""
+        return getattr(self, table).get(key, DEFAULTS[table][key])
+
     @property
     def ordered(self):
-        return self.keymasq.get("ordered", True)
+        return self.value("keymasq", "ordered")
 
     @property
     def down_ms(self):
-        return self.keymasq.get("down_ms", 2)
+        return self.value("keymasq", "down_ms")
 
     @property
     def pause_ms(self):
-        return self.keymasq.get("pause_ms", 2)
+        return self.value("keymasq", "pause_ms")
 
     @property
     def insert(self):
-        return self.keymasq.get("insert", "paste")
+        return self.value("keymasq", "insert")
 
     @property
     def paste_shortcut(self):
-        return self.keymasq.get("paste_shortcut", "shift+insert")
+        return self.value("keymasq", "paste_shortcut")
 
     @property
     def paste_settle_ms(self):
-        return self.keymasq.get("paste_settle_ms", 150)
+        return self.value("keymasq", "paste_settle_ms")
+
+    def catalog(self):
+        """Every instruction with the fields it left out."""
+        return {
+            name: {"say": [], "at": "start", "always": False, "stream": True, **entry}
+            for name, entry in self.instructions.items()
+        }
 
     def corrector(self):
         """Effective correction settings, or None when disabled."""
-        if not self.correction.get("enabled", True):
+        if not self.value("correction", "enabled"):
             return None
-        engine = self.correction.get("engine", "pi")
+        engine = self.value("correction", "engine")
         model, reasoning, _ = ENGINES[engine]
         return {
             "engine": engine,
             "command": self.correction.get("command") or engine,
             "model": self.correction.get("model") or model,
             "reasoning": self.correction.get("reasoning") or reasoning,
-            "speed": self.correction.get("speed", "fast"),
-            "timeout_seconds": self.correction.get("timeout_seconds", 20),
-            "instructions": merge_instructions(self.instructions),
-            # Modifiers are said at the start, or always apply without phrases.
-            "modifiers": {
-                name: {"say": [], "always": False, "stream": True, **entry, "at": "start"}
-                for name, entry in self.modifiers.items()
-                if entry.get("say") or entry.get("always")
+            "speed": self.value("correction", "speed"),
+            "timeout_seconds": self.value("correction", "timeout_seconds"),
+            # What the model listens for and applies: instructions that have phrases,
+            # and prompts that apply without one.
+            "instructions": {
+                name: entry
+                for name, entry in self.catalog().items()
+                if entry["say"] or ("prompt" in entry and entry["always"])
             },
         }
 
     def choose(self, names=(), correction=None):
-        """This configuration for one recording, with the instructions and modifiers chosen
-        at start; return it and the chosen instructions. Chosen modifiers apply as if always
-        on, and `correction` turns the correction pass on or off. A modifier whose rule
-        has slots needs a value for each, given as `NAME:SLOT=VALUE`."""
+        """This configuration for one recording, with the instructions chosen at start;
+        return it and the instructions that apply without being said, which are the
+        chosen ones and those that always apply. A chosen prompt applies as if always
+        on, and `correction` turns the correction pass on or off. A prompt with slots
+        needs a value for each, given as `NAME:SLOT=VALUE`."""
         values = {}
         for choice in names:
             name, _, slot = choice.partition(":")
@@ -229,59 +366,93 @@ class Config:
                     raise ValueError(f"{choice}: the value must be one short line")
                 values[name][key] = value.strip()
         names = list(values)
-        table = combine_instructions(self.instructions)
-        unknown = [name for name in names if name not in table and name not in self.modifiers]
-        if unknown:
-            raise ValueError(f"Unknown instruction or modifier: {', '.join(unknown)}")
-        modifiers = dict(self.modifiers)
+        table = self.catalog()
+        if unknown := [name for name in names if name not in table]:
+            raise ValueError(
+                f"Unknown instruction: {', '.join(unknown)}; `voxmasq instructions list` shows them"
+            )
+        instructions = dict(self.instructions)
         for name, given in values.items():
-            if name not in self.modifiers:
-                if given:
-                    raise ValueError(f"{name} is an instruction and takes no values")
-                continue
-            rule = self.modifiers[name]["prompt"]
+            rule = table[name].get("prompt", "")
             slots = list(dict.fromkeys(s[1:-1] for s in SLOT.findall(rule)))
             if extra := set(given) - set(slots):
                 raise ValueError(f"{name} has no slot {', '.join(sorted(extra))}")
             if missing := [s for s in slots if s not in given]:
                 example = " ".join(f"--with {name}:{s}=VALUE" for s in missing)
                 raise ValueError(f"{name} needs a value for each slot: {example}")
-            # The rule then says exactly what to do; nothing is left for the model to guess.
-            rule = SLOT.sub(lambda m, given=given: given[m.group()[1:-1]], rule)
-            # Chosen like said: named with every chunk, and a reply must apply it.
-            modifiers[name] = {
-                **self.modifiers[name],
-                "prompt": rule,
+            if not rule:
+                continue
+            # The prompt then says exactly what to do; nothing is left for the model to
+            # guess. Chosen like said: named with every chunk, and a reply must apply it.
+            instructions[name] = {
+                **self.instructions[name],
+                "prompt": SLOT.sub(lambda m, given=given: given[m.group()[1:-1]], rule),
                 "always": True,
                 "chosen": True,
             }
-        config = dataclasses.replace(self, modifiers=modifiers)
+        config = dataclasses.replace(self, instructions=instructions)
         if correction is not None:
             config.correction = {**self.correction, "enabled": correction}
+        # Chosen instructions come last, so their settings win over the always-on ones.
+        preset = {n: e for n, e in table.items() if e["always"] and n not in names}
         if config.corrector() is None:
-            # Typed live, chosen instructions only add controls; the rest needs the model.
-            if needs := [n for n in names if n in self.modifiers]:
-                raise ValueError(f"Modifiers need correction on: {', '.join(needs)}")
+            # Typed live, instructions only add controls; the rest needs the model.
+            if needs := [n for n in names if "prompt" in table[n]]:
+                raise ValueError(f"A prompt needs correction on: {', '.join(needs)}")
             if needs := [n for n in names if table[n].get("insert", "type") != "type"]:
                 raise ValueError(
                     f"Live typing cannot paste or only copy: {', '.join(needs)}; turn correction on"
                 )
-        return config, {name: table[name] for name in names if name in table}
+            preset = {
+                name: entry
+                for name, entry in preset.items()
+                if "prompt" not in entry and entry.get("insert", "type") == "type"
+            }
+        return config, {**preset, **{name: table[name] for name in names}}
 
     def indicator(self):
         """Effective overlay settings, or None when disabled."""
-        if not self.overlay.get("enabled", True):
+        if not self.value("overlay", "enabled"):
             return None
-        return {
-            "style": self.overlay.get("style", "pill"),
-            "position": self.overlay.get("position", "bottom"),
-            "margin": self.overlay.get("margin", 48),
-        }
+        return {key: self.value("overlay", key) for key in ("style", "position", "margin")}
 
     def keymasq_socket(self):
         return Path(
             self.keymasq.get("session_socket") or runtime_dir().parent / "keymasq/session.sock"
         )
+
+    def effective(self):
+        """The settings in use with their defaults filled in, as `(table, key, value,
+        default)`; the table is None for the settings above the tables."""
+        rows = [
+            (None, "backend", self.backend, Config().backend),
+            (None, "microphone", self.microphone, "auto"),
+            (None, "output", self.output, "keymasq"),
+        ]
+        defaults = Config().options(self.backend)
+        rows += [
+            (f"backends.{self.backend}", key, value, defaults[key])
+            for key, value in self.options().items()
+        ]
+        engine = self.value("correction", "engine")
+        model, reasoning, _ = ENGINES[engine]
+        for table, values in DEFAULTS.items():
+            if table == "correction":
+                values = {
+                    "enabled": values["enabled"],
+                    "engine": values["engine"],
+                    "model": model,
+                    "reasoning": reasoning,
+                    **values,
+                    "command": engine,
+                }
+            if table == "keymasq":
+                with contextlib.suppress(RuntimeError):
+                    socket = str(runtime_dir().parent / "keymasq/session.sock")
+                    values = {**values, "session_socket": socket}
+            for key, default in values.items():
+                rows.append((table, key, getattr(self, table).get(key, default), default))
+        return rows
 
     def validate(self):
         if self.backend not in BACKENDS:
@@ -315,7 +486,7 @@ class Config:
         if not shortcut(self.paste_shortcut):
             raise ValueError("keymasq.paste_shortcut must look like shift+insert")
         check_table("correction", self.correction, CORRECTION_FIELDS)
-        engine = self.correction.get("engine", "pi")
+        engine = self.value("correction", "engine")
         if engine not in ENGINES:
             raise ValueError("correction.engine must be pi, claude, or codex")
         reasoning = self.correction.get("reasoning")
@@ -323,60 +494,43 @@ class Config:
             raise ValueError(
                 f"correction.reasoning for {engine} must be one of {', '.join(ENGINES[engine][2])}"
             )
-        speed = self.correction.get("speed", "fast")
-        if speed not in SPEEDS:
+        if self.value("correction", "speed") not in SPEEDS:
             raise ValueError(f"correction.speed must be one of {', '.join(SPEEDS)}")
-        if not 1 <= self.correction.get("timeout_seconds", 20) <= 300:
+        if not 1 <= self.value("correction", "timeout_seconds") <= 300:
             raise ValueError("correction.timeout_seconds must be between 1 and 300")
         check_table("overlay", self.overlay, OVERLAY_FIELDS)
-        if self.overlay.get("style", "pill") not in OVERLAY_STYLES:
+        if self.value("overlay", "style") not in OVERLAY_STYLES:
             raise ValueError(f"overlay.style must be one of {', '.join(OVERLAY_STYLES)}")
-        if self.overlay.get("position", "bottom") not in {"top", "bottom"}:
+        if self.value("overlay", "position") not in {"top", "bottom"}:
             raise ValueError("overlay.position must be top or bottom")
         self.validate_instructions()
         return self
 
     def validate_instructions(self):
-        """Check the instruction and modifier files, which share names and phrases."""
+        """Check the instruction files, which share their names and phrases."""
         if not isinstance(self.instructions, dict) or len(self.instructions) > 64:
             raise ValueError("Use at most 64 instruction files")
+        phrases = {}
         for name, entry in self.instructions.items():
+            label = f"instructions/{name}.toml"
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
                 raise ValueError(
                     f"Instruction file names use letters, digits, - and _: {name}.toml"
                 )
-            check_table(f"instructions/{name}.toml", entry, INSTRUCTION_FIELDS)
-            if name not in BUILTIN_INSTRUCTIONS and "say" not in entry:
-                raise ValueError(f"instructions/{name}.toml needs say")
-        phrases = {}
-
-        def check_phrases(label, name, say, at, slots=False):
-            if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
-                raise ValueError(f"{label}: say must be at most 16 short phrases")
-            for phrase in say:
-                want = pattern(phrase) if slots else words(phrase)
-                if not any(want):
-                    raise ValueError(f"{label}: say has a phrase without words")
-                # A slot matches any word, so phrases that can match the same words collide.
-                same = phrases.setdefault((at, len(want)), [])
-                for other, owner in same:
-                    if owner != name and all(
-                        None in (a, b) or a == b for a, b in zip(want, other, strict=True)
-                    ):
-                        raise ValueError(
-                            f"Instructions {owner} and {name} share the phrase {phrase!r}"
-                        )
-                same.append((want, name))
-
-        # Instructions without phrases can still be chosen at start, so they are checked too.
-        for name, entry in combine_instructions(self.instructions).items():
-            label = f"instructions/{name}.toml"
-            if entry.get("at") not in {"start", "end"}:
+            check_table(label, entry, INSTRUCTION_FIELDS)
+            rule = entry.get("prompt")
+            # A setting of its own counts too, such as a paste shortcut chosen per application.
+            if not (
+                any(entry.get(key) for key in ("before", "after", "insert", "paste_shortcut"))
+                or "paste_settle_ms" in entry
+                or rule is not None
+            ):
+                raise ValueError(f"{label} needs before, after, insert, or prompt")
+            at = entry.get("at", "start")
+            if at not in {"start", "end"}:
                 raise ValueError(f"{label}: at must be start or end")
             if entry.get("insert", "paste") not in INSERT_MODES:
                 raise ValueError(f"{label}: insert must be paste, type, or clipboard")
-            if not any(entry.get(key) for key in ("before", "after", "insert")):
-                raise ValueError(f"{label} needs before, after, or insert")
             if "paste_shortcut" in entry and not shortcut(entry["paste_shortcut"]):
                 raise ValueError(f"{label}: paste_shortcut must look like shift+insert")
             if not 0 <= entry.get("paste_settle_ms", 0) <= 5000:
@@ -392,27 +546,40 @@ class Config:
                     raise ValueError(
                         f"{label}: {key} must close each < with > and not end with a backslash"
                     )
-            check_phrases(label, name, entry["say"], entry["at"])
-        if not isinstance(self.modifiers, dict) or len(self.modifiers) > 32:
-            raise ValueError("Use at most 32 modifier files")
-        for name, entry in self.modifiers.items():
-            label = f"modifiers/{name}.toml"
-            if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
-                raise ValueError(f"Modifier file names use letters, digits, - and _: {name}.toml")
-            check_table(label, entry, MODIFIER_FIELDS)
-            if name in BUILTIN_INSTRUCTIONS or name in self.instructions:
-                raise ValueError(f"{label}: an instruction has the same name")
-            rule = entry.get("prompt", "")
-            # Line breaks and tabs only format the rule; it reaches the model as one line.
-            if (
-                not rule.strip()
-                or len(rule) > 2000
-                or any(unicodedata.category(c).startswith("C") for c in rule if c not in "\n\t")
-            ):
-                raise ValueError(
-                    f"{label} needs a prompt of at most 2000 characters without control characters"
-                )
-            check_phrases(label, name, entry.get("say", []), "start", slots=True)
+            if rule is None:
+                if "stream" in entry:
+                    raise ValueError(f"{label}: stream needs a prompt")
+            else:
+                # Line breaks and tabs only format the prompt; it reaches the model as one line.
+                if (
+                    not rule.strip()
+                    or len(rule) > 2000
+                    or any(unicodedata.category(c).startswith("C") for c in rule if c not in "\n\t")
+                ):
+                    raise ValueError(
+                        f"{label}: prompt must be 1 to 2000 characters without control characters"
+                    )
+                # The model rewrites the text as it corrects, from the first sentence on.
+                if at != "start":
+                    raise ValueError(f"{label}: an instruction with a prompt is said at the start")
+            say = entry.get("say", [])
+            if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
+                raise ValueError(f"{label}: say must be at most 16 short phrases")
+            for phrase in say:
+                # A word in braces is a slot only for a prompt, which can refer to it.
+                want = pattern(phrase) if rule is not None else words(phrase)
+                if not any(want):
+                    raise ValueError(f"{label}: say has a phrase without words")
+                # A slot matches any word, so phrases that can match the same words collide.
+                same = phrases.setdefault((at, len(want)), [])
+                for other, owner in same:
+                    if owner != name and all(
+                        None in (a, b) or a == b for a, b in zip(want, other, strict=True)
+                    ):
+                        raise ValueError(
+                            f"Instructions {owner} and {name} share the phrase {phrase!r}"
+                        )
+                same.append((want, name))
 
     def as_dict(self):
         """Settings stored in config.toml; instructions have their own files."""
@@ -428,54 +595,16 @@ class Config:
         }
 
 
-def load_files(folder):
-    """Instructions or modifiers from the folder, one NAME.toml file each; hidden files
-    are skipped."""
-    try:
-        paths = sorted(folder.iterdir())
-    except (FileNotFoundError, NotADirectoryError):
-        return {}
-    table = {}
-    for path in paths:
-        if path.suffix != ".toml" or path.name.startswith("."):
-            continue
-        try:
-            with path.open("rb") as source:
-                table[path.stem] = tomllib.load(source)
-        except tomllib.TOMLDecodeError as error:
-            raise ValueError(f"{folder.name}/{path.name}: {error}") from error
-    return table
-
-
-def default_modifiers(instructions):
-    """The packaged modifiers without those whose name or phrases the instructions
-    already use, so adding them never invalidates a working configuration. Raises
-    ValueError when the instructions are invalid themselves."""
-    Config(instructions=instructions).validate_instructions()
-    chosen = {}
-    for name, entry in load_files(DEFAULT_MODIFIERS).items():
-        try:
-            Config(
-                instructions=instructions, modifiers={**chosen, name: entry}
-            ).validate_instructions()
-        except ValueError:
-            continue
-        chosen[name] = entry
-    return chosen
-
-
-def seed_modifiers(folder, instructions):
-    """Create an absent modifiers folder with the default modifiers. The user owns it
-    afterwards: deleted files stay deleted, and deleting the folder restores them."""
+def seed_instructions(folder):
+    """Create an absent instructions folder with the shipped instructions. The user owns
+    it afterwards: deleted files stay deleted, and `restore_instructions` brings them back."""
     if folder.exists():
         return
-    names = default_modifiers(instructions)
     folder.parent.mkdir(parents=True, exist_ok=True)
     # Filled under a hidden name, so the folder never appears half written.
     staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}.", dir=folder.parent))
     try:
-        for name in names:
-            source = DEFAULT_MODIFIERS / f"{name}.toml"
+        for source in sorted(DEFAULT_INSTRUCTIONS.glob("*.toml")):
             atomic_write(staging / source.name, source.read_text())
         # Fails if the folder appeared meanwhile; that one is kept.
         os.rename(staging, folder)
@@ -483,42 +612,46 @@ def seed_modifiers(folder, instructions):
         shutil.rmtree(staging, ignore_errors=True)
 
 
-def load_modifiers(folder, instructions):
-    """Modifiers from the folder, which starts with the defaults. If it cannot be created,
-    as in a read-only configuration, the defaults apply from the package. With invalid
-    instructions the folder waits, so their error is reported instead."""
-    with contextlib.suppress(OSError, ValueError):
-        seed_modifiers(folder, instructions)
-    if folder.exists():
-        return load_files(folder)
-    try:
-        return default_modifiers(instructions)
-    except ValueError:
-        return {}
+def load_instructions(folder):
+    """The instructions in the folder, which starts with the shipped ones. If it cannot
+    be created, as in a read-only configuration, the shipped ones apply from the package."""
+    with contextlib.suppress(OSError):
+        seed_instructions(folder)
+    return load_files(folder if folder.exists() else DEFAULT_INSTRUCTIONS)
 
 
-def load_folders(directory):
-    """The instructions and modifiers in their folders beside config.toml. They are read
-    together, since each is only valid against the other."""
-    instructions = load_files(directory / "instructions")
-    return {
-        "instructions": instructions,
-        "modifiers": load_modifiers(directory / "modifiers", instructions),
-    }
+def restore_instructions(folder, names=()):
+    """Copy shipped instructions into the folder: the named ones, replacing their files,
+    or without names each one that is missing. Return the names written; nothing is
+    written when the result would not be valid, such as two instructions sharing a phrase."""
+    shipped = load_files(DEFAULT_INSTRUCTIONS)
+    if unknown := [name for name in names if name not in shipped]:
+        raise ValueError(
+            f"Voxmasq ships no instruction named {', '.join(unknown)}; "
+            f"it ships {', '.join(shipped)}"
+        )
+    present = load_files(folder)
+    names = list(names) or [name for name in shipped if name not in present]
+    Config(instructions={**present, **{name: shipped[name] for name in names}}).validate_instructions()
+    for name in names:
+        atomic_write(folder / f"{name}.toml", (DEFAULT_INSTRUCTIONS / f"{name}.toml").read_text())
+    return names
 
 
 def load(path=None):
     path = path or config_path()
-    files = load_folders(path.parent)
+    instructions = load_instructions(path.parent / "instructions")
     if not path.exists():
-        return Config(**files).validate()
+        return Config(instructions=instructions).validate()
     try:
         with path.open("rb") as source:
-            return Config(**tomllib.load(source), **files).validate()
+            return Config(**tomllib.load(source), instructions=instructions).validate()
     except TypeError as error:
         raise ValueError(f"Unknown top-level configuration field in {path}") from error
 
 
 def save(config, path=None):
     config.validate()
-    atomic_write(path or config_path(), tomli_w.dumps(config.as_dict()))
+    # The file holds what was chosen; settings left at their default stay out of it.
+    defaults = {"microphone": "auto", "output": "keymasq"}
+    write_toml(path or config_path(), config.as_dict(), defaults)

@@ -40,7 +40,7 @@
           pkgs = import nixpkgs { inherit system; };
           python = pkgs.python3.withPackages (p: [
             p.websockets
-            p.tomli-w
+            p.tomlkit
           ]);
           # The recording overlay runs as its own GTK process.
           overlayPython = pkgs.python3.withPackages (p: [
@@ -181,7 +181,7 @@
             packages = [
               (pkgs.python3.withPackages (p: [
                 p.websockets
-                p.tomli-w
+                p.tomlkit
                 p.pytest
                 p.pytest-asyncio
               ]))
@@ -204,7 +204,7 @@
                 nativeBuildInputs = [
                   (pkgs.python3.withPackages (p: [
                     p.websockets
-                    p.tomli-w
+                    p.tomlkit
                     p.pytest
                     p.pytest-asyncio
                   ]))

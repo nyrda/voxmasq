@@ -3,8 +3,11 @@ import wave
 
 import pytest
 
-from voxmasq.config import Config
+from voxmasq.config import DEFAULT_INSTRUCTIONS, Config, load_files
 from voxmasq.recording import record
+
+# The instructions Voxmasq ships, such as send, type, and copy.
+SHIPPED = load_files(DEFAULT_INSTRUCTIONS)
 
 
 class ColdBackend:
@@ -233,7 +236,7 @@ async def test_with_correction_only_the_final_transcript_is_delivered(
 
 
 @pytest.mark.asyncio
-async def test_text_a_spoken_modifier_missed_is_only_copied(tmp_path, delivered):
+async def test_text_a_spoken_prompt_missed_is_only_copied(tmp_path, delivered):
     path = tmp_path / "sample.wav"
     wav(path)
     backend = ColdBackend()
@@ -249,7 +252,7 @@ async def test_text_a_spoken_modifier_missed_is_only_copied(tmp_path, delivered)
         Config(
             keymasq={"session_socket": "/unused"},
             correction={"timeout_seconds": 2},
-            modifiers={"translate": translate},
+            instructions={**SHIPPED, "translate": translate},
         ),
         backend,
         asyncio.Event(),
@@ -383,7 +386,7 @@ async def test_final_space_is_sent_before_backend_cleanup_returns(tmp_path, monk
         ("", []),
     ],
 )
-async def test_instructions_chosen_at_start_count_as_said_first(
+async def test_instructions_chosen_or_always_on_count_as_said_first(
     tmp_path, delivered, spoken, expected
 ):
     path = tmp_path / "sample.wav"
@@ -396,12 +399,13 @@ async def test_instructions_chosen_at_start_count_as_said_first(
         return {}
 
     backend.finish = finish
-    guild = {"say": ["guild chat"], "at": "start", "before": "<macro:G>"}
+    # One is chosen for this dictation, the other applies to every dictation.
+    guild = {"say": ["guild chat"], "before": "<macro:G>", "always": True}
     config, chosen = Config(
         keymasq={"session_socket": "/unused"},
         correction={"timeout_seconds": 2},
-        instructions={"guild": guild},
-    ).choose(["guild", "copy"])
+        instructions={**SHIPPED, "guild": guild},
+    ).choose(["copy"])
     await record(
         config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, chosen=chosen
     )
@@ -436,11 +440,12 @@ async def test_live_typing_plays_chosen_controls_around_the_text(
         return {}
 
     backend.finish = finish
-    party = {"say": [], "at": "start", "before": "<macro:P>"}
+    # Always-on instructions that live typing cannot honor are left out.
+    tidy = {"prompt": "Clean it up.", "always": True}
     config, chosen = Config(
         keymasq={"session_socket": "/unused"},
         correction={"enabled": False},
-        instructions={"party": party},
+        instructions={**SHIPPED, "party": {"before": "<macro:P>"}, "tidy": tidy},
     ).choose(["party", "send", "type"])
     await record(
         config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, chosen=chosen
@@ -451,9 +456,8 @@ async def test_live_typing_plays_chosen_controls_around_the_text(
 
 @pytest.mark.parametrize(
     "names, error",
-    [(["clean-up"], "Modifiers need correction on"), (["copy"], "cannot paste or only copy")],
+    [(["clean-up"], "A prompt needs correction on"), (["copy"], "cannot paste or only copy")],
 )
 def test_live_typing_rejects_choices_it_cannot_honor(names, error):
-    modifiers = {"clean-up": {"say": [], "prompt": "Clean it up."}}
     with pytest.raises(ValueError, match=error):
-        Config(correction={"enabled": False}, modifiers=modifiers).choose(names)
+        Config(correction={"enabled": False}).choose(names)

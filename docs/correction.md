@@ -38,14 +38,14 @@ It corrects:
   `docs/architecture.md`.
 - Wrong word boundaries, and punctuation or capitalization that is clearly
   wrong.
-- [Spoken instructions](instructions.md) such as "send" at the end. The model
+- [Instructions](instructions.md) such as "send" at the end. The model
   decides whether "send" was meant for Voxmasq or is part of the text, so
   "Send it to Anna." stays text.
 
 It leaves alone what the draft got right. It does not rephrase, polish
-grammar, summarize, translate, or answer the dictation, unless you say a
-[modifier](modifiers.md) such as "translate to English" or "clean up" at the
-start.
+grammar, summarize, translate, or answer the dictation, unless an
+[instruction with a prompt](instructions.md#change-the-text) applies, such as
+"translate to English" or "clean up" said at the start.
 
 ## Choose a model
 
@@ -125,10 +125,11 @@ one correction outside a recording:
 voxmasq correct "open the read me and run pie test on the pipe wire module"
 ```
 
-It prints the corrected text, and a JSON report with timings on stderr. Then
-restart the service so it picks up configuration changes:
-`systemctl --user restart voxmasq.service`. The service must find the engine
-on its `PATH`; set `command` to an absolute path if it does not.
+It prints the corrected text, and a JSON report with timings on stderr.
+`voxmasq correction set` selects an engine and model and applies them to the
+running service, and `voxmasq correction show` prints what is in use. The
+service must find the engine on its `PATH`. If it does not, give it the path
+with `voxmasq correction set --command /absolute/path/to/pi`.
 
 ### ChatGPT subscription, the default
 
@@ -147,10 +148,9 @@ speed = "fast" # the priority service tier, for OpenAI models only
 
 Install the Codex CLI, run `codex login`, and select it:
 
-```toml
-[correction]
-engine = "codex"
-speed = "fast" # or "ultrafast" on plans that offer it, or "standard"
+```sh
+voxmasq correction set --engine codex
+voxmasq correction set --speed ultrafast   # on plans that offer it, or standard
 ```
 
 The service runs `codex app-server` itself and keeps it running between
@@ -178,11 +178,8 @@ OpenAI API below for its speed.
 Ultrafast is open to every OpenAI API account for GPT-6.1 Sol and GPT-6 Astra.
 Log into pi with your OpenAI API key, then:
 
-```toml
-[correction]
-engine = "pi"
-model = "openai/gpt-6.1-sol"
-speed = "ultrafast"
+```sh
+voxmasq correction set --engine pi --model openai/gpt-6.1-sol --speed ultrafast
 ```
 
 On ten drafts it took a median 0.92 seconds after stop, against 1.21 on Fast;
@@ -197,9 +194,8 @@ with pi's `openai-codex` provider on plans that offer Ultrafast.
 Install Claude Code, run `claude`, and log in. Then select it. Its default
 model, Sonnet 5.5, is as accurate as Opus and faster:
 
-```toml
-[correction]
-engine = "claude"
+```sh
+voxmasq correction set --engine claude
 ```
 
 ### OpenRouter, DeepSeek V4.1 Flash
@@ -235,18 +231,15 @@ on **ZDR endpoints only** in your OpenRouter privacy settings: if pi ever stops
 applying the routing, OpenRouter would route freely. Log into pi with your
 OpenRouter key, or set `OPENROUTER_API_KEY` in the service's environment, then:
 
-```toml
-[correction]
-engine = "pi"
-model = "openrouter/deepseek/deepseek-v4.1-flash"
-reasoning = "low"
+```sh
+voxmasq correction set --engine pi --model openrouter/deepseek/deepseek-v4.1-flash
 ```
 
 ### Anthropic API
 
-Log into pi with your Anthropic API key, then set
-`model = "anthropic/claude-sonnet-5-5"` with `engine = "pi"`. `speed` only
-affects OpenAI models, so it can stay.
+Log into pi with your Anthropic API key, then run
+`voxmasq correction set --engine pi --model anthropic/claude-sonnet-5-5`.
+`speed` only affects OpenAI models, so it can stay.
 
 ## Speed
 
@@ -280,8 +273,7 @@ Each dictation makes a warm-up request and one correction request per chunk
 of finished sentences.
 Most of each request is a fixed prompt of about 1,100 tokens, with rules, common
 developer terms, and examples, that providers cache for a few minutes. Your
-vocabulary, instructions, and modifiers come after it, so editing them keeps
-the cache.
+vocabulary and instructions come after it, so editing them keeps the cache.
 Dictations a few minutes apart therefore cost much less than the first one
 after a pause: with GPT-6.1 Sol at API prices, about $0.0015 against $0.0042.
 
@@ -297,13 +289,13 @@ with different text of similar length. In the benchmark, GPT-6.1 Sol, Sonnet 5.5
 never broke a dictation that the recognizer already had right; DeepSeek broke
 one of 455.
 
-While a [modifier](modifiers.md#safety-rails) applies, the model sends the
-whole changed text instead of a patch. Voxmasq accepts that only then, and
-only between a quarter and four times the length of the draft in UTF-8 bytes.
-If a modifier you said did not reach all of the text, the text is only copied
-to the clipboard.
+While an [instruction's prompt](instructions.md#safety-rails) applies, the
+model sends the whole changed text instead of a patch. Voxmasq accepts that
+only then, and only between a quarter and four times the length of the draft
+in UTF-8 bytes. If a prompt you said did not reach all of the text, the text
+is only copied to the clipboard.
 
-The model only chooses among the spoken instructions you configured. Their
+The model only chooses among the instructions you configured. Their
 keystrokes come from your configuration, and the dictated text is pasted or
 typed as literal text, so dictated words cannot inject other keystrokes or
 macros. A misheard instruction still runs, though: if the model wrongly finds
@@ -312,7 +304,7 @@ macros. A misheard instruction still runs, though: if the model wrongly finds
 ## Privacy
 
 The pass sends the draft text, your vocabulary terms and replacement targets,
-the phrases of your spoken instructions, and your modifiers' phrases and rules
+and the phrases and prompts of your instructions
 to the engine's provider, through your own login. It
 sends no audio. This happens with every backend, including the local ones; to
 keep transcripts on your machine, turn correction off. The provider's terms
@@ -320,6 +312,9 @@ and data retention apply; with OpenRouter, the ZDR routing above keeps
 providers from retaining or training on your text.
 
 ## Configuration
+
+Change these with [`voxmasq correction set`](cli.md#configuration-commands),
+or edit `[correction]` in `config.toml`, which applies when you save it:
 
 ```toml
 [correction]
@@ -343,7 +338,8 @@ timeout_seconds = 20
 | `timeout_seconds` | `20` | 1 to 300. On timeout, chunks not yet corrected are delivered as drafted |
 
 Turning correction off switches to live typing: text is typed while you speak,
-without corrections or spoken instructions. See
+without corrections or spoken instructions. `voxmasq correction off` does
+the same. See
 [live typing](keymasq.md#live-typing).
 
 When the overlay shows Pasted uncorrected, see

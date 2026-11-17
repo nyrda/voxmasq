@@ -58,9 +58,9 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `vocabulary_cli.py` provides mapping commands and the terminal trainer.
 - `training.py` owns private training recordings on the daemon connection.
 - `notifications.py` sends optional desktop state notifications asynchronously.
-- `correction.py` runs the warm pi, Claude Code, or Codex session and applies its patches, or its whole-text replies while a modifier applies.
-- `instructions.py` holds the built-in spoken instructions, the prompt sections for instructions and modifiers, and the edge matching that removes both from the text.
-- `modifiers/` holds the default modifier files that Voxmasq copies into the user's configuration.
+- `correction.py` runs the warm pi, Claude Code, or Codex session and applies its patches, or its whole-text replies while an instruction's prompt applies.
+- `instructions.py` holds the prompt sections for instructions and the edge matching that removes their phrases from the text.
+- `defaults/` holds the instruction files Voxmasq ships and copies into the user's configuration.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
@@ -300,28 +300,42 @@ local recordings are not validated and not enabled by configuration.
 ## Configuration ownership
 
 Only explicit Voxmasq configuration commands write its TOML/credential files.
-Backend changes persist and apply to the running idle daemon. Configuration is
-strictly validated.
+Changes persist and apply to the running idle daemon. Configuration is
+strictly validated. `config.toml` and `vocabulary.toml` are written through
+tomlkit: the file is parsed, only the keys that differ are set or removed, and
+the result is written back, so comments, order, and layout survive. A new key
+goes after its table's last value and the comments right below it, and a new
+table after its siblings, both before the blank line and comments that lead
+into the next table. Top-level settings at their default and empty tables are
+not written. A file that tomlkit cannot parse is left unchanged and the
+command fails.
 
-Spoken instructions are user-written files in the `instructions` folder next to
-`config.toml`; Voxmasq never writes them. Modifiers are files in the
-`modifiers` folder beside it. The one file write outside configuration
-commands seeds that folder: when it does not exist, reading the configuration
-copies the packaged defaults into a hidden folder and renames it into place,
-so it never appears half written. Defaults whose name or phrases an existing
-instruction uses are left out, so seeding never invalidates a working
-configuration; with invalid instructions the folder is not created yet. Copies are written as new private files, not
+Instructions are files in the `instructions` folder next to `config.toml`,
+one `NAME.toml` each. An instruction wraps the text with `before`, `after`,
+and the insert settings, changes it with a `prompt`, or does both. The one
+file write outside configuration commands seeds that folder: when it does
+not exist, reading the configuration copies the shipped instructions from
+`voxmasq/defaults/` into a hidden folder and renames it into place, so it
+never appears half written. Copies are written as new private files, not
 with the read-only modes of the Nix store. If the folder cannot be created,
-the packaged defaults apply directly.
+the shipped instructions apply directly. `voxmasq instructions restore`
+copies shipped files back, the named ones or every missing one, and writes
+nothing when the result would be invalid.
 
-The daemon watches both folders and their parent through inotify, so a folder
-can be created, removed, or replaced by a symlink; a removed modifiers folder
-is seeded again. Once events settle for 0.1 seconds, it reads every visible
-`.toml` file of both folders, since each is only valid against the other, under
-the daemon lock and replaces its configuration object, so a running recording keeps the instructions and
-modifiers it started with. An invalid folder keeps the previous files. A
-notification reports either outcome. Each folder is also read once when the
-watches are in place, without a notification, to catch edits made while the
+The daemon watches the instructions folder, `config.toml`, and their parents
+through inotify, so the folder can be created, removed, or replaced by a
+symlink. A removed folder is seeded again. Once events settle for 0.1
+seconds, it reads the configuration and every visible instruction file under
+the daemon lock. Instructions replace those in its configuration object at
+once, so a running recording keeps the ones it started with. Changed settings
+wait until no recording, training, or backend switch is running and are then
+applied like a configuration command, without saving. The backend is closed
+and created again only when its name or options changed or it had failed, so
+another correction model or microphone keeps a loaded local model. The
+daemon's own saves are recognized as holding the configuration in use and
+change nothing. An invalid file keeps what was in use. A notification reports
+a change or a failure. Everything is also read once when the watches are in
+place, without a notification, to catch instruction edits made while the
 daemon started. If watching fails, for example at the inotify watch limit, a
 notification says so and dictation continues without reloading.
 Keymasq configuration and lifecycle are entirely user-owned.
@@ -351,7 +365,7 @@ recording, in parallel with capture:
 All receive a system prompt that starts with fixed text: the rules, common
 developer terms, and example patches. It is over 1024 tokens, the minimum
 providers cache, and ends with the parts users change: known terms, which are
-vocabulary replacement targets and terms, and the spoken instructions. A
+vocabulary replacement targets and terms, and the instructions. A
 short warm-up turn follows, so process startup, login, and connection setup
 overlap speaking. While the provider's cache is warm, for a few minutes after
 a request, both turns read the fixed prefix from it. The process runs in a new
@@ -385,8 +399,8 @@ ignored, and its draft stays in the conversation as context.
 Corrected chunks replace their text in the final draft; the whitespace between
 chunks stays.
 
-With spoken instructions configured, which includes the built-ins, the system
-prompt also lists each instruction's name, edge, and phrases. After the patch,
+With instructions that have phrases, the system prompt also lists each
+one's name, edge, and phrases. After the patch,
 every reply lists the instructions it heard as `name: phrase` lines inside
 `<instructions></instructions>`. Start instructions are taken from the first
 chunk's reply and end instructions from the last chunk's. Voxmasq removes a
@@ -395,35 +409,38 @@ edge of the corrected text, in spoken order. A reply without a usable list, a
 failed chunk, or a phrase that does not match falls back to exact matching of
 the configured phrases at that edge, longest phrase first. The model can only
 choose configured instructions; their controls come from the configuration,
-and the dictated text stays escaped or pasted. A `{word}` in a modifier's
-phrase matches any one word in exact matching; in an instruction's phrase it is
-a literal word.
+and the dictated text stays escaped or pasted. A `{word}` in the phrase of an
+instruction with a `prompt` matches any one word in exact matching. Without a
+prompt it is a literal word.
 
-Modifiers follow the instructions in the system prompt, each with its phrases,
-whether it always applies, and its rule, which overrides the fixed rules. They
-are start phrases: the model lists them in the same instruction list, and they
-are removed from the text like start instructions. A modifier applies to a
-chunk when it always applies or the first chunk's reply listed it; the first
-chunk's own reply counts for that chunk. Later chunks name the first chunk's
-modifiers as `name: phrase` lines in `<modifiers></modifiers>` before the
-draft, rather than relying on the model to remember them. While one applies,
-the model may reply with the whole changed chunk in `<text></text>` instead of
-a patch, keeping instruction and modifier phrases at the edges. Such a reply
-is accepted only while a modifier applies, and only when its UTF-8 length is a
-quarter to four times the chunk's; otherwise it is rejected like a reply
-without a patch. While a spoken modifier applies, a patch is rejected too,
-since the rule needs the whole text; with only always-on modifiers a patch is
-accepted. A modifier with `stream = false` stops early cuts, from the
-start when it always applies, or once the first chunk's reply lists it. In
-that case the chunks already sent are dropped at stop, and the whole draft
-goes as one chunk in `<draft complete></draft>`; start instructions and
-modifiers heard before are kept if its reply leaves them out of its list. The text is delivered to the clipboard
-only when a spoken modifier may have missed part of it: correction failed in
-any chunk after the model reported one or exact matching found one, or exact
-matching found one the model never reported, which it therefore never
-applied. Always-on modifiers never cause this. It counts as a correction
-error, so results report `correction_error` and `voxmasq correct` exits with
-status 1.
+An instruction with a `prompt` changes the text. The model's prompt and
+`correction.py` call it a modifier. Modifiers follow the other instructions
+in the system prompt, each with its phrases, whether it always applies, and
+its prompt, which overrides the fixed rules. They are start phrases: the
+model lists them in the same instruction list, and they are removed from the
+text like start instructions. A modifier applies to a chunk when it always
+applies or the first chunk's reply listed it. The first chunk's own reply
+counts for that chunk. Later chunks name the first chunk's modifiers as
+`name: phrase` lines in `<modifiers></modifiers>` before the draft, rather
+than relying on the model to remember them. While one applies, the model may
+reply with the whole changed chunk in `<text></text>` instead of a patch,
+keeping instruction phrases at the edges. Such a reply is accepted only while
+a modifier applies, and only when its UTF-8 length is a quarter to four times
+the chunk's. Otherwise it is rejected like a reply without a patch. While a
+spoken or chosen modifier applies, a patch is rejected too, since the prompt
+needs the whole text. With only always-on modifiers a patch is accepted. A
+modifier with `stream = false` stops early cuts, from the start when it
+always applies, or once the first chunk's reply lists it. In that case the
+chunks already sent are dropped at stop, and the whole draft goes as one
+chunk in `<draft complete></draft>`. Start instructions heard before are kept
+if its reply leaves them out of its list. The text is delivered to the
+clipboard only when a spoken modifier may have missed part of it: correction
+failed in any chunk after the model reported one or exact matching found
+one, or exact matching found one the model never reported, which it therefore
+never applied. Always-on modifiers never cause this. It counts as a
+correction error, so results report `correction_error` and `voxmasq correct`
+exits with status 1. The same instruction's `before`, `after`, and insert
+settings act on delivery like any other's.
 
 ### Codex app server
 
@@ -473,9 +490,11 @@ instruction that sets `paste_shortcut` or `paste_settle_ms` overrides the
 `[keymasq]` value. The last
 instruction that sets `insert` chooses paste, type, or clipboard; clipboard sends
 nothing to Keymasq. A dictation of only instructions sends just their controls
-and leaves the clipboard unchanged. Modifiers add no controls. Result metrics
-add `instructions`, the applied instruction and modifier names in spoken order,
-and `insert`, the mode used for nonempty text.
+and leaves the clipboard unchanged. Instructions with `always = true` and
+those chosen at start count as said first, in that order, and one that is
+also spoken applies once. Result metrics add `instructions`, the names of the
+spoken instructions in spoken order, and `insert`, the mode used for nonempty
+text.
 
 Stop enters `correcting` and waits up to `timeout_seconds` for all chunks.
 On timeout or error, corrected chunks are kept and the rest stay as drafted.
@@ -484,7 +503,7 @@ every chunk it has not answered. Result metrics include `correction_seconds`,
 `correction_chunks`, `correction_early_chunks` (cut while recording),
 `correction_discarded_chunks` (dropped by revisions), `correction_edits`,
 `correction_skipped_edits`, `correction_rewritten_chunks` (whole-text replies
-under a modifier), `correction_tier` (Codex), and `correction_error`. The session is closed
+under a prompt), `correction_tier` (Codex), and `correction_error`. The session is closed
 after every recording, including cancellation. Training and empty recordings
 skip correction.
 

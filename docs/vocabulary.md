@@ -39,7 +39,7 @@ voxmasq vocabulary remove "key mask"
 
 `add` refuses to change an existing mapping to a different target unless you pass
 `--force`. These commands work without the daemon. Writes are atomic and preserve
-other rules and the terms, but not comments. Files created by the CLI have mode
+other rules, the terms, and your comments and layout. Files created by the CLI have mode
 600. `list` shows the terms too; add or remove terms by editing the file.
 
 Hand-editing TOML is supported. Changes apply to the next recording without a

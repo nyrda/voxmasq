@@ -45,16 +45,16 @@ binary; see [service](cli.md#service).
 - Missing API key: run `voxmasq backend configure BACKEND` and enter the key,
   or check `api_key_file` and file permissions (`chmod 600`).
 - Hand-edited `~/.config/voxmasq/config.toml` or a file in
-  `~/.config/voxmasq/instructions/` or `~/.config/voxmasq/modifiers/` with an
-  unknown field or value.
-  `voxmasq backend configure BACKEND --set FIELD VALUE` validates each change.
+  `~/.config/voxmasq/instructions/` with an unknown field or value.
+  `voxmasq backend configure BACKEND --set FIELD VALUE` and
+  `voxmasq correction set` validate each change.
 - Wrong backend selected: `qwen-local` needs the default or `#qwen-cuda`
   package; the `#api` package only supports hosted backends.
 
-Restart the service after hand-editing `config.toml`. Instruction and modifier
-files apply when saved; an invalid one shows a notification and keeps the
-previous ones until fixed. CLI configuration commands apply to an idle daemon
-immediately.
+A saved `config.toml` and saved instruction files apply without a restart.
+An invalid one shows a notification and keeps what was in use until it is
+fixed. CLI configuration commands apply to an idle daemon immediately.
+`voxmasq settings` prints every setting in use.
 
 ## Missing PipeWire tools
 
@@ -117,8 +117,8 @@ paste_shortcut = "ctrl+v" # or "ctrl+shift+v" for many terminals
 # insert = "type"
 ```
 
-Restart the service after editing. Typing is slower for long dictations and
-sends the text as key events. See [paste and typing](keymasq.md#paste-and-typing).
+The change applies when you save the file. Typing is slower for long
+dictations and sends the text as key events. See [paste and typing](keymasq.md#paste-and-typing).
 
 ## Live typing garbles revisions
 

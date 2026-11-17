@@ -30,7 +30,7 @@ the correction pass:
 - cut the word error rate from 8.0% to 2.5%, and brought every speech backend
   to between 2.1% and 3.0%;
 - raised the share of dictations that came out fully right from 62% to 87%;
-- acted on every [spoken instruction](#spoken-instructions) correctly, against
+- acted on every [spoken instruction](#instructions) correctly, against
   67% for exact phrase matching;
 - took a median of 0.8 to 2.3 seconds after you stop, depending on the model;
 - cost nothing extra with a ChatGPT or Claude subscription, or about $0.30 per
@@ -71,50 +71,47 @@ seconds. `qwen-local` streams at about an eighth of real time on that GPU, and
 the hosted backends deliver their final text a median 0.2 to 2.3 seconds after
 the audio ends. See [benchmarks](docs/benchmarks.md#transcribing-while-you-speak).
 
-## Spoken instructions
+## Instructions
 
-Say what to do with the text at the start or end of a dictation. The
+Say what to do with the text at the start or end of a dictation. An
+instruction wraps the text with keys, changes the text itself, or both. The
 correction pass tells instructions apart from ordinary text, so "Send it to
 Anna." stays text while "Good morning, send." presses Enter.
 
-| Say | Where | Effect |
-| --- | --- | --- |
-| "send" | end | Press Enter after the text |
-| "type", "type out" | start | Type instead of pasting |
-| "copy", "to clipboard" | start | Only copy; send nothing to Keymasq |
+| Say | Effect |
+| --- | --- |
+| "send", at the end | Press Enter after the text |
+| "type", "type out" | Type instead of pasting |
+| "copy", "to clipboard" | Only copy and send nothing to Keymasq |
+| "translate to English" | Translate a German dictation |
+| "clean up" | Turn rambling into clear prose |
+| "path home anna projects voxmasq" | Paste `/home/anna/projects/voxmasq` |
+| "address github dot com slash nyrda" | Paste `https://github.com/nyrda` |
 
-Add your own as files in `~/.config/voxmasq/instructions/`. This `guild.toml`
-runs a saved Keymasq macro before the text, so "in guild chat, good morning,
-send" posts to guild chat:
+Each instruction is one small file in `~/.config/voxmasq/instructions/`,
+which Voxmasq creates with the ones above. Edit them, delete them, or add
+your own. This `party.toml` translates what you say and posts it to a game's
+party chat, so "party chat, bin gleich da" sends `/p I'll be right there`:
 
 ```toml
-say = ["guild chat", "in guild chat"]
-at = "start"
-before = "<macro:Guild chat>"
+say = ["party chat"]
+prompt = "Translate the text into English."
+before = "/p "
+after = "<enter>"
 ```
 
-Saved files apply to the next dictation without a restart. Running a saved
-macro with `<macro:NAME>` needs a Keymasq release after 0.20.0. See
-[spoken instructions](docs/instructions.md) for every field.
-
-## Modifiers
-
-Modifiers said at the start change the text itself. "translate to English"
-translates a German dictation, "clean up" turns rambling into clear prose,
-"path home anna projects voxmasq" pastes `/home/anna/projects/voxmasq`, and
-"address github dot com slash nyrda" pastes `https://github.com/nyrda`.
-
-Each is a file in `~/.config/voxmasq/modifiers/`, which Voxmasq creates with
-these four. Edit their rules, delete them, add your own, or set
-`always = true` to apply one to every dictation. See
-[modifiers](docs/modifiers.md).
+`before` and `after` are Keymasq controls, so `<macro:NAME>` runs a saved
+macro, which needs a Keymasq release after 0.20.0. Saved files apply to the
+next dictation without a restart, and `voxmasq instructions list` shows what
+you have. See [instructions](docs/instructions.md) for every field.
 
 ## Choices per application
 
-`voxmasq start --with NAME` applies an instruction or modifier without saying
-it, and `--no-correction` types live. Bind `voxmasq start --with type` or
+`voxmasq start --with NAME` applies an instruction without saying it, and
+`--no-correction` types live. Bind `voxmasq start --with type` or
 `--with clean-up` in a Keymasq profile to type or clean up in that
-application only. See [choices at start](docs/cli.md#choices-at-start).
+application only. `always = true` in an instruction's file applies it to
+every dictation. See [choices at start](docs/cli.md#choices-at-start).
 
 ## Which speech backend
 
@@ -222,14 +219,14 @@ and speed:
 The default needs only `pi` logged in with the `openai-codex` provider. To use
 Claude Code, which defaults to Sonnet 5.5:
 
-```toml
-[correction]
-engine = "claude"
+```sh
+voxmasq correction set --engine claude
 ```
 
-With a ChatGPT subscription you can also use Codex, `engine = "codex"`, which
-runs GPT-6.1 Sol on the Fast tier. `speed = "ultrafast"` is faster still, on
-plans that offer it or through pi with an OpenAI API key.
+With a ChatGPT subscription you can also use Codex, `--engine codex`, which
+runs GPT-6.1 Sol on the Fast tier. `--speed ultrafast` is faster still, on
+plans that offer it or through pi with an OpenAI API key. `voxmasq correction
+show` prints the settings in use.
 
 Test it with `voxmasq correct "the draft I want to check"`. Without an engine,
 dictation still works and pastes the uncorrected draft. See
@@ -296,14 +293,16 @@ See [vocabulary and training](docs/vocabulary.md).
 
 ## Configuration
 
-Settings live in `~/.config/voxmasq/config.toml`. The CLI changes them and
-applies them to an idle service:
+Settings live in `~/.config/voxmasq/config.toml`. Change them with the CLI or
+edit the file. Either way they apply to the running service right away, and
+the CLI keeps your comments:
 
 ```sh
-voxmasq backend list
+voxmasq settings                      # every setting in use, defaults marked
 voxmasq backend configure voxtral-api
 voxmasq backend set voxtral-api
 voxmasq microphone set
+voxmasq correction set --engine codex
 ```
 
 See [configuration](docs/configuration.md) for the overlay style, unloading
@@ -316,10 +315,10 @@ the model while idle, notifications, and credentials, and the
   their provider during dictation and bill your account there. Voxmasq never
   saves audio to disk.
 - With correction on, the draft text, your vocabulary terms and replacement
-  targets, the phrases of your spoken instructions, and your modifiers' phrases
-  and rules go to the correction
-  engine's provider through your own pi, Claude Code, or Codex login, even with local
-  recognition. Turn correction off to keep transcripts local.
+  targets, and the phrases and prompts of your instructions go to the
+  correction engine's provider through your own pi, Claude Code, or Codex
+  login, even with local recognition. Turn correction off to keep transcripts
+  local.
 - Logs contain state and timings, not transcripts. Pasting replaces your
   clipboard with the dictation.
 - API keys are stored in private credential files, never in `config.toml`.
@@ -343,8 +342,7 @@ the model while idle, notifications, and credentials, and the
 - [CLI and service](docs/cli.md)
 - [Configuration](docs/configuration.md)
 - [Keymasq connection and bindings](docs/keymasq.md)
-- [Spoken instructions](docs/instructions.md)
-- [Modifiers](docs/modifiers.md)
+- [Instructions](docs/instructions.md)
 - [Vocabulary and training](docs/vocabulary.md)
 - [Backends, access, and privacy](docs/backends.md)
 - [Troubleshooting](docs/troubleshooting.md)
