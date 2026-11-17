@@ -215,6 +215,8 @@ INSTRUCTION_FIELDS = {
     "insert": str,
     "paste_shortcut": str,
     "paste_settle_ms": int,
+    "down_ms": int,
+    "pause_ms": int,
     "prompt": str,
     "always": bool,
     "stream": bool,
@@ -527,7 +529,7 @@ class Config:
             # A setting of its own counts too, such as a paste shortcut chosen per application.
             if not (
                 any(entry.get(key) for key in ("before", "after", "insert", "paste_shortcut"))
-                or "paste_settle_ms" in entry
+                or any(key in entry for key in ("paste_settle_ms", "down_ms", "pause_ms"))
                 or rule is not None
             ):
                 raise ValueError(f"{label} needs before, after, insert, or prompt")
@@ -540,6 +542,9 @@ class Config:
                 raise ValueError(f"{label}: paste_shortcut must look like shift+insert")
             if not 0 <= entry.get("paste_settle_ms", 0) <= 5000:
                 raise ValueError(f"{label}: paste_settle_ms must be between 0 and 5000")
+            for key in ("down_ms", "pause_ms"):
+                if not 0 <= entry.get(key, 0) <= 1000:
+                    raise ValueError(f"{label}: {key} must be between 0 and 1000")
             for key in ("before", "after"):
                 value = entry.get(key, "")
                 if len(value) > 1000 or any(unicodedata.category(c).startswith("C") for c in value):

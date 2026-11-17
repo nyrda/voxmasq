@@ -123,6 +123,16 @@ async def copy(text):
             raise RuntimeError(f"Clipboard copy failed: wl-copy exited with status {code}")
 
 
+def key_timing(config, instructions):
+    """How long Keymasq holds each key and waits after it: [keymasq]'s, or the last
+    instruction's that sets them, for applications that miss quick presses."""
+    down, pause = config.down_ms, config.pause_ms
+    for instruction in instructions:
+        down = instruction.get("down_ms", down)
+        pause = instruction.get("pause_ms", pause)
+    return down, pause
+
+
 class Output:
     """Deliver one finished transcript: stdout, the clipboard, or clipboard plus Keymasq.
 
@@ -148,6 +158,7 @@ class Output:
         insert = self.config.insert
         paste_shortcut = self.config.paste_shortcut
         settle = self.config.paste_settle_ms
+        down, pause = key_timing(self.config, instructions)
         # The last instruction that sets a value wins, as with the insert mode.
         for instruction in instructions:
             insert = instruction.get("insert", insert)
@@ -184,8 +195,8 @@ class Output:
                     "track": True,
                     "ordered": True,
                     "cancel_on_disconnect": True,
-                    "down_ms": self.config.down_ms,
-                    "pause_ms": self.config.pause_ms,
+                    "down_ms": down,
+                    "pause_ms": pause,
                 }
             )
             playback_id = response.get("playback_id")
@@ -215,6 +226,8 @@ class LiveOutput:
 
     def __init__(self, config, instructions=()):
         self.config = config
+        instructions = list(instructions)
+        self.down_ms, self.pause_ms = key_timing(config, instructions)
         self.before = "".join(i.get("before", "") for i in instructions)
         self.after = "".join(i.get("after", "") for i in instructions)
         # Whether any text was typed; a dictation that typed nothing plays no controls.
@@ -328,8 +341,8 @@ class LiveOutput:
                 "track": True,
                 "ordered": ordered,
                 "cancel_on_disconnect": True,
-                "down_ms": self.config.down_ms,
-                "pause_ms": self.config.pause_ms,
+                "down_ms": self.down_ms,
+                "pause_ms": self.pause_ms,
             }
         )
         self.playback_id = response.get("playback_id")

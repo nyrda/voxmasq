@@ -136,6 +136,22 @@ async def test_final_transcript_is_copied_then_inserted(
 
 
 @pytest.mark.asyncio
+async def test_an_instruction_can_hold_keys_longer_for_a_game(tmp_path, clipboard):
+    received = []
+    path = tmp_path / "session.sock"
+    party = {"before": "/p ", "after": "<enter>", "down_ms": 20, "pause_ms": 15}
+    async with await keymasq(path, received):
+        for instructions in ([party], [party, {"pause_ms": 5}], []):
+            output = Output(Config(keymasq={"session_socket": str(path), "down_ms": 3}))
+            try:
+                await asyncio.wait_for(output.deliver("Hi.", instructions), 2)
+            finally:
+                await output.close()
+    # The last instruction that sets one wins; without one, [keymasq]'s apply.
+    assert [(r["down_ms"], r["pause_ms"]) for r in received] == [(20, 15), (20, 5), (3, 2)]
+
+
+@pytest.mark.asyncio
 async def test_unavailable_keymasq_leaves_transcript_on_clipboard(tmp_path, clipboard):
     output = Output(Config(keymasq={"session_socket": str(tmp_path / "missing.sock")}))
     with pytest.raises(RuntimeError, match="on the clipboard"):

@@ -161,6 +161,7 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"send": {"paste_shortcut": "ctrl+"}}),
         Config(keymasq={"paste_shortcut": "v"}),
         Config(instructions={"send": {"paste_settle_ms": -1}}),
+        Config(instructions={"party": {"before": "/p ", "down_ms": 5000}}),
         # Instructions without phrases can still be chosen at start, so they are checked.
         Config(instructions={"guild": {"before": "<"}}),
         # Phrases must identify one instruction at their edge.

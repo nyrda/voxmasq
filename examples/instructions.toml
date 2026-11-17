@@ -19,9 +19,12 @@ insert = "type" # optional: paste, type, or clipboard
 [party]
 say = ["party chat"] # leave out to only choose it: voxmasq start --with party
 prompt = "Translate the text into English."
-before = "/p "
+before = "/<wait:60>p <wait:60>" # waits let the game open chat and switch to party
 after = "<enter>"
 # Games often ignore Shift+Insert, and a short wait keeps the Enter quick.
 paste_shortcut = "ctrl+v"
 paste_settle_ms = 40
+# Games read keys once a frame: hold each one at least a frame so none is lost.
+down_ms = 20
+pause_ms = 20
 # always = true # apply to every dictation without saying it

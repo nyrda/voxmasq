@@ -103,7 +103,9 @@ after = "<enter>"
 ```
 
 `before` and `after` are Keymasq controls, so `<macro:NAME>` runs a saved
-macro, which needs a Keymasq release after 0.20.0. Saved changes apply to the
+macro, which needs a Keymasq release after 0.20.0. Games often need keys held
+longer and a paste shortcut of their own, see the
+[full party chat example](docs/instructions.md#wrap-and-change-at-once). Saved changes apply to the
 next dictation without a restart, and `voxmasq instructions list` shows what
 you have. See [instructions](docs/instructions.md) for every field.
 

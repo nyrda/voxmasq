@@ -62,7 +62,8 @@ First public release.
   table can hold
   phrases, which can have a `{slot}`, Keymasq controls before and after the
   text, for example to run a saved macro (Keymasq after 0.20.0), an insert
-  mode, its own paste shortcut and settle wait, a `prompt` for the model,
+  mode, its own paste shortcut and settle wait, how long keys are held and the
+  wait after each, for games that miss quick presses, a `prompt` for the model,
   `always` to apply it to every dictation, and `stream = false` to correct
   the whole dictation in one turn. One table can combine them, such as a party
   chat instruction that translates and sends. Text a spoken prompt did not

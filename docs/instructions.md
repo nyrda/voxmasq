@@ -115,6 +115,7 @@ starting points.
 | `insert` | `"paste"`, `"type"`, or `"clipboard"` for this dictation. |
 | `paste_shortcut` | The paste key for this dictation, such as `"ctrl+v"`, in place of `[keymasq]`'s. |
 | `paste_settle_ms` | The wait after pasting before `after` controls, in place of `[keymasq]`'s. |
+| `down_ms`, `pause_ms` | How long Keymasq holds each key, and waits after it, for this dictation, in place of `[keymasq]`'s 2 ms. Raise them for a game that misses quick key presses. |
 | `prompt` | A rule the correction model follows to change the text, in plain words, up to 2000 characters. |
 | `always` | `true` applies the instruction to every dictation without saying it. Default `false`. |
 | `stream` | With a `prompt`: `false` corrects the whole dictation in one turn after you stop, instead of sentence by sentence while you speak. Default `true`. |
@@ -170,17 +171,24 @@ game's party chat, pastes with Ctrl+V, and sends:
 [party]
 say = ["party chat"]
 prompt = "Translate the text into English."
-before = "/p "
+before = "/<wait:60>p <wait:60>"
 after = "<enter>"
 paste_shortcut = "ctrl+v"
 paste_settle_ms = 40
+down_ms = 20
+pause_ms = 20
 ```
 
 Games often ignore Shift+Insert, and a short wait keeps the Enter quick,
-while other applications keep the `[keymasq]` paste settings. Lower
+while other applications keep the `[keymasq]` settings. Lower
 `paste_settle_ms` until the game sends an empty line, then raise it a little.
-If the game drops the keys right after the one that opens chat, wait a frame
-there, as in `/<wait:16>p `. For a game that ignores paste shortcuts, use
+
+A game reads the keyboard once a frame, so it can miss a key that is pressed
+and released within 2 ms, and the key that opens its chat needs a moment
+before the next one lands. Without `down_ms`, `pause_ms`, and the waits in
+`before`, World of Warcraft can drop the `p` of `/p ` and answer
+"Type '/help' for a listing of a few commands". Hold keys at least one frame,
+16 ms at 60 frames per second. For a game that ignores paste shortcuts, use
 `insert = "type"` and leave out the paste settings.
 
 ### More examples
@@ -249,8 +257,8 @@ insert = "type"
 - Applications read pasted text asynchronously, so after a paste Voxmasq
   waits `paste_settle_ms`, 150 by default, before the `after` controls. Raise
   it under `[keymasq]` if an application sends before the text arrives.
-- If several instructions set `insert`, `paste_shortcut`, or
-  `paste_settle_ms`, the last one wins.
+- If several instructions set `insert`, `paste_shortcut`,
+  `paste_settle_ms`, `down_ms`, or `pause_ms`, the last one wins.
 - Clipboard mode sends no keystrokes at all, including `before` and `after`.
 - A dictation of only instructions sends just their controls and leaves the
   clipboard unchanged.
