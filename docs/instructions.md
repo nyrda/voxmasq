@@ -75,8 +75,9 @@ voxmasq instructions restore send    # replace send.toml with the shipped one
 
 Saved changes apply to the next dictation without a restart, and a
 notification says whether they loaded. An invalid file keeps the previous
-instructions in use. `restore` writes nothing if a shipped phrase would
-collide with one of yours. Instructions added in later Voxmasq versions
+instructions in use. `restore NAME` also replaces a file that no longer
+loads, and `restore` writes nothing if a shipped phrase would collide with
+one of yours. Instructions added in later Voxmasq versions
 appear in `list` as shipped but not in your folder.
 
 ## Write your own

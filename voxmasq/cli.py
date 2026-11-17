@@ -551,6 +551,15 @@ async def dispatch(args):
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
         return await vocabulary_dispatch(args)
+    if args.command == "instructions" and args.action == "restore":
+        # Before the configuration is read, which a broken instruction file fails.
+        names = restore_instructions(args.config.parent / "instructions", args.names)
+        print(
+            f"Restored {', '.join(names)}"
+            if names
+            else "Nothing to restore: every shipped instruction is in your folder"
+        )
+        return 0
     try:
         config = load(args.config)
     except (OSError, ValueError, TypeError) as error:
@@ -579,15 +588,7 @@ async def dispatch(args):
         show_settings(config, args.config)
         return 0
     if args.command == "instructions":
-        if args.action == "restore":
-            names = restore_instructions(args.config.parent / "instructions", args.names)
-            print(
-                f"Restored {', '.join(names)}"
-                if names
-                else "Nothing to restore: every shipped instruction is in your folder"
-            )
-        else:
-            list_instructions(config, args.config)
+        list_instructions(config, args.config)
         return 0
     if args.command == "correction":
         if args.action == "show":

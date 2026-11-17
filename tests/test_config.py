@@ -706,3 +706,9 @@ async def test_instructions_command_lists_what_to_say_and_what_it_does(tmp_path,
     assert any("Shipped but not in your folder: " in line and "translate" in line for line in lines)
     assert await run(path, "instructions", "restore", "translate") == 0
     assert "translate" in load(path).instructions
+    # A file edited into something invalid is what restoring is for.
+    (folder / "send.toml").write_text("say = [")
+    with pytest.raises(ValueError, match=r"send\.toml"):
+        await run(path, "instructions", "list")
+    assert await run(path, "instructions", "restore", "send") == 0
+    assert load(path).instructions["send"]["after"] == "<enter>"

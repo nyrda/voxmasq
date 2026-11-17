@@ -245,15 +245,16 @@ def check_table(name, table, fields):
             raise ValueError(f"{name}.{key} cannot be negative")
 
 
-def load_files(folder):
-    """The instructions in a folder, one NAME.toml file each; hidden files are skipped."""
+def load_files(folder, skip=()):
+    """The instructions in a folder, one NAME.toml file each; hidden files and the
+    names in `skip` are left unread."""
     try:
         paths = sorted(folder.iterdir())
     except (FileNotFoundError, NotADirectoryError):
         return {}
     table = {}
     for path in paths:
-        if path.suffix != ".toml" or path.name.startswith("."):
+        if path.suffix != ".toml" or path.name.startswith(".") or path.stem in skip:
             continue
         try:
             with path.open("rb") as source:
@@ -630,7 +631,8 @@ def restore_instructions(folder, names=()):
             f"Voxmasq ships no instruction named {', '.join(unknown)}; "
             f"it ships {', '.join(shipped)}"
         )
-    present = load_files(folder)
+    # A file that is replaced is not read, so a broken one can be restored.
+    present = load_files(folder, skip=names)
     names = list(names) or [name for name in shipped if name not in present]
     Config(instructions={**present, **{name: shipped[name] for name in names}}).validate_instructions()
     for name in names:
