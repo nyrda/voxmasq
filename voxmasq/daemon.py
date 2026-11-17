@@ -467,9 +467,10 @@ class Daemon:
             self.preparing = asyncio.create_task(self.prepare_correction())
             stopper = asyncio.create_task(self.shutdown.wait())
             folder = self.path.parent
-            # config.toml and instructions.toml, and vocabulary.toml, which changes nothing
-            # here since each recording reads it.
-            watchers = [asyncio.create_task(self.watch(folder, ".toml", "Configuration"))]
+            # The settings file under whatever name --config gave it, instructions.toml,
+            # and vocabulary.toml, which changes nothing here since each recording reads it.
+            names = (self.path.name, ".toml")
+            watchers = [asyncio.create_task(self.watch(folder, names, "Configuration"))]
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
                 if opener in done:

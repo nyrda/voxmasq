@@ -454,13 +454,14 @@ async def test_command_line_settings_hold_through_configuration_commands(app):
 
 
 @pytest.fixture
-def watching(tmp_path, monkeypatch):
-    """A daemon over the files in tmp_path, and the notifications it shows."""
+def watching(tmp_path, monkeypatch, request):
+    """A daemon over the files in tmp_path, and the notifications it shows. The settings
+    file is config.toml unless a test names another, as `voxmasq --config` can."""
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(BackendSpec, "create", lambda spec, config: FakeBackend())
     app = daemon.Daemon(
         Config(backend="voxtral-api", notifications={"enabled": False}, overlay={"enabled": False}),
-        tmp_path / "config.toml",
+        tmp_path / getattr(request, "param", "config.toml"),
     )
     save(app.config, app.path)
     shown = []
@@ -510,6 +511,7 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("watching", ["config.toml", "voxmasq.conf"], indirect=True)
 async def test_saved_settings_apply_without_restart(tmp_path, watching):
     app, shown = watching
     backend, text = app.backend, app.path.read_text()
