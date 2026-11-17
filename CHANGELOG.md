@@ -44,7 +44,8 @@ First public release.
 - Spoken instructions at the start or end of a dictation: "send" presses
   Enter, "type" types, and "copy" only copies. Define more as
   `instructions/NAME.toml` files, for example to run a saved Keymasq macro
-  (Keymasq after 0.20.0). Saved files apply without a restart.
+  (Keymasq after 0.20.0), or to paste into a game's chat with its own paste
+  shortcut and settle wait. Saved files apply without a restart.
 - Modifiers said at the start of a dictation change the text itself through
   the correction pass: "translate to English", "clean up", "path", and
   "address" translate it, turn it into clear prose, or write it as a file
