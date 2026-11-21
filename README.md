@@ -88,12 +88,14 @@ Anna." stays text while "Good morning, send." presses Enter.
 | "path home anna projects voxmasq" | Paste `/home/anna/projects/voxmasq` |
 | "address github dot com slash nyrda" | Paste `https://github.com/nyrda` |
 
-Each instruction is one small file in `~/.config/voxmasq/instructions/`,
-which Voxmasq creates with the ones above. Edit them, delete them, or add
-your own. This `party.toml` translates what you say and posts it to a game's
-party chat, so "party chat, bin gleich da" sends `/p I'll be right there`:
+All instructions live in one file, `~/.config/voxmasq/instructions.toml`,
+one table each. Voxmasq creates it with the ones above. Edit them, delete
+them, or add your own. This one translates what you say and posts it to a
+game's party chat, so "party chat, bin gleich da" sends
+`/p I'll be right there`:
 
 ```toml
+[party]
 say = ["party chat"]
 prompt = "Translate the text into English."
 before = "/p "
@@ -101,7 +103,9 @@ after = "<enter>"
 ```
 
 `before` and `after` are Keymasq controls, so `<macro:NAME>` runs a saved
-macro, which needs a Keymasq release after 0.20.0. Saved files apply to the
+macro, which needs a Keymasq release after 0.20.0. Games often need keys held
+longer and a paste shortcut of their own, see the
+[full party chat example](docs/instructions.md#wrap-and-change-at-once). Saved changes apply to the
 next dictation without a restart, and `voxmasq instructions list` shows what
 you have. See [instructions](docs/instructions.md) for every field.
 
@@ -110,7 +114,7 @@ you have. See [instructions](docs/instructions.md) for every field.
 `voxmasq start --with NAME` applies an instruction without saying it, and
 `--no-correction` types live. Bind `voxmasq start --with type` or
 `--with clean-up` in a Keymasq profile to type or clean up in that
-application only. `always = true` in an instruction's file applies it to
+application only. `always = true` in an instruction applies it to
 every dictation. See [choices at start](docs/cli.md#choices-at-start).
 
 ## Which speech backend

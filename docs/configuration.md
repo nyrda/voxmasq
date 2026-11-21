@@ -1,9 +1,9 @@
 # Configuration
 
 Settings live in `~/.config/voxmasq/config.toml`, or under `XDG_CONFIG_HOME`
-when set. [Instructions](instructions.md) are files in the `instructions`
-folder beside it, which Voxmasq creates with the ones it ships when it is
-missing, and vocabulary is `vocabulary.toml`. The
+when set. [Instructions](instructions.md) are tables in `instructions.toml`
+beside it, which Voxmasq creates with the ones it ships when it is missing,
+and vocabulary is `vocabulary.toml`. The
 [example configuration](../examples/config.toml) lists every key with its
 default.
 
@@ -18,7 +18,7 @@ service without a restart:
   use and the notification names the problem. A change that leaves the
   backend alone, such as another correction model, keeps a loaded local model
   loaded.
-- Instruction and vocabulary files apply to the next dictation when saved.
+- `instructions.toml` and `vocabulary.toml` apply to the next dictation when saved.
 
 ```sh
 voxmasq settings             # every setting in use, with defaults marked

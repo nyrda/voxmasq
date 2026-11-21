@@ -2,7 +2,6 @@ import contextlib
 import dataclasses
 import os
 import re
-import shutil
 import stat
 import tempfile
 import tomllib
@@ -216,13 +215,23 @@ INSTRUCTION_FIELDS = {
     "insert": str,
     "paste_shortcut": str,
     "paste_settle_ms": int,
+    "down_ms": int,
+    "pause_ms": int,
     "prompt": str,
     "always": bool,
     "stream": bool,
 }
-# The instructions Voxmasq ships. They are copied into an absent instructions folder,
-# where the user edits them.
+# The instructions Voxmasq ships, one file each. An absent instructions.toml starts
+# with all of them, one table each, which the user then edits.
 DEFAULT_INSTRUCTIONS = Path(__file__).with_name("defaults")
+# The order of the tables in a new instructions.toml: those that wrap the text first.
+SHIPPED_ORDER = ("send", "type", "copy", "paste", "translate", "clean-up", "path", "address")
+INSTRUCTIONS_HEADER = """\
+# Voxmasq instructions, one table each. Say one at the start or end of a dictation,
+# or apply it with `voxmasq start --with NAME`. An instruction wraps the text with
+# keys, changes it with a prompt, or both. Saved changes apply to the next dictation.
+# `voxmasq instructions list` shows them all. See docs/instructions.md for every field.
+"""
 # Keymasq controls that read the same whatever follows: every < is closed or escaped.
 CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
 
@@ -245,16 +254,15 @@ def check_table(name, table, fields):
             raise ValueError(f"{name}.{key} cannot be negative")
 
 
-def load_files(folder, skip=()):
-    """The instructions in a folder, one NAME.toml file each; hidden files and the
-    names in `skip` are left unread."""
+def load_files(folder):
+    """The instructions in a folder, one NAME.toml file each; hidden files are skipped."""
     try:
         paths = sorted(folder.iterdir())
     except (FileNotFoundError, NotADirectoryError):
         return {}
     table = {}
     for path in paths:
-        if path.suffix != ".toml" or path.name.startswith(".") or path.stem in skip:
+        if path.suffix != ".toml" or path.name.startswith("."):
             continue
         try:
             with path.open("rb") as source:
@@ -508,22 +516,20 @@ class Config:
         return self
 
     def validate_instructions(self):
-        """Check the instruction files, which share their names and phrases."""
+        """Check the instructions, which share their names and phrases."""
         if not isinstance(self.instructions, dict) or len(self.instructions) > 64:
-            raise ValueError("Use at most 64 instruction files")
+            raise ValueError("Use at most 64 instructions")
         phrases = {}
         for name, entry in self.instructions.items():
-            label = f"instructions/{name}.toml"
+            label = f"instructions.toml [{name}]"
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
-                raise ValueError(
-                    f"Instruction file names use letters, digits, - and _: {name}.toml"
-                )
+                raise ValueError(f"Instruction names use letters, digits, - and _: [{name}]")
             check_table(label, entry, INSTRUCTION_FIELDS)
             rule = entry.get("prompt")
             # A setting of its own counts too, such as a paste shortcut chosen per application.
             if not (
                 any(entry.get(key) for key in ("before", "after", "insert", "paste_shortcut"))
-                or "paste_settle_ms" in entry
+                or any(key in entry for key in ("paste_settle_ms", "down_ms", "pause_ms"))
                 or rule is not None
             ):
                 raise ValueError(f"{label} needs before, after, insert, or prompt")
@@ -536,6 +542,9 @@ class Config:
                 raise ValueError(f"{label}: paste_shortcut must look like shift+insert")
             if not 0 <= entry.get("paste_settle_ms", 0) <= 5000:
                 raise ValueError(f"{label}: paste_settle_ms must be between 0 and 5000")
+            for key in ("down_ms", "pause_ms"):
+                if not 0 <= entry.get(key, 0) <= 1000:
+                    raise ValueError(f"{label}: {key} must be between 0 and 1000")
             for key in ("before", "after"):
                 value = entry.get(key, "")
                 if len(value) > 1000 or any(unicodedata.category(c).startswith("C") for c in value):
@@ -596,53 +605,118 @@ class Config:
         }
 
 
-def seed_instructions(folder):
-    """Create an absent instructions folder with the shipped instructions. The user owns
-    it afterwards: deleted files stay deleted, and `restore_instructions` brings them back."""
-    if folder.exists():
-        return
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    # Filled under a hidden name, so the folder never appears half written.
-    staging = Path(tempfile.mkdtemp(prefix=f".{folder.name}.", dir=folder.parent))
+def shipped_names():
+    """The names of the shipped instructions, those that wrap the text first."""
+    names = load_files(DEFAULT_INSTRUCTIONS)
+    order = {name: index for index, name in enumerate(SHIPPED_ORDER)}
+    return sorted(names, key=lambda name: (order.get(name, len(order)), name))
+
+
+def shipped_block(name):
+    """A shipped instruction as a table of instructions.toml, with the comment above it."""
+    lines = (DEFAULT_INSTRUCTIONS / f"{name}.toml").read_text().splitlines()
+    lead = 0
+    while lead < len(lines) and lines[lead].startswith("#"):
+        lead += 1
+    return "\n".join([*lines[:lead], f"[{name}]", *lines[lead:]]) + "\n"
+
+
+def read_instructions(path):
+    """The instructions in an instructions.toml, one table each."""
     try:
-        for source in sorted(DEFAULT_INSTRUCTIONS.glob("*.toml")):
-            atomic_write(staging / source.name, source.read_text())
-        # Fails if the folder appeared meanwhile; that one is kept.
-        os.rename(staging, folder)
+        with path.open("rb") as source:
+            table = tomllib.load(source)
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"{path.name}: {error}") from error
+    for name, entry in table.items():
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"{path.name}: {name} is not an instruction; start each with a [NAME] line"
+            )
+    return table
+
+
+def seed_instructions(path):
+    """Create an absent instructions.toml with the shipped instructions. The user owns
+    it afterwards: deleted tables stay deleted, and `restore_instructions` brings them
+    back."""
+    if path.exists():
+        return
+    text = "\n".join([INSTRUCTIONS_HEADER, *map(shipped_block, shipped_names())])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Written under a hidden name, so the file never appears half written.
+    fd, staging = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as target:
+            target.write(text)
+        # Fails if the file appeared meanwhile; that one is kept.
+        with contextlib.suppress(FileExistsError):
+            os.link(staging, path)
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        Path(staging).unlink(missing_ok=True)
 
 
-def load_instructions(folder):
-    """The instructions in the folder, which starts with the shipped ones. If it cannot
-    be created, as in a read-only configuration, the shipped ones apply from the package."""
+def load_instructions(path):
+    """The instructions in instructions.toml, which starts with the shipped ones. If it
+    cannot be created, as in a read-only configuration, the shipped ones apply from the
+    package."""
     with contextlib.suppress(OSError):
-        seed_instructions(folder)
-    return load_files(folder if folder.exists() else DEFAULT_INSTRUCTIONS)
+        seed_instructions(path)
+    return read_instructions(path) if path.exists() else load_files(DEFAULT_INSTRUCTIONS)
 
 
-def restore_instructions(folder, names=()):
-    """Copy shipped instructions into the folder: the named ones, replacing their files,
-    or without names each one that is missing. Return the names written; nothing is
+def restore_instructions(path, names=()):
+    """Put shipped instructions into instructions.toml: the named ones, replacing their
+    tables in place, or without names each one that is missing, added at the end. The
+    rest of the file keeps its comments and layout. Return the names written; nothing is
     written when the result would not be valid, such as two instructions sharing a phrase."""
     shipped = load_files(DEFAULT_INSTRUCTIONS)
     if unknown := [name for name in names if name not in shipped]:
         raise ValueError(
             f"Voxmasq ships no instruction named {', '.join(unknown)}; "
-            f"it ships {', '.join(shipped)}"
+            f"it ships {', '.join(shipped_names())}"
         )
-    # A file that is replaced is not read, so a broken one can be restored.
-    present = load_files(folder, skip=names)
-    names = list(names) or [name for name in shipped if name not in present]
-    Config(instructions={**present, **{name: shipped[name] for name in names}}).validate_instructions()
+    try:
+        document = tomlkit.parse(path.read_text())
+    except FileNotFoundError:
+        document = tomlkit.document()
+    except TOMLKitError as error:
+        raise ValueError(
+            f"{path.name} is not valid TOML, so nothing was restored: {error}"
+        ) from error
+    present = document.unwrap()
+    names = list(dict.fromkeys(names)) or [n for n in shipped_names() if n not in present]
+    if not names:
+        return []
+    Config(
+        instructions={**present, **{name: shipped[name] for name in names}}
+    ).validate_instructions()
+    added = []
     for name in names:
-        atomic_write(folder / f"{name}.toml", (DEFAULT_INSTRUCTIONS / f"{name}.toml").read_text())
+        if name not in document:
+            added.append(shipped_block(name).rstrip("\n"))
+            continue
+        # The blank lines and comments that end the old table lead into the next one,
+        # so they stay. The comment above the table stays too.
+        old, tail = document[name], []
+        body = getattr(getattr(old, "value", None), "body", [])
+        while body and _trivia(body[-1][1]):
+            tail.insert(0, body.pop())
+        document[name] = tomlkit.parse(shipped_block(name))[name]
+        new = document[name].value.body
+        while new and _trivia(new[-1][1]) and tail:
+            new.pop()
+        new.extend(tail)
+    text = tomlkit.dumps(document).rstrip("\n")
+    text = "\n\n".join(part for part in (text, *added) if part) + "\n"
+    atomic_write(path, text)
     return names
 
 
 def load(path=None):
     path = path or config_path()
-    instructions = load_instructions(path.parent / "instructions")
+    instructions = load_instructions(path.parent / "instructions.toml")
     if not path.exists():
         return Config(instructions=instructions).validate()
     try:

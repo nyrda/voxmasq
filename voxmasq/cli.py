@@ -113,7 +113,9 @@ def parser():
         "instructions", help="List instructions and restore the ones Voxmasq ships"
     ).add_subparsers(dest="action", required=True)
     i.add_parser("list", help="Show every instruction, what to say, and what it does")
-    s = i.add_parser("restore", help="Put shipped instructions back: the named ones, or all missing")
+    s = i.add_parser(
+        "restore", help="Put shipped instructions back: the named ones, or all missing"
+    )
     s.add_argument("names", nargs="*", metavar="NAME")
     sub.add_parser("settings", help="Show every setting in use, with defaults marked")
     v = sub.add_parser("vocabulary", help="Manage corrections and train vocabulary").add_subparsers(
@@ -188,8 +190,7 @@ def configure_fields(config, name, assignments=()):
     config.validate()
     # Only what differs from the defaults is kept, so the file holds what was chosen.
     defaults = {
-        key: str(credential_path(name)) if f.secret else f.default
-        for key, f in spec.fields.items()
+        key: str(credential_path(name)) if f.secret else f.default for key, f in spec.fields.items()
     }
     config.backends[name] = {k: v for k, v in options.items() if v != defaults[k]}
     if not config.backends[name]:
@@ -266,9 +267,7 @@ async def apply_config(
                         key_path.unlink(missing_ok=True)
 
 
-async def _apply_config(
-    config, path, *, backend_name=None, staged, backend=True, restart=False
-):
+async def _apply_config(config, path, *, backend_name=None, staged, backend=True, restart=False):
     config.validate()
     request = {
         "command": "configure",
@@ -349,9 +348,15 @@ def describe(entry):
     if "paste_shortcut" in entry:
         does.append(f"pastes with {entry['paste_shortcut']}")
     elif "insert" in entry:
-        does.append({"paste": "pastes", "type": "types", "clipboard": "only copies"}[entry["insert"]])
+        does.append(
+            {"paste": "pastes", "type": "types", "clipboard": "only copies"}[entry["insert"]]
+        )
     if "paste_settle_ms" in entry:
         does.append(f"waits {entry['paste_settle_ms']} ms after pasting")
+    if "down_ms" in entry or "pause_ms" in entry:
+        timing = [f"holds keys {entry['down_ms']} ms"] if "down_ms" in entry else []
+        timing += [f"{entry['pause_ms']} ms apart"] if "pause_ms" in entry else []
+        does.append(", ".join(timing))
     if "prompt" in entry:
         rule = " ".join(entry["prompt"].split())
         does.append("prompt: " + (rule if len(rule) <= 72 else rule[:71] + "…"))
@@ -359,11 +364,13 @@ def describe(entry):
 
 
 def list_instructions(config, path):
-    folder = path.parent / "instructions"
+    file = path.parent / "instructions.toml"
     rows = [("NAME", "SAY", "DOES")]
     rows += [(name, *describe(entry)) for name, entry in config.catalog().items()]
     # The first columns fit their content, up to a limit; the last takes the rest.
-    widths = [min(max(len(row[column]) for row in rows), limit) for column, limit in ((0, 32), (1, 44))]
+    widths = [
+        min(max(len(row[column]) for row in rows), limit) for column, limit in ((0, 32), (1, 44))
+    ]
     for row in rows:
         cells = [
             text if len(text) <= size else text[: size - 1] + "…"
@@ -371,15 +378,15 @@ def list_instructions(config, path):
         ]
         print("  ".join(cell.ljust(size) for cell, size in zip(cells, widths, strict=True)), row[2])
     print()
-    if folder.is_dir():
-        print(f"Each is a file: {folder}/NAME.toml")
+    if file.is_file():
+        print(f"Each is a [NAME] table in {file}")
     else:
-        print(f"These ship with Voxmasq; {folder} could not be created to hold your own.")
+        print(f"These ship with Voxmasq. {file} could not be created to hold your own.")
     print("Apply one without saying it: voxmasq start --with NAME")
     missing = [name for name in load_files(DEFAULT_INSTRUCTIONS) if name not in config.instructions]
     if missing:
         print(
-            f"Shipped but not in your folder: {', '.join(missing)}. "
+            f"Shipped but not in your file: {', '.join(missing)}. "
             "Add them with `voxmasq instructions restore`."
         )
 
@@ -564,11 +571,11 @@ async def dispatch(args):
         return await vocabulary_dispatch(args)
     if args.command == "instructions" and args.action == "restore":
         # Before the configuration is read, which a broken instruction file fails.
-        names = restore_instructions(args.config.parent / "instructions", args.names)
+        names = restore_instructions(args.config.parent / "instructions.toml", args.names)
         print(
             f"Restored {', '.join(names)}"
             if names
-            else "Nothing to restore: every shipped instruction is in your folder"
+            else "Nothing to restore: every shipped instruction is in your file"
         )
         return 0
     try:

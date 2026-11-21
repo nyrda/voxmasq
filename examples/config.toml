@@ -66,9 +66,9 @@ speed = "fast" # OpenAI service tier for pi's OpenAI models and Codex: standard,
 timeout_seconds = 20 # 1-300; on timeout, chunks not yet corrected are delivered as drafted
 
 # Instructions, such as "send" at the end or "translate to English" at the
-# start, are files in the instructions folder next to this one, one NAME.toml
-# each. Voxmasq creates the folder with the ones it ships. Run
-# `voxmasq instructions list` to see them, and see docs/instructions.md.
+# start, are tables in instructions.toml next to this file. Voxmasq creates it
+# with the ones it ships. Run `voxmasq instructions list` to see them, and see
+# docs/instructions.md.
 
 # Recording overlay; needs a compositor with wlr-layer-shell (not GNOME).
 [overlay]

@@ -24,23 +24,21 @@ def test_generic_backend_config_roundtrip(tmp_path):
             "guild": {"say": ["guild chat"], "at": "start", "before": "<macro:G>", "insert": "type"}
         },
     )
-    folder = tmp_path / "instructions"
-    folder.mkdir()
-    (folder / "guild.toml").write_text(
-        'say = ["guild chat"]\nat = "start"\nbefore = "<macro:G>"\ninsert = "type"\n'
+    (tmp_path / "instructions.toml").write_text(
+        '[guild]\nsay = ["guild chat"]\nat = "start"\nbefore = "<macro:G>"\ninsert = "type"\n'
     )
     path = tmp_path / "config.toml"
     save(config, path)
     assert load(path) == config
     assert path.stat().st_mode & 0o777 == 0o600
-    # Instructions live only in their own files.
+    # Instructions live only in their own file.
     assert "instructions" not in tomllib.loads(path.read_text())
 
 
 SHIPPED = {"send", "type", "copy", "paste", "translate", "clean-up", "path", "address"}
 
 
-def test_absent_instructions_folder_starts_with_the_shipped_files(tmp_path, monkeypatch):
+def test_absent_instructions_file_starts_with_the_shipped_ones(tmp_path, monkeypatch):
     # Packaged files are read-only, as in the Nix store.
     packaged = tmp_path / "packaged"
     shutil.copytree(settings.DEFAULT_INSTRUCTIONS, packaged)
@@ -48,48 +46,74 @@ def test_absent_instructions_folder_starts_with_the_shipped_files(tmp_path, monk
         file.chmod(0o444)
     monkeypatch.setattr(settings, "DEFAULT_INSTRUCTIONS", packaged)
     path = tmp_path / "home" / "config.toml"
-    folder = path.parent / "instructions"
+    file = path.parent / "instructions.toml"
     assert set(load(path).instructions) == SHIPPED
-    # The copies belong to the user: deleted ones stay deleted, until restored.
-    assert all(file.stat().st_mode & 0o200 for file in folder.iterdir())
-    (folder / "path.toml").unlink()
-    (folder / "send.toml").write_text('say = ["over"]\nat = "end"\nafter = "<enter>"\n')
+    # The copy belongs to the user, and those that wrap the text come first.
+    assert file.stat().st_mode & 0o777 == 0o600
+    assert list(load(path).instructions)[:2] == ["send", "type"]
+    assert file.read_text().startswith(settings.INSTRUCTIONS_HEADER)
+    # Deleted tables stay deleted, until restored.
+    text = file.read_text()
+    text = text.replace(settings.shipped_block("path"), "").replace(
+        'say = ["send"]', 'say = ["over"]'
+    )
+    file.write_text(text)
     assert set(load(path).instructions) == SHIPPED - {"path"}
-    assert restore_instructions(folder) == ["path"]
+    assert restore_instructions(file) == ["path"]
     assert load(path).instructions["send"]["say"] == ["over"]
-    # Naming one replaces the edited file.
-    assert restore_instructions(folder, ["send"]) == ["send"]
+    # Naming one replaces its edited table.
+    assert restore_instructions(file, ["send"]) == ["send"]
     assert load(path).instructions["send"]["say"] == ["send"]
-    for file in folder.iterdir():
-        file.unlink()
+    file.write_text("# Nothing yet.\n")
     assert load(path).instructions == {}
     # A configuration folder that cannot be written still gets the shipped ones.
-    shutil.rmtree(folder)
+    file.unlink()
     path.parent.chmod(0o500)
     try:
         assert set(load(path).instructions) == SHIPPED
     finally:
         path.parent.chmod(0o700)
-    assert not folder.exists()
+    assert not file.exists()
 
 
-def test_restoring_never_breaks_a_working_folder(tmp_path):
-    folder = tmp_path / "instructions"
-    folder.mkdir()
-    (folder / "web.toml").write_text('say = ["address"]\nbefore = "x"\n')
+def test_restoring_keeps_the_rest_of_the_file(tmp_path):
+    file = tmp_path / "instructions.toml"
+    text = (
+        '# My instructions.\n\n# Sends it.\n[send]\nsay = ["send it"]\nat = "end"\n'
+        'after = "<enter>"\n\n# Party chat.\n[to_party]\nbefore = "/p "\n'
+    )
+    file.write_text(text)
+    assert restore_instructions(file, ["send"]) == ["send"]
+    assert file.read_text() == text.replace("send it", "send")
+    # Missing ones are added at the end, each with its comment.
+    assert "copy" in restore_instructions(file)
+    assert file.read_text().startswith(text.replace("send it", "send"))
+    assert '\n\n# "Copy, good morning"' in file.read_text()
+
+
+def test_restoring_never_breaks_a_working_file(tmp_path):
+    file = tmp_path / "instructions.toml"
+    file.write_text('[web]\nsay = ["address"]\nbefore = "x"\n')
     # The shipped address instruction is said with the same phrase.
     with pytest.raises(ValueError, match="share the phrase"):
-        restore_instructions(folder)
-    assert [file.name for file in folder.iterdir()] == ["web.toml"]
+        restore_instructions(file)
+    assert file.read_text() == '[web]\nsay = ["address"]\nbefore = "x"\n'
     with pytest.raises(ValueError, match="ships no instruction named web"):
-        restore_instructions(folder, ["web"])
+        restore_instructions(file, ["web"])
+    # A file that is not TOML cannot be edited table by table.
+    file.write_text("[send\n")
+    with pytest.raises(ValueError, match="nothing was restored"):
+        restore_instructions(file, ["send"])
+    assert file.read_text() == "[send\n"
 
 
 @pytest.mark.parametrize(
     ("name", "text", "error"),
     [
         ("config.toml", '[instructions.send]\nsay = ["over"]\n', "Unknown top-level"),
-        ("instructions/guild.toml", "say = [", "guild.toml"),
+        ("instructions.toml", "[guild]\nsay = [", "instructions.toml"),
+        # Every instruction is a table.
+        ("instructions.toml", 'say = ["guild chat"]\n', "say is not an instruction"),
     ],
 )
 def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, error):
@@ -137,6 +161,7 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"send": {"paste_shortcut": "ctrl+"}}),
         Config(keymasq={"paste_shortcut": "v"}),
         Config(instructions={"send": {"paste_settle_ms": -1}}),
+        Config(instructions={"party": {"before": "/p ", "down_ms": 5000}}),
         # Instructions without phrases can still be chosen at start, so they are checked.
         Config(instructions={"guild": {"before": "<"}}),
         # Phrases must identify one instruction at their edge.
@@ -566,7 +591,9 @@ def test_saving_keeps_the_comments_and_layout_of_what_did_not_change(tmp_path):
     config.correction = {"engine": "claude", "timeout_seconds": 30}
     config.backends["muse-api"] = {"sample_rate": 16000}
     save(config, path)
-    assert path.read_text() == """\
+    assert (
+        path.read_text()
+        == """\
 # My settings.
 backend = "voxtral-api" # the EU one
 output = "stdout"
@@ -586,6 +613,7 @@ timeout_seconds = 30
 [overlay]
 style = "wave"
 """
+    )
 
 
 @pytest.mark.parametrize(
@@ -655,7 +683,9 @@ async def test_correction_command_changes_the_engine_and_its_settings(tmp_path, 
     assert await run(path, "correction", "set", "--engine", "claude", "--speed", "standard") == 0
     assert load(path).correction == {"engine": "claude", "speed": "standard"}
     assert 'model = "claude-sonnet-5-5" # default' in capsys.readouterr().out
-    assert await run(path, "correction", "set", "--model", "claude-opus-5-5", "--timeout", "30") == 0
+    assert (
+        await run(path, "correction", "set", "--model", "claude-opus-5-5", "--timeout", "30") == 0
+    )
     assert await run(path, "correction", "set", "--speed", "default") == 0
     assert await run(path, "correction", "off") == 0
     assert load(path).correction == {
@@ -681,7 +711,10 @@ async def test_settings_command_prints_every_setting_in_use(tmp_path, capsys):
     printed = tomllib.loads(out)
     assert printed["correction"]["model"] == "gpt-6.1-terra"
     assert printed["backends"] == {
-        "voxtral-api": {"api_key_file": printed["backends"]["voxtral-api"]["api_key_file"], "region": "eu"}
+        "voxtral-api": {
+            "api_key_file": printed["backends"]["voxtral-api"]["api_key_file"],
+            "region": "eu",
+        }
     }
     assert 'paste_shortcut = "shift+insert" # default' in out
     assert 'engine = "codex"\n' in out
@@ -690,11 +723,10 @@ async def test_settings_command_prints_every_setting_in_use(tmp_path, capsys):
 @pytest.mark.asyncio
 async def test_instructions_command_lists_what_to_say_and_what_it_does(tmp_path, capsys):
     path = tmp_path / "config.toml"
-    folder = tmp_path / "instructions"
-    folder.mkdir()
-    (folder / "send.toml").write_text('say = ["send"]\nat = "end"\nafter = "<enter>"\n')
-    (folder / "party.toml").write_text(
-        'before = "/p "\npaste_shortcut = "ctrl+v"\nprompt = "Translate into English."\n'
+    file = tmp_path / "instructions.toml"
+    file.write_text(
+        '[send]\nsay = ["send"]\nat = "end"\nafter = "<enter>"\n\n'
+        '[party]\nbefore = "/p "\npaste_shortcut = "ctrl+v"\nprompt = "Translate into English."\n'
         "always = true\n"
     )
     assert await run(path, "instructions", "list") == 0
@@ -703,12 +735,12 @@ async def test_instructions_command_lists_what_to_say_and_what_it_does(tmp_path,
     assert (
         'party always before: "/p ", pastes with ctrl+v, prompt: Translate into English.' in lines
     )
-    assert any("Shipped but not in your folder: " in line and "translate" in line for line in lines)
+    assert any("Shipped but not in your file: " in line and "translate" in line for line in lines)
     assert await run(path, "instructions", "restore", "translate") == 0
     assert "translate" in load(path).instructions
-    # A file edited into something invalid is what restoring is for.
-    (folder / "send.toml").write_text("say = [")
-    with pytest.raises(ValueError, match=r"send\.toml"):
+    # An instruction edited into something invalid is what restoring is for.
+    file.write_text(file.read_text().replace('say = ["send"]', 'say = "send"'))
+    with pytest.raises(ValueError, match=r"\[send\]"):
         await run(path, "instructions", "list")
     assert await run(path, "instructions", "restore", "send") == 0
     assert load(path).instructions["send"]["after"] == "<enter>"

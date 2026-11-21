@@ -1,7 +1,5 @@
 # "clean up, so I was, um, thinking that we we could fix this"
 # pastes "I was thinking that we could fix this."
-# Voxmasq put this file in your instructions folder. Edit it, delete it, or add your
-# own beside it; saved changes apply to the next dictation. See docs/instructions.md.
 say = ["clean up", "fix the grammar"]
 prompt = "Rewrite the text as clear, correct prose: fix grammar, false starts, repeated words, and filler words. Keep the meaning, tone, and language, and add nothing."
 # always = true # clean up every dictation without saying it

@@ -16,8 +16,8 @@ insert = "paste" # or "type" or "clipboard"; with correction on
 paste_shortcut = "shift+insert" # with correction on
 paste_settle_ms = 150 # wait after pasting before instruction controls
 ordered = true # live typing of append-only backends
-down_ms = 2
-pause_ms = 2
+down_ms = 2 # how long each key is held
+pause_ms = 2 # the wait after each key
 ```
 
 Voxmasq delivers text in one of two modes:
@@ -147,8 +147,9 @@ final text in the same request, or choose the insert mode for one dictation.
 After a paste, Voxmasq waits `paste_settle_ms`, 150 by default, before the
 controls that follow, because applications read pasted text asynchronously.
 Raise it if an application sends before the text arrives. An instruction can
-set its own `paste_shortcut` and `paste_settle_ms`, for example Ctrl+V and a
-shorter wait for one game's chat. Clipboard mode sends no keystrokes,
+set its own `paste_shortcut`, `paste_settle_ms`, `down_ms`, and `pause_ms`, for
+example Ctrl+V, a shorter wait, and keys held long enough for one game's chat
+to see them. Clipboard mode sends no keystrokes,
 including instruction controls.
 
 ## Live typing

@@ -1,5 +1,3 @@
 # "Type out, good morning" types the text key by key instead of pasting it.
-# Voxmasq put this file in your instructions folder. Edit it, delete it, or add your
-# own beside it; saved changes apply to the next dictation. See docs/instructions.md.
 say = ["type", "type out"]
 insert = "type"
