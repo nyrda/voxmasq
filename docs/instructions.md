@@ -171,10 +171,10 @@ game's party chat, pastes with Ctrl+V, and sends:
 [party]
 say = ["party chat"]
 prompt = "Translate the text into English."
-before = "/<wait:60>p <wait:60>"
+before = "/<wait:110>p <wait:60>"
 after = "<enter>"
 paste_shortcut = "ctrl+v"
-paste_settle_ms = 40
+paste_settle_ms = 60
 down_ms = 20
 pause_ms = 20
 ```
@@ -188,8 +188,16 @@ and released within 2 ms, and the key that opens its chat needs a moment
 before the next one lands. Without `down_ms`, `pause_ms`, and the waits in
 `before`, World of Warcraft can drop the `p` of `/p ` and answer
 "Type '/help' for a listing of a few commands". Hold keys at least one frame,
-16 ms at 60 frames per second. For a game that ignores paste shortcuts, use
-`insert = "type"` and leave out the paste settings.
+16 ms at 60 frames per second. Opening chat with `/` takes longer when frames
+slow down in busy scenes: 110 ms after it was reliable in World of Warcraft
+at 120 frames per second, where 60 ms was not. For a game that ignores paste
+shortcuts, use `insert = "type"` and leave out the paste settings.
+
+A game key that opens the chat on the right channel avoids typing the
+channel at all. In World of Warcraft, a macro with the line
+`/run ChatFrame_OpenChat("/p ")`, bound to an unused key such as Ctrl+F12,
+opens party chat in one press, so `before = "<shortcut:ctrl+f12><wait:50>"`
+replaces typing `/p `. Only the wait for the chat box to open remains.
 
 ### More examples
 
