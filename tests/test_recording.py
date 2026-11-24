@@ -412,6 +412,33 @@ async def test_instructions_chosen_or_always_on_count_as_said_first(
     assert delivered == expected
 
 
+@pytest.mark.asyncio
+async def test_a_spoken_discard_drops_the_text_and_every_instruction(tmp_path, delivered):
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        backend.emit("Pull the bore, send, scratch that.")
+        return {}
+
+    backend.finish = finish
+    party = {"before": "/p ", "after": "<enter>"}
+    scratch = {"say": ["scratch that"], "at": "end", "discard": True}
+    config, chosen = Config(
+        keymasq={"session_socket": "/unused"},
+        correction={"timeout_seconds": 2},
+        instructions={**SHIPPED, "party": party, "scratch": scratch},
+    ).choose(["party"])
+    result = await record(
+        config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, chosen=chosen
+    )
+    # Nothing is copied, and neither the chosen party chat keys nor the spoken Enter play.
+    assert delivered == []
+    assert result["discarded"] is True and result["instructions"] == ["send", "scratch"]
+
+
 TYPED = [("keymasq", "<macro:P>Hello"), ("keymasq", "<enter>")]
 
 

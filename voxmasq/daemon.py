@@ -134,7 +134,9 @@ class Daemon:
             if result.get("correction_error"):
                 print(f"Voxmasq: correction skipped: {result['correction_error']}", file=sys.stderr)
             if self.indicator and sink is None:
-                if config.output != "keymasq":
+                if result.get("discarded"):
+                    done = "Discarded"
+                elif config.output != "keymasq":
                     done = "Done"
                 elif config.corrector() is None:
                     done = "Typed"  # typed live while recording

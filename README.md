@@ -105,7 +105,10 @@ after = "<enter>"
 `before` and `after` are Keymasq controls, so `<macro:NAME>` runs a saved
 macro, which needs a Keymasq release after 0.20.0. Games often need keys held
 longer and a paste shortcut of their own, see the
-[full party chat example](docs/instructions.md#wrap-and-change-at-once). Saved changes apply to the
+[full party chat example](docs/instructions.md#wrap-and-change-at-once). To take
+back a dictation that sends itself, an instruction with `discard = true`, said
+as "scratch that" at the end, drops it, see
+[discard a dictation](docs/instructions.md#discard-a-dictation). Saved changes apply to the
 next dictation without a restart, and `voxmasq instructions list` shows what
 you have. See [instructions](docs/instructions.md) for every field.
 

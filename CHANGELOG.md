@@ -66,8 +66,11 @@ First public release.
   wait after each, for games that miss quick presses, a `prompt` for the model,
   `always` to apply it to every dictation, and `stream = false` to correct
   the whole dictation in one turn. One table can combine them, such as a party
-  chat instruction that translates and sends. Text a spoken prompt did not
-  fully reach is only copied. Saved changes apply without a restart.
+  chat instruction that translates and sends. An instruction with
+  `discard = true`, such as "scratch that" said at the end, drops the
+  dictation: nothing is copied or sent, not even the keys of other
+  instructions. Text a spoken prompt did not fully reach is only copied. Saved
+  changes apply without a restart.
 - `voxmasq start --with NAME` and `toggle --with NAME` apply instructions to
   one dictation as if said first, such as `--with type` or `--with clean-up`,
   `--with translate:language=English` fills a slot, and `--correction` or

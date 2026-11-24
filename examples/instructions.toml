@@ -28,3 +28,10 @@ paste_settle_ms = 60
 down_ms = 20
 pause_ms = 20
 # always = true # apply to every dictation without saying it
+
+# Drops the dictation. "pull the boss, scratch that" sends nothing, not even
+# the keys of party chat chosen with --with. Only said, never chosen or always on.
+[scratch]
+say = ["scratch that"]
+at = "end"
+discard = true

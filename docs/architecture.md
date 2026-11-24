@@ -497,7 +497,9 @@ instruction that sets `insert` chooses paste, type, or clipboard; clipboard send
 nothing to Keymasq. A dictation of only instructions sends just their controls
 and leaves the clipboard unchanged. Instructions with `always = true` and
 those chosen at start count as said first, in that order, and one that is
-also spoken applies once. Result metrics add `instructions`, the names of the
+also spoken applies once. A spoken instruction with `discard = true` drops
+the text and every instruction, so nothing is copied or sent, and the result
+metrics add `discarded`. Result metrics add `instructions`, the names of the
 spoken instructions in spoken order, and `insert`, the mode used for nonempty
 text.
 
