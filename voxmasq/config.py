@@ -220,6 +220,7 @@ INSTRUCTION_FIELDS = {
     "prompt": str,
     "always": bool,
     "stream": bool,
+    "discard": bool,
 }
 # The instructions Voxmasq ships, one file each. An absent instructions.toml starts
 # with all of them, one table each, which the user then edits.
@@ -380,6 +381,8 @@ class Config:
             raise ValueError(
                 f"Unknown instruction: {', '.join(unknown)}; `voxmasq instructions list` shows them"
             )
+        if dropped := [name for name in names if table[name].get("discard")]:
+            raise ValueError(f"A discard is only said, not chosen: {', '.join(dropped)}")
         instructions = dict(self.instructions)
         for name, given in values.items():
             rule = table[name].get("prompt", "")
@@ -527,12 +530,24 @@ class Config:
             check_table(label, entry, INSTRUCTION_FIELDS)
             rule = entry.get("prompt")
             # A setting of its own counts too, such as a paste shortcut chosen per application.
-            if not (
-                any(entry.get(key) for key in ("before", "after", "insert", "paste_shortcut"))
-                or any(key in entry for key in ("paste_settle_ms", "down_ms", "pause_ms"))
-                or rule is not None
-            ):
-                raise ValueError(f"{label} needs before, after, insert, or prompt")
+            acts = [
+                key
+                for key in ("before", "after", "insert", "paste_shortcut")
+                if entry.get(key)
+            ] + [
+                key
+                for key in ("paste_settle_ms", "down_ms", "pause_ms", "prompt", "stream")
+                if key in entry
+            ]
+            if entry.get("discard"):
+                # Dropping the dictation leaves nothing to wrap or change, and it only
+                # makes sense when said: chosen or always on, it would drop everything.
+                if acts:
+                    raise ValueError(f"{label}: discard cannot be combined with {acts[0]}")
+                if entry.get("always") or not entry.get("say"):
+                    raise ValueError(f"{label}: discard needs say and cannot be always")
+            elif not acts:
+                raise ValueError(f"{label} needs before, after, insert, prompt, or discard")
             at = entry.get("at", "start")
             if at not in {"start", "end"}:
                 raise ValueError(f"{label}: at must be start or end")

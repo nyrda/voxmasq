@@ -119,9 +119,10 @@ starting points.
 | `prompt` | A rule the correction model follows to change the text, in plain words, up to 2000 characters. |
 | `always` | `true` applies the instruction to every dictation without saying it. Default `false`. |
 | `stream` | With a `prompt`: `false` corrects the whole dictation in one turn after you stop, instead of sentence by sentence while you speak. Default `true`. |
+| `discard` | `true` drops the dictation when the instruction is said. See [discard a dictation](#discard-a-dictation). |
 
 An instruction needs at least one thing to do: `before`, `after`, `insert`,
-a paste setting, or `prompt`. Every other field is optional.
+a paste setting, `prompt`, or `discard`. Every other field is optional.
 
 `before` and `after` use Keymasq's
 [type macro syntax](https://github.com/nyrda/keymasq/blob/master/docs/macros.md#type-macro-inline-controls),
@@ -198,6 +199,30 @@ channel at all. In World of Warcraft, a macro with the line
 `/run ChatFrame_OpenChat("/p ")`, bound to an unused key such as Ctrl+F12,
 opens party chat in one press, so `before = "<shortcut:ctrl+f12><wait:50>"`
 replaces typing `/p `. Only the wait for the chat box to open remains.
+
+### Discard a dictation
+
+An instruction with `discard = true` throws the dictation away when you say
+it. Nothing is copied or sent, not even the keys of instructions chosen with
+`--with`, said, or always on:
+
+```toml
+# "pull the boss, scratch that" sends nothing.
+[scratch]
+say = ["scratch that"]
+at = "end"
+discard = true
+```
+
+This is the quick way out of a dictation that sends itself, such as the
+party chat instruction above bound to a push-to-talk key. When you misspeak,
+or the overlay shows a misheard word, say "scratch that" before you let go.
+The overlay then says Discarded. `voxmasq cancel` does the same from a key.
+
+A discard is only said: it takes `say`, and no other field that acts, nor
+`always`, and `--with` rejects it. Like every spoken instruction it needs the
+correction pass. Pick a phrase you would never end a real message with,
+because a match drops the message without asking.
 
 ### More examples
 

@@ -340,7 +340,7 @@ def describe(entry):
         said += " at the end"
     if entry["always"]:
         said = "always" + (f", or {said}" if said else "")
-    does = []
+    does = ["discards the dictation"] if entry.get("discard") else []
     if entry.get("before"):
         does.append(f"before: {json.dumps(entry['before'], ensure_ascii=False)}")
     if entry.get("after"):

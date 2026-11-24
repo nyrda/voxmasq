@@ -195,6 +195,10 @@ async def record(
                     # A prompt that missed part of the text, such as half a translation,
                     # must not reach the application; the text is only copied.
                     chosen.append({"insert": "clipboard"})
+                if any(actions[name].get("discard") for name in spoken if name in actions):
+                    # Nothing is copied or sent, not even the chosen instructions' keys.
+                    metrics["discarded"] = True
+                    text, chosen, preset = "", [], {}
             if text or chosen:
                 chosen = [*preset.values(), *chosen]
             state("draining")

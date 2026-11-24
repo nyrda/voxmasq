@@ -192,6 +192,11 @@ async def test_notifications_follow_recording_completion_and_cancellation(app, m
             {"insert": "clipboard", "instructions": ["guild", "send"]},
             ("done", "Copied · guild, send"),
         ),
+        (
+            {},
+            {"discarded": True, "instructions": ["scratch"]},
+            ("done", "Discarded · scratch"),
+        ),
         # Keystroke-only instructions insert no text.
         ({}, {"instructions": ["send"]}, ("done", "Done · send")),
     ],

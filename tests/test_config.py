@@ -164,6 +164,11 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"party": {"before": "/p ", "down_ms": 5000}}),
         # Instructions without phrases can still be chosen at start, so they are checked.
         Config(instructions={"guild": {"before": "<"}}),
+        # A discard is only said, and leaves nothing to wrap or change.
+        Config(instructions={"scratch": {"discard": True}}),
+        Config(instructions={"scratch": {"say": ["scratch that"], "discard": True, "always": True}}),
+        Config(instructions={"scratch": {"say": ["scratch that"], "discard": True, "after": "x"}}),
+        Config(instructions={"scratch": {"say": ["scratch that"], "discard": False}}),
         # Phrases must identify one instruction at their edge.
         Config(
             instructions={
