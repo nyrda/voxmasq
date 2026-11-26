@@ -287,3 +287,36 @@ async def test_a_dictation_released_from_capture_is_still_never_delivered(
             assert delivered == []
         finally:
             await events.close()
+
+
+@pytest.mark.asyncio
+async def test_settings_wait_for_a_running_text_correction(tmp_path, monkeypatch):
+    """A changed correction engine must not retire the one a text correction uses."""
+    release = asyncio.Event()
+
+    async def slow(config, text, **kwargs):
+        await release.wait()
+        return {"text": text}
+
+    monkeypatch.setattr(daemon, "correct_text", slow)
+    async with serving(tmp_path, monkeypatch) as app:
+        prepared = []
+
+        async def prepare(previous=None):
+            prepared.append(app.config.value("correction", "engine"))
+
+        monkeypatch.setattr(app, "prepare_correction", prepare)
+        correcting = asyncio.create_task(client.request("correct", text="hello"))
+        await until(lambda: app.correcting)
+        with pytest.raises(client.Error) as busy:
+            await client.request("backend", backend="qwen-local")
+        assert busy.value.code == "busy"
+        changed = Config(**{**app.config.as_dict(), "correction": {"engine": "claude"}})
+        save(changed, app.path)
+        reloading = asyncio.create_task(app.reload())
+        await asyncio.sleep(0.5)
+        assert prepared == [] and not reloading.done()
+        release.set()
+        assert (await correcting)["text"] == "hello"
+        await asyncio.wait_for(reloading, 2)
+        assert prepared and prepared[-1] == "claude"

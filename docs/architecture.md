@@ -524,7 +524,9 @@ The engine's provider receives the text. The daemon refuses it with `busy`
 during a dictation, training, a backend switch, or another text correction. A
 dictation started while it runs is not delayed, and the two run side by side.
 A Codex correction uses the daemon's running app server, as a dictation
-would. pi and Claude Code start a session for the request, as every dictation
+would. While it runs, saved settings wait to apply until it finishes, and
+`backend` or `configure` is refused with `busy`, so a changed engine cannot
+stop the app server it uses. pi and Claude Code start a session for the request, as every dictation
 does, and read the provider's cached prompt while it is warm. The daemon
 bounds the request at twice the correction's `timeout_seconds` plus 10
 seconds.

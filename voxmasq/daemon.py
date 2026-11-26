@@ -435,7 +435,9 @@ class Daemon:
                     self.loaded = saved
                     return changed
                 running = self.active is not None and not self.active.done()
-                if not (running or self.training or self.state in {"starting", "switching"}):
+                # A text correction keeps the engine it started with, like a recording.
+                busy = running or self.training or self.correcting
+                if not (busy or self.state in {"starting", "switching"}):
                     # Noted first, so a file that cannot be applied is reported once.
                     self.loaded = saved
                     await self.configure(config, persist=False, restart=False)
@@ -635,16 +637,21 @@ class Daemon:
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
             raise ValueError("with must be a list of instruction names")
         self.correcting = True
-        try:
+
+        async def run():
+            # A preparation still running may retire the engine this correction uses.
+            # New ones wait until it finishes: see reload and configure.
+            if self.preparing:
+                await asyncio.gather(self.preparing, return_exceptions=True)
             mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+            return await correct_text(
+                self.config, request.get("text"), names=names, mappings=mappings, terms=terms
+            )
+
+        try:
             # The correction bounds itself; this bounds a session that ignores it.
             timeout = self.config.value("correction", "timeout_seconds") * 2 + 10
-            result = await asyncio.wait_for(
-                correct_text(
-                    self.config, request.get("text"), names=names, mappings=mappings, terms=terms
-                ),
-                timeout,
-            )
+            result = await asyncio.wait_for(run(), timeout)
         finally:
             self.correcting = False
         return {"status": "ok", "protocol": PROTOCOL, **result}
@@ -732,6 +739,11 @@ class Daemon:
             elif name in {"backend", "configure"}:
                 if running:
                     raise CommandError("Stop the recording before changing configuration", "busy")
+                if self.correcting:
+                    raise CommandError(
+                        "A text correction is running; change configuration once it finishes",
+                        "busy",
+                    )
                 self.check_path(request)
                 config = load(self.path)
                 if name == "backend":
