@@ -97,9 +97,9 @@ async def test_an_overlay_closed_during_a_recording_hands_over_until_the_next(
     indicator = Indicator(SETTINGS)
     indicator.show("recording")
     await spawned(indicator)
-    await exited(indicator.process)
-    await asyncio.gather(*indicator.watchers)
-    assert indicator.lost and not indicator.failed
+    # The watcher sees the exit and clears the process, maybe before this resumes.
+    await asyncio.wait_for(asyncio.gather(*indicator.watchers), 5)
+    assert indicator.lost and not indicator.failed and indicator.process is None
     indicator.show("flushing")
     assert indicator.task.done()  # nothing restarts it for this recording
     indicator.show("done", "Pasted")
