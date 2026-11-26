@@ -103,8 +103,9 @@ fn ramp(stops: &[(f32, [f32; 4])], t: f32) -> [f32; 4] {
 }
 
 struct Shaped {
-    /// Faces, glyph ids, and offsets from the word's start, in logical pixels.
-    glyphs: Vec<(usize, u16, f32)>,
+    /// Faces, glyph ids, and x and y offsets from the word's start, in logical
+    /// pixels, with y pointing up as the shaper gives it.
+    glyphs: Vec<(usize, u16, f32, f32)>,
     width: f32,
 }
 
@@ -165,7 +166,7 @@ impl Text {
                 shaper.add_str(run);
                 shaper.shape_with(|cluster| {
                     for glyph in cluster.glyphs {
-                        glyphs.push((face, glyph.id, x + glyph.x));
+                        glyphs.push((face, glyph.id, x + glyph.x, glyph.y));
                         x += glyph.advance;
                     }
                 });
@@ -228,8 +229,9 @@ impl Text {
         let size_key = (size * 64.0) as u32;
         let (pw, ph) = (pixmap.width() as i32, pixmap.height() as i32);
         let data = pixmap.data_mut();
-        for (face, id, gx) in glyphs {
-            let (px, py) = ((x + gx) * scale, y * scale);
+        for (face, id, gx, gy) in glyphs {
+            // Marks the shaper raises or lowers, such as stacked diacritics.
+            let (px, py) = ((x + gx) * scale, (y - gy) * scale);
             let (fx, fy) = (
                 (px.fract() * 4.0).floor() as u8,
                 (py.fract() * 4.0).floor() as u8,
