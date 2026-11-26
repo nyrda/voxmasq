@@ -94,9 +94,57 @@ nix.settings = {
 };
 ```
 
+## AppImage
+
+The AppImage runs every `voxmasq` command, and these of its own. Started
+without arguments, it opens the settings app, which runs them for you:
+installing a loose AppImage, and checking for and installing updates.
+
+```sh
+./Voxmasq-VERSION-x86_64.AppImage             # the settings app
+./Voxmasq-VERSION-x86_64.AppImage --install   # install for this user, or repair
+voxmasq --appimage-status                     # the installation's state, as key=value lines
+voxmasq --check-update                        # whether a newer release is out
+voxmasq --self-update                         # install it
+voxmasq --uninstall                           # remove it
+```
+
+`--install` unpacks the AppImage into
+`~/.local/share/voxmasq/runtime/<sha256>` and points
+`~/.local/share/voxmasq/runtime/current` at it. It writes the `voxmasq`
+wrapper in `~/.local/bin` and the menu entry and icons in `~/.local/share`,
+runs `voxmasq push-to-talk refresh`, which points the Keymasq superkeys
+Voxmasq wrote for another installation at the wrapper, and runs
+`voxmasq service install`. The unit, the menu entry, and the superkeys all run
+the wrapper, so they survive updates and never point into the AppImage.
+`--install --no-service` skips the unit. Run from the installed `voxmasq`,
+`--install` repairs the installation from the active runtime. It refuses to
+replace a `~/.local/bin/voxmasq` from another installation, keeps a unit it did
+not write, and keeps a superkey you changed. `XDG_DATA_HOME`,
+`XDG_CONFIG_HOME`, and `VOXMASQ_APPIMAGE_BIN_DIR` move these places.
+
+`--self-update` reads the manifest of the latest GitHub release, checks its
+signature with the key the AppImage carries, downloads the AppImage, and
+checks its SHA-256. Only then does it unpack the release, switch `current` to
+it in one step, refresh the wrapper, menu entry, and superkeys, and restart a
+service that was enabled or running. `--allow-downgrade` installs an older
+release. `--allow-unsigned` skips the signature check, is meant for testing
+only, and works only with a test channel in `VOXMASQ_APPIMAGE_UPDATE_BASE_URL`. `--check-update` prints `installed_version`, `available_version`,
+`update_available`, and `release_url`, the release's page with its notes.
+
+`--uninstall` stops and removes the unit when it runs the wrapper, then
+removes the wrapper, the menu entry, and the runtimes. Settings and credentials
+in `~/.config/voxmasq`, models in `~/.local/share/voxmasq/models`, and the
+Keymasq superkeys and Voxmasq profile stay. `--uninstall --purge` removes them
+as well, with `voxmasq push-to-talk remove`, which keeps a profile changed in
+Keymasq and each superkey another profile runs. None of these commands needs root, and they
+refuse to run as root. The settings app runs the same commands, see
+[packaging/appimage](../packaging/appimage/README.md#commands-for-the-settings-app).
+
 ## Update and remove
 
-With Nix, use `nix profile list` to find the installed Voxmasq entry. Its name
+With the AppImage, use `voxmasq --self-update` and `voxmasq --uninstall`, see
+[AppImage](#appimage). With Nix, use `nix profile list` to find the installed Voxmasq entry. Its name
 depends on where it was installed from. Upgrade that entry with
 `nix profile upgrade NAME`, then run
 `systemctl --user restart voxmasq.service` when dictation is idle. A unit
@@ -251,6 +299,8 @@ not the daemon runs:
 | Vocabulary: replacements and their test | `voxmasq vocabulary add`, `remove`, `test` |
 | Vocabulary: Teach a word | `voxmasq vocabulary teach WORD` |
 | Output: delivery, overlay, notifications | `voxmasq output show`, `output set` |
+| AppImage, before the settings: Install, Install Again | `./Voxmasq-VERSION-x86_64.AppImage --install` |
+| AppImage, Home and Updates: Check Now, Update, release notes | `voxmasq --check-update`, `--self-update`, the `release_url` it prints |
 
 Picking a setup whose model is not installed downloads it first and selects
 it once installed, as `model use` does, while the download continues in the
@@ -270,8 +320,10 @@ teach` does. Output leaves fine timing to `config.toml`, which the menu's
 ## Push-to-talk commands
 
 ```sh
-voxmasq push-to-talk set    # press the key, mouse button, or controller button
-voxmasq push-to-talk show   # what is bound to the Voxmasq superkey, and where
+voxmasq push-to-talk set      # press the key, mouse button, or controller button
+voxmasq push-to-talk show     # what is bound to the Voxmasq superkey, and where
+voxmasq push-to-talk refresh  # point Voxmasq's superkeys at this installation
+voxmasq push-to-talk remove   # remove the Voxmasq profile and superkeys
 ```
 
 `push-to-talk set` waits until you press and release one input on a device set
@@ -279,7 +331,16 @@ up in Keymasq, then binds it in the Voxmasq profile of Keymasq, creating the
 Voxmasq superkey first when it is missing. `--timeout` sets how long it waits,
 60 seconds by default. `show` lists every input bound to the Voxmasq superkey,
 in the Voxmasq profile or your own, and `--json` prints them with their
-profile, device, and button. See [push-to-talk](keymasq.md#push-to-talk).
+profile, device, and button, and `superkey_state`. See
+[push-to-talk](keymasq.md#push-to-talk).
+
+A superkey names the `voxmasq` it runs. `refresh` points every superkey that
+holds exactly what Voxmasq writes, the push-to-talk one and each instruction's
+own key, at this installation's `voxmasq`, keeping its file and name, as after
+moving from a wheel to the AppImage. The AppImage's installer runs it. A
+superkey you changed stays. `remove` deletes the Voxmasq profile while it holds
+only what Voxmasq wrote, then each superkey Voxmasq wrote that no remaining
+profile runs, as `--uninstall --purge` does.
 
 ## Configuration commands
 

@@ -70,3 +70,15 @@ def test_executable_prefers_the_running_script(started, tmp_path, monkeypatch):
     # A bare name, or Nix's unwrapped store script, falls back to PATH, unresolved.
     expected = script if started.startswith("/venv") else on_path
     assert locations.executable() == expected
+
+
+def test_bundled_tools_come_first(tmp_path, monkeypatch):
+    bundled = tmp_path / "bin/pw-record"
+    bundled.parent.mkdir()
+    bundled.write_text("#!/bin/sh\n")
+    bundled.chmod(0o755)
+    assert locations.tool("pw-record") == "pw-record"
+    monkeypatch.setenv("VOXMASQ_TOOLS_DIR", str(bundled.parent))
+    assert locations.tool("pw-record") == str(bundled)
+    # A tool the installation does not bundle comes from PATH.
+    assert locations.tool("wl-copy") == "wl-copy"

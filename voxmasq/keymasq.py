@@ -20,6 +20,10 @@ gives it, so only inputs of devices set up in Keymasq can be bound. Pressing the
 input goes through the Keymasq session's `capture_combo`, which listens on every
 such device at once without stopping the user's profiles. Keymasq watches its
 folders and loads both files by itself.
+
+A superkey names the voxmasq it runs. Moving to another installation, as the
+AppImage's installer does, points every superkey that holds exactly what Voxmasq
+wrote at the new one, keeping its file and name (`refresh_superkeys`).
 """
 
 import asyncio
@@ -38,6 +42,7 @@ import tomlkit
 
 from .config import atomic_write
 from .locations import executable
+from .process import host_environment
 
 PROFILE = "Voxmasq"
 SUPERKEY = "Voxmasq"
@@ -121,24 +126,26 @@ def read(path):
         return None
 
 
+def definition(program=None):
+    """The push-to-talk superkey as Voxmasq writes it, running `program`, by default
+    this installation's voxmasq."""
+    command = shlex.quote(program or _command())
+    return {
+        "name": SUPERKEY,
+        "mode": "overload",
+        "actions": {
+            "overload_down": [{"action": "exec", "cmd": f"{command} start"}],
+            "overload_up": [{"action": "exec", "cmd": f"{command} stop --wait"}],
+        },
+    }
+
+
 def install_superkey():
     path = superkey_path()
-    # Without an installed voxmasq, such as under `nix run`, Keymasq looks it up on PATH.
-    command = shlex.quote(str(executable() or "voxmasq"))
-    definition = tomlkit.dumps(
-        {
-            "name": SUPERKEY,
-            "mode": "overload",
-            "actions": {
-                "overload_down": [{"action": "exec", "cmd": f"{command} start"}],
-                "overload_up": [{"action": "exec", "cmd": f"{command} stop --wait"}],
-            },
-        }
-    )
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         with path.open("x") as target:
-            target.write(definition)
+            target.write(tomlkit.dumps(definition()))
     except FileExistsError:
         return path, False
     return path, True
@@ -273,7 +280,8 @@ def instruction_superkey_path(name):
 
 
 def _command():
-    # Without an installed voxmasq, such as under `nix run`, Keymasq looks it up on PATH.
+    """This installation's voxmasq, as superkeys run it. Without an installed one,
+    such as under `nix run`, Keymasq looks `voxmasq` up on PATH."""
     return str(executable() or "voxmasq")
 
 
@@ -284,12 +292,13 @@ def choice_arguments(name, slots):
     return [part for slot, value in slots.items() for part in ("--with", f"{name}:{slot}={value}")]
 
 
-def instruction_superkey(name, slots=None, correction=False, superkey=None):
+def instruction_superkey(name, slots=None, correction=False, superkey=None, program=None):
     """The superkey that runs `voxmasq start --with NAME` on press and
     `voxmasq stop --wait` on release, as Keymasq writes a superkey. `correction`
-    turns the correction pass on for the dictation, which a prompt needs, and
-    `superkey` keeps the name of one a profile of the user's binds."""
-    program = _command()
+    turns the correction pass on for the dictation, which a prompt needs,
+    `superkey` keeps the name of one a profile of the user's binds, and `program`
+    is the voxmasq it runs, by default this installation's."""
+    program = program or _command()
     start = [program, "start", *(["--correction"] if correction else [])]
     return {
         "name": superkey or instruction_superkey_name(name),
@@ -307,9 +316,14 @@ def instruction_superkey(name, slots=None, correction=False, superkey=None):
 
 
 def _launcher(program):
-    """Whether a command runs voxmasq: any installation of it, or this one by the
-    name it was installed under, such as an AppImage."""
-    return Path(program).name == "voxmasq" or program == _command()
+    """Whether a command runs voxmasq: any installation of it, an AppImage of it run
+    without installing, or this one by the name it was installed under."""
+    name = Path(program).name
+    return (
+        name == "voxmasq"
+        or (name.lower().startswith("voxmasq") and name.endswith(".AppImage"))
+        or program == _command()
+    )
 
 
 @dataclass(frozen=True)
@@ -536,6 +550,118 @@ def rename_instruction_key(old, new):
     if target != path:
         path.unlink(missing_ok=True)
     return target
+
+
+# Moving between installations, such as to the AppImage
+
+
+def written_program(data):
+    """The voxmasq that a superkey runs when it holds exactly what Voxmasq writes,
+    the push-to-talk one or an instruction's, for any installation of voxmasq. None
+    for a superkey the user changed or wrote."""
+    if not isinstance(data, dict):
+        return None
+    try:
+        down = data["actions"]["overload_down"][0]["cmd"]
+        (program, *_) = shlex.split(down)
+    except (LookupError, TypeError, ValueError):
+        return None
+    if not _launcher(program):
+        return None
+    if data == definition(program):
+        return program
+    parsed = parse_instruction_superkey(data)
+    name = data.get("name")
+    if (
+        parsed is not None
+        and isinstance(name, str)
+        and INSTRUCTION_NAME.fullmatch(name)
+        and data
+        == instruction_superkey(parsed.instruction, parsed.slots, parsed.correction, name, program)
+    ):
+        return program
+    return None
+
+
+def _written_superkeys():
+    """The superkey files Voxmasq wrote, with what each holds and the voxmasq it runs."""
+    found = []
+    with contextlib.suppress(OSError):
+        for path in sorted((config_dir() / "superkeys").glob("*.toml")):
+            # Voxmasq writes files; a link leads to something the user set up.
+            if path.is_symlink():
+                continue
+            data = read(path)
+            program = written_program(data)
+            if program is not None:
+                found.append((path, data, program))
+    return found
+
+
+def superkey_state():
+    """The push-to-talk superkey: "missing", "custom" when the user changed or wrote
+    it, "current" when it runs this installation's voxmasq, or "other" for one
+    Voxmasq wrote for another installation."""
+    path = superkey_path()
+    if not path.exists() and not path.is_symlink():
+        return "missing"
+    program = None if path.is_symlink() else written_program(read(path))
+    if program is None or read(path) != definition(program):
+        return "custom"
+    return "current" if program == _command() else "other"
+
+
+def refresh_superkeys():
+    """Point every superkey Voxmasq wrote for another installation of voxmasq at
+    this one, the push-to-talk superkey and the instructions' own keys, as when
+    moving to the AppImage. Each keeps its file and name, so profiles still bind
+    it. A superkey the user changed is left alone. Returns `(path, state)` for each
+    superkey, state "updated", "current", or "kept"."""
+    command = _command()
+    results = []
+    written = {path: (data, program) for path, data, program in _written_superkeys()}
+    with contextlib.suppress(OSError):
+        for path in sorted((config_dir() / "superkeys").glob("*.toml")):
+            if path not in written:
+                if path == superkey_path() or parse_instruction_superkey(read(path)):
+                    results.append((path, "kept"))
+                continue
+            data, program = written[path]
+            if program == command:
+                results.append((path, "current"))
+                continue
+            if data == definition(program):
+                wanted = definition(command)
+            else:
+                parsed = parse_instruction_superkey(data)
+                wanted = instruction_superkey(
+                    parsed.instruction, parsed.slots, parsed.correction, data["name"], command
+                )
+            atomic_write(path, tomlkit.dumps(wanted), mode=0o644)
+            results.append((path, "updated"))
+    return results
+
+
+def remove_all():
+    """Remove what Voxmasq wrote in Keymasq, for an uninstall that removes
+    everything: the Voxmasq profile while it holds only what Voxmasq writes, then
+    each superkey Voxmasq wrote that no profile left runs, since Keymasq would block
+    that button. Returns `(removed, kept)` lists of paths."""
+    removed, kept = [], []
+    profile = find_profile()
+    if profile.exists():
+        if owned(read(profile)):
+            profile.unlink()
+            removed.append(profile)
+        else:
+            kept.append(profile)
+    for path, data, _ in _written_superkeys():
+        if _users(data["name"]):
+            kept.append(path)
+        else:
+            path.unlink(missing_ok=True)
+            removed.append(path)
+    return removed, kept
 
 
 # The profile
@@ -824,6 +950,7 @@ async def open_gui():
         raise Error("Keymasq's app is not on PATH")
     await asyncio.create_subprocess_exec(
         program,
+        env=host_environment(),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,

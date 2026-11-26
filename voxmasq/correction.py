@@ -26,7 +26,7 @@ from pathlib import Path
 
 from . import instructions
 from .config import atomic_write, runtime_dir
-from .process import terminate
+from .process import host_environment, terminate
 
 FAST_EXTENSION = Path(__file__).with_name("pi_fast.ts")
 # pi keys the provider's prompt cache by session ID; a fixed one lets recordings share it.
@@ -239,7 +239,7 @@ class Session:
 async def spawn(argv, env=None):
     return await asyncio.create_subprocess_exec(
         *argv,
-        env=env,
+        env=host_environment() if env is None else env,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
@@ -287,7 +287,7 @@ class PiSession(Session):
         self.counter = 0
 
     async def start(self):
-        env = {**os.environ, "VOXMASQ_SERVICE_TIER": self.tier} if self.tier else None
+        env = {**host_environment(), "VOXMASQ_SERVICE_TIER": self.tier} if self.tier else None
         self.process = await spawn(self.argv, env)
         await self.ask(WARMUP)
 
@@ -516,7 +516,7 @@ class CodexServer:
 
     async def _launch(self, catalog):
         home = isolated_home()
-        env = {**os.environ, "CODEX_HOME": str(home)} if home else None
+        env = {**host_environment(), "CODEX_HOME": str(home)} if home else None
         self.process = await spawn(codex_argv(self.key[0], catalog, home or codex_home()), env)
         self.reader = asyncio.create_task(self._read(self.process))
         await self.request("initialize", {"clientInfo": {"name": "voxmasq", "version": "1"}})
@@ -905,7 +905,12 @@ class Corrector:
                 chunk.said = []
             chunk.error = "Correction applied an instruction that was not said at the start"
             return
-        chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = text, applied, skipped, rewritten
+        chunk.text, chunk.applied, chunk.skipped, chunk.rewritten = (
+            text,
+            applied,
+            skipped,
+            rewritten,
+        )
         if chunk.complete and spoken is not None:
             spoken = chunk.heard + [pair for pair in spoken if pair[0] not in known]
         chunk.spoken = spoken

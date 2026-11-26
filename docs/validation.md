@@ -210,6 +210,32 @@ A live API check is an explicit paid operation using the configured account:
 nix run .#api -- demo --sample ./result-sample --fast
 ```
 
+## AppImage
+
+`packaging/appimage/build-in-container.sh` builds the AppImage in a fresh Arch
+container and runs `verify-appimage.sh`, which includes an install, update
+check, and uninstall as an unprivileged user. On a desktop, test it without
+touching your own installation: give it a temporary `HOME` and XDG folders,
+`VOXMASQ_APPIMAGE_BIN_DIR` in that home, and a `systemctl` stand-in early on
+`PATH` that only logs. Then start the AppImage without arguments: the settings
+app opens on its install page, and Install shows each step and opens the
+installed settings. Check `--appimage-status`, `voxmasq --version` through the
+wrapper,
+`~/.local/share/voxmasq/runtime/current/bin/qwen-live-worker --check-gpu`, and
+`voxmasq overlay`, which `hyprctl layers` lists as `voxmasq`. For a dictation,
+run the installed `voxmasq daemon` with its own `XDG_RUNTIME_DIR`, an absolute
+`WAYLAND_DISPLAY`, and `PIPEWIRE_RUNTIME_DIR` set to the real runtime folder,
+and play a `nix run .#tts` sample into a PipeWire virtual microphone. A draft
+with Chinese or Japanese characters shows them in the overlay through a host
+font. To test
+`--self-update`, build two versions with `VOXMASQ_APPIMAGE_SIGNING_KEY` set to
+a throwaway public key, serve a manifest signed with it as described in
+[packaging/appimage](../packaging/appimage/README.md#update-signing), and point
+`VOXMASQ_APPIMAGE_UPDATE_BASE_URL` at it. The settings app's Updates dialog
+and Home show the same update when the check runs from that environment. Run the AppImage with
+`APPIMAGE_EXTRACT_AND_RUN=1` in containers of other distributions to check that
+it starts.
+
 ## Generated speech
 
 `nix run .#tts` speaks any text with Qwen3-TTS 1.7B, run by `llama-tts` from the

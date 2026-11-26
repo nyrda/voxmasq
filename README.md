@@ -149,7 +149,7 @@ and for access, pricing, languages, and privacy.
 | You need | Notes |
 | --- | --- |
 | x86_64 Linux with PipeWire and Wayland | No aarch64 package |
-| Nix with flakes, or a build from source | See [install](#install) |
+| The AppImage, Nix with flakes, or a build from source | See [install](#install) |
 | For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested |
 | For `qwen-local` without a GPU: the small model on the CPU | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
 | For `qwen-local`: 1.2 to 2.8 GB of disk space | For the model, which Voxmasq downloads on first run |
@@ -160,8 +160,51 @@ and for access, pricing, languages, and privacy.
 
 ## Install
 
-Install with Nix, or build from source on any distribution. There are no deb,
-AUR, or Flatpak packages yet.
+Install the AppImage on any distribution, install with Nix, or build from
+source. There are no deb, AUR, or Flatpak packages yet.
+
+### AppImage
+
+The AppImage includes everything except a model, the correction engine, and
+Keymasq: Python, the settings app with GTK 4 and libadwaita, the overlay with
+its font, the PipeWire tools, `wl-clipboard`, `notify-send`, and the Vulkan
+worker, which uses your system's GPU driver. Download
+`Voxmasq-VERSION-x86_64.AppImage` from the
+[releases](https://github.com/nyrda/voxmasq/releases), make it executable,
+and open it:
+
+```sh
+chmod +x Voxmasq-*-x86_64.AppImage
+./Voxmasq-*-x86_64.AppImage
+```
+
+The settings app opens and offers to install Voxmasq for your user, then
+goes on with its [first run](#first-run). In a terminal, `--install` does the
+same without the app:
+
+```sh
+./Voxmasq-*-x86_64.AppImage --install
+```
+
+Neither needs root. Installing unpacks the AppImage once into
+`~/.local/share/voxmasq/runtime`, adds the `voxmasq` command to `~/.local/bin`
+and Voxmasq to your applications menu, points Keymasq superkeys that Voxmasq
+wrote for another installation at that command, and installs and starts the
+`voxmasq.service` user unit. Add `~/.local/bin` to your `PATH` if your shell
+does not have it. Afterwards the downloaded file can go.
+
+The settings app checks for a new release once a day and offers it on Home,
+with its release notes. Updates are signed, and checked before anything
+changes. The same in a terminal:
+
+```sh
+voxmasq --check-update    # show whether a newer release is out
+voxmasq --self-update     # install the newest release, after checking its signature
+voxmasq --uninstall       # remove it, keeping settings, credentials, and models
+```
+
+`voxmasq --uninstall --purge` removes those too, with the Keymasq profile and
+superkeys Voxmasq wrote. See [AppImage](docs/cli.md#appimage) for the details.
 
 ### With Nix
 
@@ -211,7 +254,8 @@ dependencies, shown with their Arch Linux package names:
 | Building | `base-devel`, `cmake`, `ninja`, `shaderc`, `spirv-headers`, `vulkan-headers`, `rust` 1.88 or newer with `cargo`, `python-build`, `python-installer`, `python-setuptools`, `python-wheel` |
 
 Build and install the worker, which downloads the pinned llama.cpp and checks
-its hash, then the app:
+its hash, then the app. `scripts/build-native.sh /usr` runs the first five
+commands, as the AppImage and `scripts/check-arch.sh` build them:
 
 ```sh
 cmake -S native/qwen -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr \
@@ -238,7 +282,7 @@ fontconfig. What it needs at runtime depends on the packaging method:
 | --- | --- |
 | Nix | Nothing outside the package: Inter's file is installed beside the binary, and fontconfig's path is compiled in |
 | Arch Linux, AUR | `glibc` and `fontconfig`, with `inter-font` optional. Without it, the overlay uses fontconfig's default sans-serif font, so another font such as `ttf-dejavu` must be installed. Linking Inter as `/usr/lib/voxmasq/InterVariable.ttf` skips fontconfig until a draft has a character Inter lacks |
-| AppImage | The host's C library. The AppImage bundles `InterVariable.ttf` and its OFL license, `LICENSE.Inter.txt`, beside the binary, and uses the host's `libfontconfig.so.1`, if present, for characters Inter lacks |
+| AppImage | Nothing outside the AppImage: it runs on the bundled C library, with `InterVariable.ttf` and its OFL license, `LICENSE.Inter.txt`, beside the binary. For characters Inter lacks it loads the bundled fontconfig, which reads the host's `/etc/fonts` and so finds the host's fonts |
 
 ### First run
 

@@ -20,6 +20,9 @@ def offline_tools(tmp_path_factory, monkeypatch):
     # An installed Qwen worker or voxmasq stays out of the tests.
     monkeypatch.delenv("VOXMASQ_QWEN_WORKER", raising=False)
     monkeypatch.delenv("VOXMASQ_EXECUTABLE", raising=False)
+    # Nor do the AppImage launcher's bundled tools and runtime.
+    monkeypatch.delenv("VOXMASQ_TOOLS_DIR", raising=False)
+    monkeypatch.delenv("VOXMASQ_APPDIR", raising=False)
     monkeypatch.setattr("voxmasq.locations.prefixes", list)
     # Models the user downloaded stay out of the tests, and no test reaches Hugging Face.
     monkeypatch.delenv("VOXMASQ_QWEN_MODELS", raising=False)

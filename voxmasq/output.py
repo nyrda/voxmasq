@@ -2,7 +2,8 @@ import asyncio
 import contextlib
 import json
 
-from .process import terminate
+from .locations import tool
+from .process import host_environment, terminate
 
 
 def literal_text(text: str) -> str:
@@ -104,13 +105,14 @@ async def copy(text):
         # wl-copy exits once it owns the selection and leaves a background server
         # that keeps any inherited output pipe open, so it gets none.
         process = await asyncio.create_subprocess_exec(
-            "wl-copy",
+            tool("wl-copy"),
             *extra,
             "--type",
             "text/plain;charset=utf-8",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
+            env=host_environment(),
         )
         try:
             process.stdin.write(text.encode())

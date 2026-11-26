@@ -7,7 +7,7 @@ import sys
 
 from .. import models
 from ..locations import qwen_worker
-from ..process import terminate
+from ..process import host_environment, terminate
 from . import Transcript
 
 # One bulleted hint per line: a comma list makes the model recite it when speech
@@ -22,6 +22,7 @@ async def check_gpu(worker):
         "--check-gpu",
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.PIPE,
+        env=host_environment(),
     )
     try:
         _, stderr = await asyncio.wait_for(process.communicate(), 15)
@@ -140,6 +141,7 @@ class Backend:
             str(models.path(self.model)),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
+            env=host_environment(),
         )
         self.reader_task = asyncio.create_task(self._read())
         try:

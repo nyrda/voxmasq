@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and checks Voxmasq without Nix in a plain Arch Linux container: the
-# worker with CMake from the pinned llama.cpp, the overlay with Cargo from its
-# lock file, offline after a fetch, and the wheel with `python -m build`, all
+# worker with CMake from the pinned llama.cpp and the overlay with Cargo from
+# its lock file, offline after a fetch, both through scripts/build-native.sh as
+# the AppImage builds them, and the wheel with `python -m build`, all
 # installed into /usr as a distribution package would. Then it checks the CLI,
 # the install layout, the overlay's Rust tests, libraries, and font lookup, the
 # pytest suite against the installed package, and the worker's GPU check,
@@ -42,27 +43,22 @@ rm -rf "$build"
 mkdir -p "$build"
 # The source without build results or caches.
 tar -C /src --exclude=./result\* --exclude=__pycache__ --exclude=.pytest_cache \
-  --exclude=.ruff_cache --exclude=./build --exclude=./native/overlay/target \
+  --exclude=.ruff_cache --exclude=./build --exclude=./dist --exclude=./native/overlay/target \
   -cf - . | tar -C "$build" -xf -
 cd "$build"
 
-step "Build the worker with CMake from the pinned llama.cpp"
-cmake -S native/qwen -B worker -G Ninja -DCMAKE_INSTALL_PREFIX=/usr \
-  -DGGML_NATIVE=OFF -DGGML_VULKAN=ON
-cmake --build worker
-cmake --install worker --component worker
+step "Build the worker and the overlay, as the AppImage does"
+# The worker with CMake from the pinned llama.cpp, the overlay with Cargo from
+# its lock file, offline after a fetch.
+bash scripts/build-native.sh /usr /tmp/native-build
 
-step "Build and test the overlay with Cargo, offline after fetching its crates"
+step "Test the overlay with Cargo"
 (
   cd native/overlay
-  cargo fetch --locked
-  export CARGO_NET_OFFLINE=true
-  cargo build --release --frozen
   # Nothing is beside the test binary, so Inter comes from inter-font through
   # fontconfig.
-  cargo test --release --frozen
+  CARGO_TARGET_DIR=/tmp/native-build/overlay CARGO_NET_OFFLINE=true cargo test --release --frozen
 )
-install -Dm755 native/overlay/target/release/voxmasq-overlay -t /usr/lib/voxmasq
 
 step "Build and install the wheel"
 python -m build --wheel --no-isolation --outdir dist .

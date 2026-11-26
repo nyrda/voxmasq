@@ -9,7 +9,7 @@ import os
 import sys
 
 from .locations import overlay
-from .process import terminate
+from .process import host_environment, terminate
 
 LEVEL_RATE = 25
 TEXT_LIMIT = 4000
@@ -75,6 +75,7 @@ class Indicator:
                 str(self.settings["margin"]),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.DEVNULL,
+                env=host_environment(),
             )
         except OSError:
             self.failed = True

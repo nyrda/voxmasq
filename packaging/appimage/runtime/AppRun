@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts the launcher. It replaces quick-sharun's AppRun, which prepends the
+# AppImage's bin directory to PATH and moves XDG_CACHE_HOME for everything the
+# AppImage starts, the user's own correction tools included.
+here=$(dirname -- "$(readlink -f -- "$0")")
+exec "$here/bin/voxmasq" "$@"

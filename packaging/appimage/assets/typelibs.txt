@@ -1,0 +1,4 @@
+# The GObject introspection namespaces the AppImage keeps, with everything
+# they depend on: those the settings app imports.
+Adw 1
+Gtk 4.0

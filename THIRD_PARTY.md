@@ -10,7 +10,7 @@ Voxmasq's own code is MIT-licensed. Dependencies retain their upstream licenses.
 | Q8_0 and bf16 GGUF conversion | [ggml-org revision 36a678687ba7d07a74ca70ccb0e36902e005fb80](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/tree/36a678687ba7d07a74ca70ccb0e36902e005fb80) | Converted derivative of the model above |
 | Qwen3-ASR 0.6B | [Qwen model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) | [Apache 2.0](native/LICENSE.model) |
 | Q8_0 and bf16 GGUF conversion | [ggml-org revision 928ab958557df9aa2ef1c93e0e83c7ad0933fae2](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/tree/928ab958557df9aa2ef1c93e0e83c7ad0933fae2) | Converted derivative of the model above |
-| Inter variable font, installed with the overlay | [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1), from nixpkgs or the distribution | [SIL Open Font License 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt), copyright the Inter Project Authors |
+| Inter variable font, installed with the overlay | [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1), from nixpkgs, the distribution, or, for the AppImage, the release archive at its pinned checksum | [SIL Open Font License 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt), copyright the Inter Project Authors |
 | Qwen3-TTS 1.7B Base (`#tts` test tool only) | [Qwen model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Apache 2.0 |
 | Q8_0 GGUF conversion (`#tts` test tool only) | [ggml-org revision ca27d74bc954b73dadab5b71ca265d87fc861a7c](https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF/tree/ca27d74bc954b73dadab5b71ca265d87fc861a7c) | Converted derivative of the model above |
 
@@ -49,11 +49,25 @@ as smithay-client-toolkit, tiny-skia, and swash, are pinned in
 BSD-2-Clause, BSD-3-Clause for tiny-skia, ISC for libloading, and Zlib. They
 are linked statically into the one binary, so a package of it ships their
 license files too. The Nix overlay package installs them under
-`share/doc/voxmasq-overlay/crates`, one folder per crate, and other packages
-can collect them from `cargo vendor`. Every package that ships Inter's font
+`share/doc/voxmasq-overlay/crates`, one folder per crate, the AppImage under
+`share/licenses/voxmasq-overlay/crates` with `crates.txt` naming each crate's
+version and license, and other packages can collect them from `cargo vendor`. Every package that ships Inter's font
 file ships its license beside it as `LICENSE.Inter.txt`.
 
 In the Nix packages, Python, PipeWire, Mesa's Vulkan drivers, the Vulkan
 loader, and their dependencies are supplied by the pinned nixpkgs input. A
 build from source uses the system's. Their package metadata and source distributions contain the
 respective license information.
+
+The AppImage bundles Python, PyGObject, websockets, tomlkit, GTK 4,
+libadwaita, fontconfig, PipeWire's tools, `wl-clipboard`, libnotify, glibc,
+and their dependencies from Arch Linux packages, unmodified. It lists
+those packages with their versions in `share/licenses/bundled-packages.txt` and
+carries their license files in `share/licenses`. It is assembled with
+[sharun](https://github.com/pkgforge-dev/sharun), quick-sharun and
+`anylinux.c` from [Anylinux-AppImages](https://github.com/pkgforge-dev/Anylinux-AppImages),
+[appimagetool](https://github.com/pkgforge-dev/appimagetool),
+[uruntime](https://github.com/VHSgunzo/uruntime), and
+[DwarFS](https://github.com/mhx/dwarfs), at the versions and checksums pinned
+in `packaging/appimage/make-appimage.sh`. The uruntime runtime and sharun are
+part of the AppImage file itself.

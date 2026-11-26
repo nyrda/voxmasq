@@ -266,7 +266,7 @@ overlay package uses the same layout and adds `bin/voxmasq-overlay` as a link.
 | --- | --- |
 | Nix | Nothing outside the package: Inter's file is installed beside the binary, and fontconfig's path is compiled in |
 | Arch Linux, AUR | `glibc` and `fontconfig`, with `inter-font` optional. Without it, the overlay uses fontconfig's default sans-serif font, so another font must be installed. Linking Inter as `/usr/lib/voxmasq/InterVariable.ttf` skips fontconfig until a draft has a character Inter lacks |
-| AppImage | The C library from the host, Inter's file and license bundled beside the binary, and the host's `libfontconfig.so.1` for characters Inter lacks, which is optional |
+| AppImage | Nothing outside the AppImage: the bundled C library and loader, Inter's file and license beside the binary, and the bundled fontconfig for characters Inter lacks, which reads the host's `/etc/fonts` and finds the host's fonts |
 
 The overlay needs no `libwayland-client`, `libxkbcommon`, or GPU library.
 
@@ -279,6 +279,7 @@ Voxmasq finds its parts in this order:
 | Qwen models | `VOXMASQ_QWEN_MODELS`, then `$XDG_DATA_HOME/voxmasq/models`, `~/.local/share/voxmasq/models` by default |
 | Overlay | `VOXMASQ_OVERLAY`, then `lib/voxmasq/voxmasq-overlay` under the same prefixes as the worker, then `PATH` |
 | Settings app | `VOXMASQ_GUI`, an executable, else `python -m voxmasq.gui` with the CLI's interpreter |
+| `pw-record`, `pw-dump`, `wl-copy`, `notify-send` | The program in `VOXMASQ_TOOLS_DIR`, where an installation bundles them, else `PATH` |
 | `voxmasq` itself, for the service and the Keymasq superkey | `VOXMASQ_EXECUTABLE`, then the script that started the command unless it is in the Nix store, then `voxmasq` on `PATH` |
 
 The Python package's prefix is the directory above `lib/pythonX.Y/site-packages`,
@@ -290,6 +291,19 @@ The Nix wrapper defaults `VOXMASQ_QWEN_WORKER` and `VOXMASQ_OVERLAY` to store
 paths, which the environment can override, keeps the API package on `voxtral-api` by default, adds Mesa's drivers through
 `VK_ADD_DRIVER_FILES`, and puts PipeWire's tools, `notify-send`, and `wl-copy`
 on `PATH`. Other packages depend on those tools instead.
+
+The AppImage bundles Python, GTK, libadwaita, the worker, the overlay, and
+those tools, and runs each on its own loader and libc. Its launcher points
+`VOXMASQ_QWEN_WORKER`, `VOXMASQ_OVERLAY`, `VOXMASQ_GUI`, and
+`VOXMASQ_TOOLS_DIR` into the runtime, and `VOXMASQ_EXECUTABLE` at the installed
+`~/.local/bin/voxmasq` wrapper, so the service and the superkeys never name a
+path inside it. `VOXMASQ_LAUNCHER` tells the settings app the command that
+installs and updates it (`voxmasq/appimage.py`). Its Python and GTK need
+variables such as `PYTHONHOME` and `GI_TYPELIB_PATH` that would break programs
+from the host, so Voxmasq starts every program with
+`voxmasq.process.host_environment()`, which removes what points into the
+runtime. See [packaging/appimage](../packaging/appimage/README.md) for its
+build, install layout, and updates.
 
 ## Hosted inference
 

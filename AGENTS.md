@@ -2,10 +2,12 @@
 
 ## Project
 
-Voxmasq is a Linux streaming dictation app, packaged with Nix or built from
-source with CMake, Cargo, and `python -m build`. It has a `voxmasq`
-CLI, a GTK 4 and libadwaita settings app run as `voxmasq gui` with a first run,
-and a `voxmasq.service` systemd user service running `voxmasq daemon`.
+Voxmasq is a Linux streaming dictation app, shipped as an AppImage, packaged
+with Nix, or built from source with CMake, Cargo, and `python -m build`. It
+has a `voxmasq` CLI, a GTK 4 and libadwaita settings app run as `voxmasq gui`
+with a first run, and a `voxmasq.service` systemd user service running
+`voxmasq daemon`. The AppImage installs itself per user without root, from
+its settings app or `--install`, and updates itself from signed releases.
 Keymasq is required: it delivers the text and runs the push-to-talk key,
 which Voxmasq binds in a Keymasq profile named Voxmasq.
 The daemon captures audio through PipeWire and shows the backend's draft in a
@@ -75,11 +77,15 @@ for lifecycle and protocol details.
 - `voxmasq/gui/`: the settings app. `state.py` is the store the pages read,
   kept current from the files, systemd, and one daemon subscription; `aio.py`
   runs asyncio on GLib's main loop; `strings.py` holds every text it shows;
-  one module per page, dialog, and the first run (`welcome.py`). Everything it
+  one module per page, dialog, and the first run (`welcome.py`), and
+  `appimage.py` for the AppImage's install page and updates. Everything it
   does is also a CLI command.
+- `voxmasq/appimage.py`: the AppImage launcher's interface as the settings app
+  runs it, status and update parsing, the daily check, and release notes.
 - `voxmasq/keymasq.py`: push-to-talk in Keymasq, the Voxmasq superkey and
-  profile, instructions' own superkeys, and capturing a pressed input through
-  the Keymasq session socket.
+  profile, instructions' own superkeys, pointing them at another installation
+  or removing them, and capturing a pressed input through the Keymasq session
+  socket.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
   event subscribers and capture, and inotify reloading of `config.toml`,
   `instructions.toml`, and the models folder.
@@ -121,6 +127,16 @@ for lifecycle and protocol details.
 - `packaging/systemd/`: the systemd user unit template, with `@executable@`
   for each packaging method to fill in. `voxmasq/service.py` holds the same
   unit, and a test keeps them equal.
+- `packaging/appimage/`: the AppImage, built in an Arch container with pinned
+  AnyLinux helpers, and its launcher, which installs it per user without root
+  and updates it from signed GitHub release manifests. Its README documents
+  the launcher's commands and output, which the settings app reads.
+  `voxmasq/process.py` gives every program Voxmasq starts the host's
+  environment without the AppImage's.
+- `.github/workflows/`: `check.yml` runs the Nix checks, and `appimage.yml`
+  builds and verifies the AppImage and attaches it to the release of a `v*` tag.
+- `scripts/build-native.sh`: builds the worker and the overlay without Nix
+  into a prefix, for `scripts/check-arch.sh` and the AppImage alike.
 - `scripts/check-arch.sh`: the build from source and its checks in an Arch
   container.
 - `tests/`: pytest suite.
@@ -139,7 +155,22 @@ for lifecycle and protocol details.
   run `cargo test`, `cargo clippy -- -D warnings`, and `cargo fmt --check` in
   `native/overlay` through `nix develop -c`.
   For packaging or native changes, also run `nix build . .#api .#qwen-cuda`
-  and `scripts/check-arch.sh`, the build without Nix.
+  and `scripts/check-arch.sh`, the build without Nix. For AppImage or native
+  changes, run `packaging/appimage/build-in-container.sh`, which builds and
+  verifies the AppImage, and the desktop checks in "AppImage" in
+  `docs/validation.md`.
+- AppImage changes keep its guarantees: no step needs root, nothing written
+  names a path in the AppImage's mount, an update is verified by signature and
+  SHA-256 before it switches the runtime in one rename, uninstall keeps user
+  data without `--purge`, host programs get `host_environment()`, no graphics
+  driver is bundled, CI never publishes from a pull request, and every
+  downloaded build input is pinned by checksum. The launcher's output is an
+  interface: change `packaging/appimage/README.md` and `voxmasq/appimage.py`
+  with it, and bump `assets/integration-version` for a new install layout.
+- Test the AppImage on a desktop with a temporary `HOME` and XDG folders, a
+  temporary bin folder, and a `systemctl` stand-in, never against the user's
+  own `voxmasq.service`, `~/.local/bin/voxmasq`, settings, or Keymasq
+  profiles.
 - Nix is one packaging method. Keep the app working without it: runtime
   lookups go through `voxmasq/locations.py`, and Nix-only wiring such as
   `VK_ADD_DRIVER_FILES` stays in the Nix wrapper.

@@ -57,11 +57,20 @@ def main(argv=None):
     from .state import Store
     from .window import Window
 
+    flags = Gio.ApplicationFlags.HANDLES_COMMAND_LINE
+    # A loose AppImage opens its own window to install itself, even while the
+    # installed Voxmasq's settings are open, which would otherwise take over.
+    if os.environ.get("APPIMAGE") and os.environ.get("VOXMASQ_LAUNCHER") == os.environ["APPIMAGE"]:
+        flags |= Gio.ApplicationFlags.NON_UNIQUE
+
     class Application(Adw.Application):
         def __init__(self):
-            super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+            super().__init__(application_id=APP_ID, flags=flags)
             self.window = None
             self.store = None
+            # (argv, environment) to run in this process's place once it quit,
+            # such as the installed Voxmasq after installing the AppImage.
+            self.restart = None
             self.set_option_context_parameter_string(None)
 
         def do_startup(self):
@@ -111,7 +120,15 @@ def main(argv=None):
         "--config",
         str(args.config or config_path()),
     ]
-    return application.run([argv[0], *forwarded, *rest])
+    code = application.run([argv[0], *forwarded, *rest])
+    if application.restart is not None:
+        program, env = application.restart
+        try:
+            os.execve(program[0], program, env)
+        except OSError as error:
+            print(f"voxmasq gui: cannot start {program[0]}: {error}", file=sys.stderr)
+            return 1
+    return code
 
 
 if __name__ == "__main__":

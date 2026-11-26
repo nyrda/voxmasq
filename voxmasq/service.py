@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .config import atomic_write
 from .locations import executable
+from .process import host_environment
 
 NAME = "voxmasq.service"
 MARKER = "# Written by `voxmasq service install`; it runs this installation's voxmasq."
@@ -70,6 +71,7 @@ async def systemctl(*arguments):
         *arguments,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
+        env=host_environment(),
     )
     output, _ = await process.communicate()
     return process.returncode, output.decode(errors="replace").strip()
