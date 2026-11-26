@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import hashlib
 import http.server
 import json
@@ -243,6 +244,14 @@ async def test_the_daemon_loads_a_model_downloaded_or_removed_while_it_runs(
     try:
         await until(lambda: app.state == "error")
         assert "voxmasq model download 0.6b" in app.error
+        # Saved settings still apply while the model is missing.
+        save(
+            dataclasses.replace(config, correction={"enabled": False, "timeout_seconds": 30}),
+            app.path,
+        )
+        await until(lambda: app.config.value("correction", "timeout_seconds") == 30)
+        await until(lambda: (app.snapshot()["reload"] or {}).get("ok"))
+        assert app.state == "error" and "voxmasq model download 0.6b" in app.error
         await models.download_async("0.6b")
         await until(lambda: app.state == "idle")
         assert app.error is None and "Qwen3-ASR 0.6B installed" in shown
