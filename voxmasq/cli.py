@@ -581,7 +581,9 @@ async def dispatch(args):
         elif args.action == "uninstall":
             await service.uninstall()
         else:
-            print(json.dumps(await service.status(), indent=2))
+            report, reached = await service.status()
+            print(json.dumps(report, indent=2))
+            return 0 if reached else 1
         return 0
     if args.command == "vocabulary":
         from .vocabulary_cli import dispatch as vocabulary_dispatch

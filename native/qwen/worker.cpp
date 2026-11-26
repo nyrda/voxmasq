@@ -124,14 +124,16 @@ int main(int argc, char **argv) {
     // The GPU and CPU backends are shared libraries that ggml loads at runtime,
     // with the best of the built CPU backends that this processor supports.
     // They are installed beside the worker. Loading only from its directory
-    // keeps ggml from also taking modules from the working directory.
+    // keeps ggml from also taking modules from the working directory, or from
+    // another llama.cpp through GGML_BACKEND_PATH.
     std::error_code self_error;
     std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", self_error);
     if (self_error) {
-        ggml_backend_load_all();
-    } else {
-        ggml_backend_load_all_from_path(self.parent_path().string().c_str());
+        fprintf(stderr, "Cannot find the worker's directory: %s\n", self_error.message().c_str());
+        return 2;
     }
+    unsetenv("GGML_BACKEND_PATH");
+    ggml_backend_load_all_from_path(self.parent_path().string().c_str());
     if (argc == 2 && !strcmp(argv[1], "--check-gpu")) {
         for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
             ggml_backend_dev_t device = ggml_backend_dev_get(i);

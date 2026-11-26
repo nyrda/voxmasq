@@ -217,8 +217,9 @@ so a wheel and a worker installed with the same prefix, such as `/usr`, a venv,
 or `~/.local`, find each other. The default backend depends on the worker only,
 not on installed models, which the user can add later.
 
-The Nix wrapper sets `VOXMASQ_QWEN_WORKER`, `VOXMASQ_QWEN_MODELS`, and
-`VOXMASQ_OVERLAY` to store paths, adds Mesa's drivers through
+The Nix wrapper defaults `VOXMASQ_QWEN_WORKER` and `VOXMASQ_OVERLAY` to store
+paths, which the environment can override, sets `VOXMASQ_QWEN_MODELS`, keeps
+the API package on `voxtral-api` by default, adds Mesa's drivers through
 `VK_ADD_DRIVER_FILES`, and puts PipeWire's tools, `notify-send`, and `wl-copy`
 on `PATH`. Other packages depend on those tools instead.
 

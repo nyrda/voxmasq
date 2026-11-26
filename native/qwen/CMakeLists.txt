@@ -90,6 +90,8 @@ target_link_libraries(qwen-live-worker PRIVATE llama mtmd ggml)
 install(TARGETS qwen-live-worker RUNTIME DESTINATION ${VOXMASQ_PRIVATE_DIR} COMPONENT worker)
 install(TARGETS llama mtmd ggml ggml-base
         LIBRARY DESTINATION ${VOXMASQ_PRIVATE_DIR} COMPONENT worker NAMELINK_SKIP)
-install(DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ DESTINATION ${VOXMASQ_PRIVATE_DIR} COMPONENT worker
+# The worker's directory is the runtime directory, with the configuration's
+# subdirectory under a multi-config generator.
+install(DIRECTORY $<TARGET_FILE_DIR:qwen-live-worker>/ DESTINATION ${VOXMASQ_PRIVATE_DIR} COMPONENT worker
         FILES_MATCHING PATTERN "${CMAKE_SHARED_MODULE_PREFIX}ggml-*${CMAKE_SHARED_MODULE_SUFFIX}"
         PATTERN "${CMAKE_SHARED_LIBRARY_PREFIX}ggml-base${CMAKE_SHARED_LIBRARY_SUFFIX}" EXCLUDE)

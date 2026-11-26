@@ -40,9 +40,9 @@ def unit_path():
 
 
 def quote(path):
-    """`path` as one ExecStart word: systemd expands % specifiers and $ variables,
-    and splits on spaces unless the word is quoted."""
-    text = str(path).replace("%", "%%").replace("$", "$$")
+    """`path` as ExecStart's executable: systemd expands % specifiers in it and
+    splits on spaces unless it is quoted. It does not expand $ in the executable."""
+    text = str(path).replace("%", "%%")
     if re.fullmatch(r"[\w/.+@:%$-]+", text):
         return text
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -75,6 +75,14 @@ async def systemctl(*arguments):
     return process.returncode, output.decode(errors="replace").strip()
 
 
+async def loaded_from():
+    """The unit file systemd uses for the service, or "" when it has none."""
+    code, output = await systemctl("show", "--property=FragmentPath", "--value", NAME)
+    if code != 0:
+        raise RuntimeError(f"Cannot query the systemd user manager: {output}")
+    return output
+
+
 async def run(*arguments):
     code, output = await systemctl(*arguments)
     if code != 0:
@@ -94,6 +102,13 @@ async def install(force=False):
         raise RuntimeError(
             f"{path} was not written by `voxmasq service install`, such as a unit from "
             "Home Manager or a copied package unit; remove it or pass --force to replace it"
+        )
+    # A unit from a package or the NixOS module would be shadowed by this one.
+    fragment = await loaded_from()
+    if fragment and fragment != str(path) and not force:
+        raise RuntimeError(
+            f"systemd already runs {NAME} from {fragment}; enable that one with "
+            f"`systemctl --user enable --now {NAME}`, or pass --force to override it"
         )
     atomic_write(path, unit(program), mode=0o644)
     print(f"Wrote {path}, which runs {program}")
@@ -121,7 +136,8 @@ async def uninstall():
 
 
 async def status():
-    """The unit's file, the command it runs, and its systemd state."""
+    """The unit's file, the command it runs, and its systemd state, and whether
+    systemd could be asked."""
     path = unit_path()
     command = None
     try:
@@ -133,13 +149,19 @@ async def status():
     program = executable()
     report = {
         "unit": str(path),
+        "loaded_from": None,
         "installed": path.exists(),
         "managed": managed(path),
         "command": command,
         "executable": str(program) if program else None,
         "current": bool(program) and command == f"{quote(program)} daemon",
     }
+    try:
+        report["loaded_from"] = await loaded_from() or None
+    except RuntimeError as error:
+        report["error"] = str(error)
+        return report, False
+    # Their exit codes only say disabled or inactive; the output names the state.
     for key, check in (("enabled", "is-enabled"), ("active", "is-active")):
-        code, output = await systemctl(check, NAME)
-        report[key] = output if code is not None else None
-    return report
+        report[key] = (await systemctl(check, NAME))[1]
+    return report, True

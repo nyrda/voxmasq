@@ -14,11 +14,12 @@ set -euo pipefail
 
 if [[ ${1:-} != --inside ]]; then
   root=$(cd "$(dirname "$0")/.." && pwd)
-  args=(--rm --volume "$root:/src:ro" --env "CHECK_OVERLAY=${1:-}")
+  # label=disable lets the container read the checkout and the Wayland socket
+  # on SELinux hosts without relabeling them.
+  args=(--rm --security-opt label=disable --volume "$root:/src:ro" --env "CHECK_OVERLAY=${1:-}")
   if [[ ${1:-} == --overlay ]]; then
     socket=${XDG_RUNTIME_DIR:?}/${WAYLAND_DISPLAY:?}
-    args+=(--volume "$socket:/run/wayland-0" --env WAYLAND_DISPLAY=/run/wayland-0
-      --security-opt label=disable)
+    args+=(--volume "$socket:/run/wayland-0" --env WAYLAND_DISPLAY=/run/wayland-0)
   fi
   exec podman run "${args[@]}" docker.io/library/archlinux:latest bash /src/scripts/check-arch.sh --inside
 fi

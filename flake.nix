@@ -127,11 +127,17 @@
                 cp -r ${./docs} $out/share/doc/voxmasq/docs
                 cp -r ${./examples} $out/share/doc/voxmasq/examples
                 # The worker and models live in their own store paths, outside the
-                # layout Voxmasq searches, so the wrapper names them. Without a
-                # worker, the default backend is voxtral-api.
+                # layout Voxmasq searches, so the wrapper names them, as defaults
+                # that the environment can override. The API package stays on
+                # voxtral-api even where another install's worker is found.
                 makeWrapper ${app}/bin/voxmasq $out/bin/voxmasq \
-                  --set VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
-                  ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_WORKER ${qwen}/${qwen.worker} --set VOXMASQ_QWEN_MODELS ${qwenModelFolder models}"} \
+                  --set-default VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
+                  ${
+                    if withQwen then
+                      "--set-default VOXMASQ_QWEN_WORKER ${qwen}/${qwen.worker} --set VOXMASQ_QWEN_MODELS ${qwenModelFolder models}"
+                    else
+                      "--set-default VOXMASQ_DEFAULT_BACKEND voxtral-api"
+                  } \
                   ${
                     pkgs.lib.optionalString (
                       withQwen && qwen ? driverFiles

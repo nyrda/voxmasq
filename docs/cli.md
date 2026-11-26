@@ -24,7 +24,10 @@ takes over. That is the script that started the command, or else `voxmasq` on
 `PATH` as found there, so `~/.nix-profile/bin/voxmasq` stays valid across
 profile upgrades. `VOXMASQ_EXECUTABLE` names another one. The command marks
 the file it writes and refuses to replace or remove a unit it did not write,
-such as one Home Manager links, unless `install --force` is given.
+such as one Home Manager links. It also refuses to shadow a unit systemd
+already loads from elsewhere, such as a distribution's or the NixOS module's.
+`install --force` overrides both. `status` reports which file systemd loads
+the unit from and exits nonzero when it cannot reach the user manager.
 
 Packages may ship the unit instead, from `packaging/systemd/voxmasq.service`
 with their own executable path:
