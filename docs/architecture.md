@@ -287,6 +287,13 @@ so a wheel and a worker installed with the same prefix, such as `/usr`, a venv,
 or `~/.local`, find each other. The default backend depends on the worker only,
 not on installed models, which the user can add later.
 
+The AUR packages in `packaging/aur/` install this layout into `/usr`: the
+wheel into the system's Python, the worker and the overlay into
+`/usr/lib/voxmasq`, and the unit as `/usr/lib/systemd/user/voxmasq.service`.
+`voxmasq` builds all three from the tag's source, and `voxmasq-bin` installs
+the release's wheel and the native tarball made from that build, see
+[AUR packages](../packaging/aur/README.md).
+
 The Nix wrapper defaults `VOXMASQ_QWEN_WORKER` and `VOXMASQ_OVERLAY` to store
 paths, which the environment can override, keeps the API package on `voxtral-api` by default, adds Mesa's drivers through
 `VK_ADD_DRIVER_FILES`, and puts PipeWire's tools, `notify-send`, and `wl-copy`

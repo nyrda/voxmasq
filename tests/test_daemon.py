@@ -510,6 +510,8 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
         # The file may be removed; it comes back with the shipped instructions.
         file.unlink()
         await until(lambda: "guild" not in instructions() and "translate" in instructions())
+        # The notification follows the reload, so a loaded machine can see it later.
+        await until(lambda: shown != [])
         assert shown == ["Instructions loaded"]
         file.write_text('[guild]\nsay = ["guild chat"]\nbefore = "x"\n')
         await until(lambda: "guild" in instructions())

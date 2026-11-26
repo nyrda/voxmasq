@@ -1,0 +1,155 @@
+name: AUR
+# Builds the AUR packages in packaging/aur in an Arch Linux container: voxmasq
+# from the checkout's source, the release assets from it, and voxmasq-bin from
+# those, each checked with namcap and installed once. A v* tag also attaches
+# the assets to the tag's GitHub release and publishes both PKGBUILDs to the
+# AUR. Pull requests that change the packaging build and check only, and
+# never publish.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/aur.yml"
+      - "packaging/aur/**"
+      - "scripts/release-attach.sh"
+permissions:
+  contents: read
+concurrency:
+  group: aur-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the tag against the version
+        id: version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
+          case $version in
+            *a[0-9]* | *b[0-9]* | *rc[0-9]* | *dev[0-9]*) echo prerelease=true ;;
+            *) echo prerelease=false ;;
+          esac >>"$GITHUB_OUTPUT"
+      # ggml's shader generator forks many glslc processes and ignores fork
+      # failures, which surface later as link errors. Small runners need swap.
+      - name: Prepare memory and disk for the worker build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 8G /mnt/voxmasq-swap
+          sudo chmod 600 /mnt/voxmasq-swap
+          sudo mkswap /mnt/voxmasq-swap
+          sudo swapon /mnt/voxmasq-swap
+          sudo sysctl vm.overcommit_memory=1
+          nproc
+          free -h
+          df -h /
+      - name: Build, check, and install both packages in an Arch container
+        run: |
+          packaging/aur/aur.sh tarball dist/aur
+          docker run --rm \
+            --volume "$PWD:/src:ro" --volume "$PWD/dist/aur:/out" \
+            --env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            docker.io/library/archlinux:base-devel \
+            bash /src/packaging/aur/aur.sh container build /src /out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aur-release-assets
+          path: |
+            dist/aur/voxmasq-*-py3-none-any.whl
+            dist/aur/voxmasq-native-*-x86_64.tar.zst
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aur-packages
+          path: |
+            dist/aur/*.pkg.tar.zst
+            dist/aur/namcap-*.txt
+          retention-days: 7
+
+  # Only a pushed v* tag reaches the jobs below. They run in the release
+  # environment, which only allows v* tags, so a workflow changed in a pull
+  # request cannot reach its secrets.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: aur-release-assets
+          path: dist
+      - name: Attach the assets to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-attach.sh "$GITHUB_REF_NAME" dist/*
+
+  aur:
+    needs: [build, release]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.build.outputs.prerelease == 'false'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check for the AUR key
+        id: key
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -n "$AUR_SSH_PRIVATE_KEY" ]; then
+            echo publish=true >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::AUR_SSH_PRIVATE_KEY is not set in the release environment, so nothing is published to the AUR. See packaging/aur/README.md."
+            echo publish=false >>"$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.key.outputs.publish == 'true'
+        with:
+          persist-credentials: false
+      # The checksums are of what the release serves: the tag's source archive
+      # and the assets attached above.
+      - name: Write the PKGBUILDs and .SRCINFO files
+        if: steps.key.outputs.publish == 'true'
+        run: |
+          mkdir -p dist/aur-tree
+          docker run --rm \
+            --volume "$PWD:/src:ro" --volume "$PWD/dist/aur-tree:/out" \
+            docker.io/library/archlinux:base-devel \
+            bash /src/packaging/aur/aur.sh container tree /src /out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.key.outputs.publish == 'true'
+        with:
+          name: aur-tree
+          path: dist/aur-tree
+          include-hidden-files: true
+      - name: Push to the AUR
+        if: steps.key.outputs.publish == 'true'
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$AUR_SSH_PRIVATE_KEY" >~/.ssh/aur)
+          # aur.archlinux.org's published Ed25519 host key,
+          # SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4.
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' >~/.ssh/aur_known_hosts
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/aur_known_hosts -o StrictHostKeyChecking=yes"
+          packaging/aur/aur.sh push dist/aur-tree

@@ -242,9 +242,11 @@
                 cp -r ${clean ./tests} tests
                 cp ${./pyproject.toml} pyproject.toml
                 cp ${./CHANGELOG.md} CHANGELOG.md
-                mkdir -p packaging
+                mkdir -p packaging native/llama.cpp
                 cp -r ${./packaging/systemd} packaging/systemd
-                chmod -R u+w voxmasq tests packaging
+                cp -r ${./packaging/aur} packaging/aur
+                cp ${./native/llama.cpp/source.json} native/llama.cpp/source.json
+                chmod -R u+w voxmasq tests packaging native
                 ruff check voxmasq tests
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out

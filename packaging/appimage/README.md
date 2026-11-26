@@ -348,8 +348,9 @@ request reaches, writes `latest-x86_64.json`, signs it with
 the build job took from the AppImage's AppDir, without running the AppImage
 where the private key is, and attaches the AppImage, the manifest, its
 signature, and `SHA256SUMS` to the tag's GitHub release. It also fills a
-release created by hand, but fails rather than replace files a release already
-has. A rebuilt AppImage differs from the first build, so after an upload that
+release created by hand or by the AUR workflow's release job, including one
+that job created while this one was creating its own, but fails rather than
+replace files a release already has. A rebuilt AppImage differs from the first build, so after an upload that
 failed partway, delete the files it left on the release before rerunning. A
 pre-release version also fails on a release made by hand that is not marked as
 a pre-release. Tags with `a`, `b`, `rc`, or `dev` versions become pre-releases,

@@ -173,14 +173,22 @@ jobs:
           # keeps them: a rerun fails rather than replace a published update.
           # A rebuilt AppImage differs, so a release left with only some files
           # by a failed upload needs them deleted by hand before a rerun.
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          upload() {
             if [ "$prerelease" = true ] &&
               [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" != true ]; then
               echo "::error::$GITHUB_REF_NAME is a pre-release version, but its release is not marked as one; stable installations would update to it"
               exit 1
             fi
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --generate-notes \
-              --title "Voxmasq ${GITHUB_REF_NAME#v}" "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+          }
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            upload
+          elif ! gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --generate-notes \
+            --title "Voxmasq ${GITHUB_REF_NAME#v}" "${flags[@]}" --repo "$GITHUB_REPOSITORY"; then
+            # Another release job, such as the AUR one, may have created the
+            # release since the check above. A failed create of its own leaves
+            # no release behind, so this fails then as before.
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null
+            echo "The release of $GITHUB_REF_NAME was created by another job, uploading to it"
+            upload
           fi
