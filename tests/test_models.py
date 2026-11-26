@@ -77,7 +77,7 @@ def server(monkeypatch):
         models.File(name, len(data), hashlib.sha256(data).hexdigest())
         for name, data in server.files.items()
     )
-    model = models.Model("0.6b", "Qwen3-ASR 0.6B", "test/model", "rev", files)
+    model = models.Model("0.6b", "Qwen3-ASR 0.6B", "Small model", "test/model", "rev", files)
     monkeypatch.setattr(models, "MODELS", {**models.MODELS, "0.6b": model})
     yield server
     server.shutdown()

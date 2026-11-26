@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 import wave
 from pathlib import Path
 
@@ -128,3 +129,77 @@ def test_microphones_with_equal_descriptions_show_their_names():
         f"USB microphone · Blue Microphones · {yeti['info']['props']['node.name']}",
         "USB microphone · Blue Microphones · alsa_input.usb-second-yeti",
     ]
+
+
+def test_level_is_the_peak_on_a_decibel_scale():
+    import struct
+
+    from voxmasq.audio import FLOOR_DB, level
+
+    def floats(*values):
+        return struct.pack(f"<{len(values)}f", *values)
+
+    assert level(floats(0.0, 0.0)) == 0.0
+    assert level(floats(0.0, -1.0)) == 1.0
+    # Halfway between the floor and full scale, by the loudest sample.
+    half = 10 ** (FLOOR_DB / 40)
+    assert level(floats(half / 2, -half)) == pytest.approx(0.5)
+    assert level(floats(10 ** (FLOOR_DB / 20) / 10)) == 0.0
+    # Overloaded or broken samples neither exceed full scale nor count, and a
+    # partial sample at the end is left out.
+    assert level(floats(4.0)) == 1.0
+    assert level(floats(float("nan"), float("inf")) + b"\x01\x02") == 0.0
+
+
+@pytest.fixture
+def pw_record(tmp_path, monkeypatch):
+    """A pw-record that writes full-scale samples, `frames` 50 ms frames of them
+    or forever, recording its arguments and its process ID."""
+    folder = tmp_path / "tools"
+    folder.mkdir()
+    script = folder / "pw-record"
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import os, struct, sys, time\n"
+        f"open({str(tmp_path / 'call')!r}, 'w').write(' '.join([str(os.getpid())] + sys.argv[1:]))\n"
+        "frames = int(os.environ.get('FRAMES', '-1'))\n"
+        "frame = struct.pack('<800f', *([1.0] * 800))\n"
+        "while frames:\n"
+        "    sys.stdout.buffer.write(frame); sys.stdout.buffer.flush(); frames -= 1\n"
+        "    time.sleep(0.01)\n"
+        "time.sleep(float(os.environ.get('STALL', '0')))\n"
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("VOXMASQ_TOOLS_DIR", str(folder))
+    return tmp_path / "call"
+
+
+@pytest.mark.asyncio
+async def test_levels_read_their_own_stream_and_end_it_when_stopped(pw_record):
+    import os
+
+    from voxmasq.audio import levels
+
+    stream = levels("alsa_input.usb-mic")
+    assert await anext(stream) == 1.0
+    pid, arguments = pw_record.read_text().split(" ", 1)
+    assert "--target alsa_input.usb-mic" in arguments
+    await stream.aclose()
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid), 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stall", ["0", "30"])
+async def test_levels_fail_when_the_stream_ends_or_stalls(pw_record, monkeypatch, stall):
+    from voxmasq import audio
+    from voxmasq.audio import levels
+
+    monkeypatch.setenv("FRAMES", "2")
+    monkeypatch.setenv("STALL", stall)
+    monkeypatch.setattr(audio, "LEVEL_TIMEOUT", 0.3)
+    seen = []
+    with pytest.raises(RuntimeError, match="level cannot be read"):
+        async for value in levels("auto"):
+            seen.append(value)
+    assert seen == [1.0, 1.0]

@@ -412,8 +412,10 @@ Only streaming models work: the
 `websocket-transcription`. `backend configure` and `setup` look the model up
 there and reject batch-only models such as `openai/whisper-1`, listing the
 streaming ones; if the catalog is unreachable they save with a warning.
-`doctor` reports the lookup as `model`. Batch models through the REST
-endpoint are a possible follow-up.
+`doctor` reports the lookup as `model`. `voxmasq backend models vercel-api`
+lists the streaming models with their names, as the settings app's Model
+button does. Picking one there also sets `sample_rate` for the models in the
+table below that take one rate. Batch models through the REST endpoint are a possible follow-up.
 
 | Model | Rate | Live check, October 5, 2026 |
 | --- | --- | --- |

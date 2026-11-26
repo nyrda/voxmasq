@@ -37,7 +37,12 @@ voxmasq backend configure qwen-local
 voxmasq backend set qwen-local
 voxmasq microphone list
 voxmasq microphone set
+voxmasq microphone level
 ```
+
+`backend list` names each backend's model and whether it has a key. The
+settings app's Transcription page shows the same, with the microphone's level
+first.
 
 The default and `#qwen-cuda` packages select `qwen-local` by default, and the
 `#api` package `voxtral-api`. Switching to a hosted backend releases the local worker and its
@@ -130,6 +135,11 @@ private file under `~/.config/voxmasq/credentials/`, mode 600. The
 override their backend's file when set in the daemon's environment; setting one in a terminal
 does not reach an existing systemd service, so the credential file is usually
 simpler. Keep keys out of CLI arguments, TOML values, and repositories.
+
+`voxmasq backend remove-key NAME`, or Remove Key on the settings app's
+Transcription page, deletes the key file Voxmasq saved and the `api_key_file`
+that names it. It refuses the backend in use unless forced, and leaves a key
+file of your own and the environment alone.
 
 ## Correction
 

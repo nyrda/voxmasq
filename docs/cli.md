@@ -282,11 +282,15 @@ not the daemon runs:
 | In the app | From the CLI |
 | --- | --- |
 | Home: service state, Start, Restart, Install | `voxmasq service status`, `start`, `install` |
-| Home: Keymasq, recognition, and correction state | `voxmasq status`, `voxmasq doctor` |
+| Home: Keymasq, transcription, and correction state | `voxmasq status`, `voxmasq doctor` |
 | Home and first run: Try it | `voxmasq try` |
-| Recognition: a setup on this computer, download, cancel, remove | `voxmasq model use SETUP`, `model download`, Ctrl+C, `model remove` |
-| Recognition: a provider, Add Key, region | `voxmasq backend configure NAME`, `backend set NAME` |
-| Recognition: microphone | `voxmasq microphone list`, `microphone set NAME` |
+| Transcription: microphone | `voxmasq microphone list`, `microphone set NAME` |
+| Transcription: the microphone's level | `voxmasq microphone level` |
+| Transcription: the setups on this computer, download, cancel, remove | `voxmasq model use SETUP`, `model download`, Ctrl+C, `model remove` |
+| Transcription: each provider's model and key | `voxmasq backend list` |
+| Transcription: a provider, Set Up, Change Key, region | `voxmasq backend configure NAME`, `backend set NAME` |
+| Transcription: Remove Key | `voxmasq backend remove-key NAME` |
+| Transcription: Vercel AI Gateway's Model | `voxmasq backend models vercel-api`, `backend configure vercel-api --set model MODEL`, with `--set sample_rate RATE` for a model that takes one rate |
 | Push-to-talk: press the key | `voxmasq push-to-talk set`, `push-to-talk show` |
 | Correction: on or off, engine, model, speed | `voxmasq correction on`, `off`, `set --engine`, `--model`, `--speed` |
 | Correction: the model picker and its search | `voxmasq correction models [SEARCH]` |
@@ -306,8 +310,19 @@ not the daemon runs:
 Picking a setup whose model is not installed downloads it first and selects
 it once installed, as `model use` does, while the download continues in the
 background. Closing the app stops a download, which resumes from where it
-stopped next time. Add Key checks the key with the provider before it saves it,
-as `backend configure` does.
+stopped next time. A provider without a key shows Set Up, which names its
+model and where it is hosted, links to the provider's console and to its
+section in [backends](backends.md), and checks the key with the provider before
+it saves it, as `backend configure` does. Remove Key deletes the key Voxmasq
+saved, and warns first when the provider is the one in use, since dictation
+then stops until it has a key again.
+
+The microphone's level shows below its name while the page is on screen in the
+focused window. It reads the microphone through a `pw-record` stream of its
+own, 20 times a second, which PipeWire mixes beside any other, so it never
+takes the microphone from a dictation. It stops when the page is hidden, the
+window loses focus, or the daemon starts a dictation, and starts again after.
+When the level cannot be read, the meter is hidden.
 
 Correction says which engines are installed, as the daemon finds them on its
 `PATH`, and links to their setup. It installs and logs into none. Check
@@ -360,6 +375,8 @@ configured backend with `backend set` when ready to use it.
 
 ```sh
 voxmasq backend list
+voxmasq backend models vercel-api
+voxmasq backend remove-key voxtral-api
 voxmasq backend configure qwen-local
 voxmasq backend configure voxtral-api
 voxmasq backend configure muse-api
@@ -369,6 +386,7 @@ voxmasq backend configure openai-api
 voxmasq backend set voxtral-api
 voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
+voxmasq microphone level
 voxmasq correction show
 voxmasq correction check
 voxmasq correction models
@@ -381,6 +399,9 @@ voxmasq settings
 
 | Command | What it does |
 | --- | --- |
+| `backend list` | Lists every backend with the model it transcribes with, who hosts it, whether a key is saved, and the one in use. `--json` prints the same, with `model_id` for Vercel's `model` |
+| `backend models NAME` | Lists the models a backend can use: the streaming transcription models in Vercel AI Gateway's public catalog by ID and name, the Qwen3-ASR setups, or the one model of another backend, marking the one in use. `--json` prints the same |
+| `backend remove-key NAME` | Deletes the key Voxmasq saved for a hosted backend, in `credentials/`, and the `api_key_file` that names it. It refuses the backend in use, which would stop working, unless `--force`, also when a key is set in the environment, which the service may not have. It leaves a key file of your own and the environment alone |
 | `correction show` | Prints the correction settings in use, with defaults marked |
 | `correction check` | Runs the configured engine once on a short draft and prints the correction and how long it took, also while the pass is off. A failure prints the engine's error and what to do about it. `--json` prints the whole result with `advice` |
 | `correction models [SEARCH]` | Lists the models the configured engine offers, as the engine reports them, and marks the one in use. `--engine` lists another engine's, `--refresh` asks again instead of using the list kept for five minutes, and `--json` prints the list with `error`, why the engine could not list, and `note`. See [choosing a model](correction.md#choose-a-model) |
@@ -398,7 +419,9 @@ loaded local model loaded.
 then how it is connected or that it is a virtual source such as a filter, its
 card or vendor, and which one is the system default now. `--json` prints the
 same. `microphone set` validates the name against these sources, and `auto`
-always selects the PipeWire default.
+always selects the PipeWire default. `microphone level` draws the configured
+microphone's level, or that of the source it names, as a bar until Ctrl+C or
+for `--seconds`, as the settings app shows it.
 
 Use generic field assignment for noninteractive configuration:
 
@@ -511,7 +534,7 @@ removed model without a restart.
      "downloaded": 0, "in_use": false, "path": "/home/me/.local/share/voxmasq/models/1.7b"}
   ],
   "choices": [
-    {"id": "large-gpu", "label": "Large model on the GPU", "description": "…",
+    {"id": "large-gpu", "label": "Qwen3-ASR 1.7B on the GPU", "description": "…",
      "model": "1.7b", "device": "gpu", "size": 2806808928, "installed": false,
      "selected": false}
   ]

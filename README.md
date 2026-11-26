@@ -311,11 +311,13 @@ fontconfig. What it needs at runtime depends on the packaging method:
 ### First run
 
 Open the settings app, Voxmasq in your application menu or `voxmasq gui`. Its
-first run checks that Keymasq runs, asks where speech is recognized, lets you
+first run checks that Keymasq runs, asks where speech is transcribed, lets you
 press the key to hold while you speak, starts the service, and lets you try a
 dictation without pasting it. Home then shows whether everything works and
-what fixes it, and the other pages set up recognition, correction,
-instructions, vocabulary, and how the text goes in.
+what fixes it, and the other pages set up the microphone and transcription,
+correction, instructions, vocabulary, and how the text goes in. Transcription
+shows the microphone's level as you speak, names the model of every choice,
+and links each provider to its console and to its section in these docs.
 
 ![The settings app's Home page](docs/images/settings-home-light.png)
 
@@ -338,7 +340,7 @@ one you pick from Hugging Face, at a pinned revision, checking its SHA-256:
 
 Ctrl+C pauses the download, and running setup again resumes it. In the settings
 app the download continues while you finish setting up, and Cancel keeps what
-it fetched. Switch later on its Recognition page or with `voxmasq model use
+it fetched. Switch later on its Transcription page or with `voxmasq model use
 SETUP`, see [Qwen models](docs/configuration.md#qwen-models). For a hosted
 backend, both ask for your API key and check it with the provider before
 saving it. `doctor` checks

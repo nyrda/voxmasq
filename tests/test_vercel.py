@@ -9,7 +9,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
 from voxmasq import cli
-from voxmasq.backends import Transcript, vercel
+from voxmasq.backends import Transcript, model_name, vercel
 from voxmasq.config import Config, load, save
 
 MAI = "microsoft/mai-transcribe-2-streaming"
@@ -223,8 +223,19 @@ async def test_stream_failures_end_the_recording(monkeypatch, part, message):
 def gateway_catalog(tmp_path, monkeypatch):
     catalog = tmp_path / "models.json"
     models = [
-        {"id": MAI, "type": "transcription", "tags": ["websocket-transcription"]},
-        {"id": "spacexai/grok-stt", "type": "transcription", "tags": ["websocket-transcription"]},
+        {
+            "id": MAI,
+            "name": "MAI-Transcribe-2-Streaming",
+            "description": "Ranked first",
+            "type": "transcription",
+            "tags": ["websocket-transcription"],
+        },
+        {
+            "id": "spacexai/grok-stt",
+            "name": "Grok STT",
+            "type": "transcription",
+            "tags": ["websocket-transcription"],
+        },
         {"id": "openai/whisper-1", "type": "transcription"},
         {"id": "openai/gpt-6", "type": "language", "tags": ["websocket-transcription"]},
     ]
@@ -295,3 +306,22 @@ def test_model_must_name_creator_and_model(monkeypatch):
         vercel.Backend(
             Config(backends={"vercel-api": {"model": "mai"}}).options("vercel-api")
         ).validate()
+
+
+@pytest.mark.asyncio
+async def test_streaming_models_are_listed_by_name(gateway_catalog, tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text('[backends.vercel-api]\nmodel = "spacexai/grok-stt"\n')
+    args = cli.parser().parse_args(
+        ["--config", str(path), "backend", "models", "vercel-api", "--json"]
+    )
+    assert await cli.dispatch(args) == 0
+    # Batch-only and other models are left out, and so are the catalog's descriptions.
+    assert json.loads(capsys.readouterr().out) == [
+        {"id": MAI, "name": "MAI-Transcribe-2-Streaming", "creator": "microsoft", "in_use": False},
+        {"id": "spacexai/grok-stt", "name": "Grok STT", "creator": "spacexai", "in_use": True},
+    ]
+    options = load(path).options("vercel-api")
+    names = {model: entry["name"] for model, entry in vercel.streaming_models().items()}
+    assert model_name("vercel-api", options, names) == "Grok STT"
+    assert model_name("vercel-api", options) == "spacexai/grok-stt"

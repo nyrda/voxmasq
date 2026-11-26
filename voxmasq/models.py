@@ -56,6 +56,8 @@ class File:
 class Model:
     name: str
     label: str
+    # Which of the two it is, as the settings app says it: "Large model".
+    kind: str
     repo: str
     revision: str
     files: tuple
@@ -77,6 +79,7 @@ MODELS = {
         Model(
             "1.7b",
             "Qwen3-ASR 1.7B",
+            "Large model",
             "ggml-org/Qwen3-ASR-1.7B-GGUF",
             "36a678687ba7d07a74ca70ccb0e36902e005fb80",
             (
@@ -95,6 +98,7 @@ MODELS = {
         Model(
             "0.6b",
             "Qwen3-ASR 0.6B",
+            "Small model",
             "ggml-org/Qwen3-ASR-0.6B-GGUF",
             "928ab958557df9aa2ef1c93e0e83c7ad0933fae2",
             (
@@ -137,22 +141,22 @@ class Choice:
 CHOICES = (
     Choice(
         "large-gpu",
-        "Large model on the GPU",
-        "Qwen3-ASR 1.7B, the most accurate, for a GPU with 3 GB of free memory",
+        "Qwen3-ASR 1.7B on the GPU",
+        "The large model, for a GPU with 3 GB of free memory",
         "1.7b",
         "gpu",
     ),
     Choice(
         "small-gpu",
-        "Small model on the GPU",
-        "Qwen3-ASR 0.6B, for a GPU with 1.5 GB of free memory",
+        "Qwen3-ASR 0.6B on the GPU",
+        "The small model, for a GPU with 1.5 GB of free memory",
         "0.6b",
         "gpu",
     ),
     Choice(
         "small-cpu",
-        "Small model on the CPU",
-        "Qwen3-ASR 0.6B on the processor, for computers without a fitting GPU",
+        "Qwen3-ASR 0.6B on the CPU",
+        "The small model on the processor, for computers without a fitting GPU",
         "0.6b",
         "cpu",
     ),

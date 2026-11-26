@@ -79,3 +79,8 @@
   color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-bg-color) 15%, transparent);
 }
+
+/* The microphone's level on Transcription: a thin bar in one colour. */
+levelbar.microphone-level trough { min-height: 6px; border-radius: 99px; }
+levelbar.microphone-level block { min-height: 6px; border-radius: 99px; }
+levelbar.microphone-level block.filled { background: var(--success-bg-color); }

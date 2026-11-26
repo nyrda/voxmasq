@@ -16,6 +16,13 @@ from .websocket import WebSocketBackend
 URL = "wss://ai-gateway.vercel.sh/v4/ai/transcription-model"
 CATALOG = "https://ai-gateway.vercel.sh/v1/models"
 STREAMING_TAG = "websocket-transcription"
+# The sample rate a streaming model needs, where it accepts only one, as checked
+# live; the catalog does not say. Picking one of these sets `sample_rate`.
+RATES = {
+    "openai/gpt-realtime-whisper": 24000,
+    "spacexai/grok-stt": 16000,
+    "google/gemini-3.5-transcribe-live": 16000,
+}
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*")
 # The envelope allows 64 KiB frames, but MAI failed on a 64,000-byte one.
 # Capture chunks are at most 7,680 bytes, so only oversized sends are split.
@@ -36,15 +43,33 @@ ERRORS = {
 }
 
 
-def catalog():
-    """Transcription model IDs in the public catalog, mapped to whether they stream."""
+def transcription_models():
+    """The transcription models in the public catalog, as its entries."""
     with urllib.request.urlopen(CATALOG, timeout=15) as response:
         models = json.load(response)["data"]
-    return {
-        m["id"]: STREAMING_TAG in (m.get("tags") or [])
-        for m in models
-        if m.get("type") == "transcription"
-    }
+    return [m for m in models if isinstance(m, dict) and m.get("type") == "transcription"]
+
+
+def catalog():
+    """Transcription model IDs in the public catalog, mapped to whether they stream."""
+    return {m["id"]: STREAMING_TAG in (m.get("tags") or []) for m in transcription_models()}
+
+
+def streaming_models():
+    """The streaming models in the public catalog, by ID, each a dict of `id`, `name`,
+    the catalog's display name, and `creator`, the part of the ID before the slash.
+
+    Only these neutral facts are kept: the catalog's descriptions also rank models."""
+    found = {}
+    for m in transcription_models():
+        model = m.get("id")
+        if not isinstance(model, str) or not MODEL.fullmatch(model):
+            continue
+        if STREAMING_TAG not in (m.get("tags") or []):
+            continue
+        name = m.get("name") if isinstance(m.get("name"), str) and m["name"].strip() else model
+        found[model] = {"id": model, "name": name.strip(), "creator": model.split("/")[0]}
+    return dict(sorted(found.items()))
 
 
 def join(prefix, text):

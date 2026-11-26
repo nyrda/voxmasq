@@ -36,9 +36,18 @@ class BackendSpec:
     # begin() also accepts vocabulary and correction terms as recognition hints.
     term_hints: bool = False
     api_key_env: str = ""
-    # Hosted backends: who runs the model, and where to create a key.
+    # The model it transcribes with, as its maker names it: for a backend with a
+    # `model` setting, the default model's name.
+    model_name: str = ""
+    # Hosted backends: who runs the model, where to create a key, and the provider's
+    # console when that is another page.
     provider: str = ""
     key_url: str = ""
+    console_url: str = ""
+
+    @property
+    def console(self):
+        return self.console_url or self.key_url
 
     def create(self, config):
         return import_module(self.module).Backend(config.options(self.name))
@@ -57,8 +66,10 @@ BACKENDS = {
         capture_during_begin=True,
         term_hints=True,
         api_key_env="INWORLD_API_KEY",
+        model_name="STT-1",
         provider="Inworld",
         key_url="https://docs.inworld.ai/administration/api-keys",
+        console_url="https://platform.inworld.ai/",
     ),
     "vercel-api": BackendSpec(
         "vercel-api",
@@ -73,8 +84,10 @@ BACKENDS = {
         flush_timeout=60,
         capture_during_begin=True,
         api_key_env="AI_GATEWAY_API_KEY",
+        model_name="MAI-Transcribe-2-Streaming",
         provider="Vercel AI Gateway",
         key_url="https://vercel.com/docs/ai-gateway",
+        console_url="https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai-gateway%2Fapi-keys&title=AI+Gateway+API+Keys",
     ),
     "openai-api": BackendSpec(
         "openai-api",
@@ -90,6 +103,7 @@ BACKENDS = {
         sample_rate=24000,
         term_hints=True,
         api_key_env="OPENAI_API_KEY",
+        model_name="GPT Live Transcribe",
         provider="OpenAI",
         key_url="https://platform.openai.com/api-keys",
     ),
@@ -108,6 +122,7 @@ BACKENDS = {
         },
         capture_during_prepare=True,
         term_hints=True,
+        model_name="Qwen3-ASR",
     ),
     "voxtral-api": BackendSpec(
         "voxtral-api",
@@ -121,6 +136,7 @@ BACKENDS = {
         capture_during_begin=True,
         term_hints=True,
         api_key_env="MISTRAL_API_KEY",
+        model_name="Voxtral Mini Transcribe Realtime 3",
         provider="Mistral",
         key_url="https://console.mistral.ai/",
     ),
@@ -136,7 +152,22 @@ BACKENDS = {
         flush_timeout=60,
         capture_during_begin=True,
         api_key_env="META_API_KEY",
+        model_name="Muse Voice Transcribe",
         provider="Meta",
         key_url="https://dev.meta.ai/",
     ),
 }
+
+
+def model_name(name, options=None, names=None):
+    """The model `name` transcribes with: its descriptor's `model_name`, or for a
+    backend whose `model` setting is not its default, that model's name in `names`,
+    such as a catalog's, else its ID. qwen-local's `model` is a size, not a name."""
+    spec = BACKENDS[name]
+    field = spec.fields.get("model")
+    if field is None or name == "qwen-local" or options is None:
+        return spec.model_name
+    model = options.get("model", field.default)
+    if model == field.default:
+        return spec.model_name
+    return (names or {}).get(model) or model
