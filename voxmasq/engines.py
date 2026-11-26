@@ -9,8 +9,9 @@ The lists come from the engines, so they follow their updates and the user's log
   those of providers pi can use, through a login or API key in its `auth.json`, a
   provider's API key in the environment, or a provider in its `models.json`. RPC mode
   adds each model's display name.
-- Claude Code: it has no list, but accepts aliases that always mean the latest model
-  of each family. Full model IDs work too, typed by hand.
+- Claude Code: the models its `initialize` control request reports in stream-JSON
+  mode, which asks no model: aliases that always mean the newest model of a family,
+  each with the model it means now, and older models by full ID.
 
 A list is kept for a few minutes per engine and command. A configured model that no
 list contains is always offered, so a choice is never lost.
@@ -20,13 +21,12 @@ import asyncio
 import contextlib
 import json
 import re
-import shutil
 import time
 
 from .config import ENGINES, SPEEDS
 
 NAMES = {"pi": "pi", "claude": "Claude Code", "codex": "Codex"}
-# Claude Code's aliases for the latest model of each family, as `claude --help` names them.
+# Claude Code's aliases for the newest model of each family, as `claude --help` names them.
 CLAUDE_ALIASES = {"fable": "Fable", "opus": "Opus", "sonnet": "Sonnet", "haiku": "Haiku"}
 # How to log in to each engine.
 LOGIN = {
@@ -41,7 +41,10 @@ TIMEOUT_SECONDS = 20
 CLAUDE_ID = re.compile(r"claude-([a-z]+)-(\d+(?:-\d+)?)")
 
 _cache = {}
+# Fetches running now, per event loop; a task belongs to the loop that started it.
 _pending = {}
+# Engine processes being stopped after their listing ended.
+_stopping = set()
 
 
 async def offered(engine, command=None, current=None, refresh=False):
@@ -61,10 +64,13 @@ async def offered(engine, command=None, current=None, refresh=False):
         models, note, error = cached[1], cached[2], None
     else:
         # The settings app's page and its dialog may ask at once; one process answers.
-        task = _pending.get(key)
+        running = (asyncio.get_running_loop(), *key)
+        task = _pending.get(running)
         if task is None:
-            task = _pending[key] = asyncio.ensure_future(fetch(engine, command))
-            task.add_done_callback(lambda done: _pending.get(key) is done and _pending.pop(key))
+            task = _pending[running] = asyncio.ensure_future(fetch(engine, command))
+            task.add_done_callback(
+                lambda done: _pending.get(running) is done and _pending.pop(running)
+            )
         models, note, error = await asyncio.shield(task)
     return {
         "engine": engine,
@@ -84,7 +90,8 @@ async def fetch(engine, command):
         return [], None, f"{NAMES[engine]} is not installed"
     except TimeoutError:
         return [], None, f"{NAMES[engine]} did not list its models in time"
-    except (OSError, RuntimeError, ValueError) as failure:
+    except (OSError, RuntimeError, ValueError, AttributeError, KeyError, TypeError) as failure:
+        # Replies of an unexpected shape fail here too, as one line.
         return [], None, f"{NAMES[engine]} could not list its models: {first_line(failure)}"
     _cache[(engine, command)] = (time.monotonic(), models, note)
     return models, note, None
@@ -94,7 +101,7 @@ def with_current(models, current, engine):
     """`models` without hidden ones, but with `current` always among them."""
     shown = [m for m in models if not m.get("hidden") or m["id"] == current]
     shown = [{k: v for k, v in m.items() if k != "hidden"} for m in shown]
-    if current and current != ENGINES[engine][0] and all(m["id"] != current for m in shown):
+    if current and all(m["id"] != current for m in shown):
         shown.insert(
             0,
             {
@@ -128,6 +135,44 @@ def first_line(error):
     return text.splitlines()[0]
 
 
+async def stop(process):
+    """Stop an engine process. A deadline or cancellation that ends the listing does
+    not cut this short, so a process that ignores SIGTERM is still killed."""
+    from .process import terminate
+
+    if process.stdin and not process.stdin.is_closing():
+        process.stdin.close()
+    await finish(terminate(process))
+
+
+async def finish(cleanup):
+    task = asyncio.ensure_future(cleanup)
+    _stopping.add(task)
+    task.add_done_callback(_stopping.discard)
+    await asyncio.shield(task)
+
+
+async def ask_once(argv, request, answers):
+    """Send one JSON line to a new engine process and return the first JSON reply
+    that `answers` accepts, then stop the process."""
+    from .correction import spawn
+
+    process = await spawn(argv)
+    try:
+        process.stdin.write(json.dumps(request).encode() + b"\n")
+        await process.stdin.drain()
+        while line := await process.stdout.readline():
+            try:
+                reply = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(reply, dict) and answers(reply):
+                return reply
+        raise RuntimeError("it exited without an answer")
+    finally:
+        await stop(process)
+
+
 def forget():
     """Drop the kept lists, so the next `offered` asks the engines again."""
     _cache.clear()
@@ -146,7 +191,7 @@ async def codex_models(command):
         with contextlib.suppress(RuntimeError):
             account = await server.request("account/read", {"refreshToken": False})
     finally:
-        await server.close()
+        await finish(server.close())
     note = None
     if account is not None and account.get("account") is None:
         note = f"Codex is not logged in, so these may not work: {LOGIN['codex']}"
@@ -204,25 +249,10 @@ PI_QUIET = (
 
 
 async def pi_models(command):
-    from .correction import spawn
-    from .process import terminate
-
-    process = await spawn([command, *PI_QUIET])
-    try:
-        request = {"id": "voxmasq-models", "type": "get_available_models"}
-        process.stdin.write(json.dumps(request).encode() + b"\n")
-        await process.stdin.drain()
-        while line := await process.stdout.readline():
-            with contextlib.suppress(ValueError):
-                reply = json.loads(line)
-                if reply.get("id") == request["id"]:
-                    break
-        else:
-            raise RuntimeError("pi exited")
-    finally:
-        if not process.stdin.is_closing():
-            process.stdin.close()
-        await terminate(process)
+    request = {"id": "voxmasq-models", "type": "get_available_models"}
+    reply = await ask_once(
+        [command, *PI_QUIET], request, lambda reply: reply.get("id") == request["id"]
+    )
     if reply.get("success") is False:
         raise RuntimeError(reply.get("error") or "pi refused the request")
     models = pi_entries((reply.get("data") or {}).get("models") or [])
@@ -252,18 +282,76 @@ def pi_entries(models):
 # Claude Code
 
 
+# The options of a correction's Claude Code session, without its model and prompt.
+CLAUDE_QUIET = (
+    "-p",
+    "--tools",
+    "",
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    "--disable-slash-commands",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+)
+
+
 async def claude_models(command):
-    if shutil.which(command) is None:
-        raise FileNotFoundError(command)
-    return [
-        {
-            "id": alias,
-            "name": f"{family} (latest)",
-            "provider": "Anthropic",
-            "detail": f"The newest {family} model, whichever Claude Code runs",
-        }
-        for alias, family in CLAUDE_ALIASES.items()
-    ], None
+    request = {
+        "type": "control_request",
+        "request_id": "voxmasq-models",
+        "request": {"subtype": "initialize"},
+    }
+
+    def answers(reply):
+        response = reply.get("response") or {}
+        return (
+            reply.get("type") == "control_response"
+            and response.get("request_id") == request["request_id"]
+        )
+
+    reply = (await ask_once([command, *CLAUDE_QUIET], request, answers))["response"]
+    if reply.get("subtype") == "error":
+        raise RuntimeError(reply.get("error") or "Claude Code refused the request")
+    models = claude_entries((reply.get("response") or {}).get("models") or [])
+    if not models:
+        raise RuntimeError("Claude Code reported no models")
+    return models, None
+
+
+def claude_entries(models):
+    """Aliases first, each with the model it means now, then models by full ID.
+    Claude Code's own default, `default`, is left out: Voxmasq has its own."""
+    aliases, pinned, others = [], [], []
+    for model in models:
+        value, name = model.get("value"), model.get("displayName") or model.get("value")
+        resolved = model.get("resolvedModel")
+        if not value or value == "default":
+            continue
+        detail = model.get("description") or ""
+        if value in CLAUDE_ALIASES:
+            aliases.append(
+                {
+                    "id": value,
+                    "name": f"{CLAUDE_ALIASES[value]} (latest)",
+                    "provider": "Anthropic",
+                    "detail": f"Now {name}" + (f" · {detail}" if detail else ""),
+                }
+            )
+            if resolved and resolved != value:
+                pinned.append(
+                    {"id": resolved, "name": name, "provider": "Anthropic", "detail": detail}
+                )
+        else:
+            others.append({"id": value, "name": name, "provider": "Anthropic", "detail": detail})
+    entries, seen = [], set()
+    for entry in aliases + pinned + others:
+        if entry["id"] not in seen:
+            seen.add(entry["id"])
+            entries.append(entry)
+    return entries
 
 
 LISTERS = {"codex": codex_models, "pi": pi_models, "claude": claude_models}

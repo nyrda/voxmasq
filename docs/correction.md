@@ -140,8 +140,10 @@ from the engine itself, so it follows its updates and your login:
 - pi lists the models of every provider it can use: one you logged into or
   saved a key for in pi, one whose API key is in the environment, or one in
   `~/.pi/agent/models.json`. The picker groups them by provider.
-- Claude Code has no list, so Voxmasq offers its aliases `fable`, `opus`,
-  `sonnet`, and `haiku`, which always mean the newest model of each family.
+- Claude Code reports the models your account may use when it starts, without
+  asking a model. Its aliases, such as `sonnet`, always mean the newest model of
+  a family. The model each one means now, such as `claude-sonnet-5-5`, keeps
+  that version.
 
 A model ID typed by hand works with every engine, also one that no list has,
 and a configured model stays selected when its engine cannot list. Add a

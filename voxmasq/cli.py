@@ -557,15 +557,23 @@ async def use_setup(config, choice):
     config.validate()
 
 
-async def choose_microphone(as_json=False):
+async def choose_microphone(as_json=False, current=None):
+    """Print the sources, marking `current`, the configured one, which is shown also
+    when PipeWire does not list it now."""
     sources = await microphones()
+    shown = [{**source, "listed": True} for source in sources]
+    if current and current != "auto" and all(s["name"] != current for s in sources):
+        missing = {"name": current, "description": current, "detail": "Not connected now"}
+        shown.append({**missing, "default": False, "listed": False})
     if as_json:
-        print(json.dumps(sources))
+        print(json.dumps([{**source, "in_use": source["name"] == current} for source in shown]))
         return sources
     default = next((s["description"] for s in sources if s["default"]), None)
-    print("auto: System default" + (f", now {default}" if default else ""))
-    for source in sources:
+    mark = " (in use)" if current == "auto" else ""
+    print("auto: System default" + (f", now {default}" if default else "") + mark)
+    for source in shown:
         mark = " (default)" if source["default"] else ""
+        mark += " (in use)" if source["name"] == current else ""
         print(f"{source['name']}: {source['description']}{mark}")
         if source["detail"]:
             print(f"  {source['detail']}")
@@ -574,7 +582,7 @@ async def choose_microphone(as_json=False):
 
 async def pick_microphone(config, name=None):
     if name is None:
-        sources = await choose_microphone()
+        sources = await choose_microphone(current=config.microphone)
         name = prompt("Microphone node name", config.microphone)
     else:
         sources = await microphones()
@@ -896,10 +904,12 @@ async def list_models(config, engine=None, search=None, refresh=False, as_json=F
     current = config.correction.get("model") if ours else None
     listing = await engines.offered(engine, command, current, refresh)
     if search:
+        # The configured model stays, also when the search does not match it.
         listing["models"] = [
             m
             for m in listing["models"]
-            if engines.matches(search, m["id"], m["name"], m["provider"], m["detail"])
+            if m.get("listed") is False
+            or engines.matches(search, m["id"], m["name"], m["provider"], m["detail"])
         ]
     if as_json:
         print(json.dumps(listing))
@@ -1370,7 +1380,7 @@ async def dispatch(args):
         return await apply_config(config, args.config, restart=True)
     if args.command == "microphone":
         if args.action == "list":
-            await choose_microphone(args.json)
+            await choose_microphone(args.json, config.microphone)
             return 0
         await pick_microphone(config, args.name)
         return await apply_config(config, args.config)

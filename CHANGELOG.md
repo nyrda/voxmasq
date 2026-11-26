@@ -5,8 +5,8 @@
 - The settings app's model and microphone pickers show the choice in full and
   open a dialog with search, the current choice checked, and a line about each
   choice. Model lists come from the engines instead of a fixed list: Codex's
-  `model/list`, the models of providers pi can use, and Claude Code's aliases
-  for its newest models. `voxmasq correction models` prints the same, and a
+  `model/list`, the models of providers pi can use, and the models Claude Code
+  reports when it starts, its aliases for the newest models first. `voxmasq correction models` prints the same, and a
   model typed by hand or no longer listed is kept. Codex's Speed offers only
   the tiers the model has. Microphones show how they are connected or that
   they are virtual, their card or vendor, and the system default, as

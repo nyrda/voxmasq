@@ -52,13 +52,23 @@ def sources(dump):
     - `default`: whether it is the system's default microphone now.
     """
     devices, default, nodes = {}, None, []
-    for item in dump:
+    for item in dump if isinstance(dump, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("info") or {}, dict):
+            continue
         props = (item.get("info") or {}).get("props") or {}
+        if not isinstance(props, dict):
+            continue
+        # pw-dump writes values that look like numbers as numbers.
+        props = {
+            key: value if isinstance(value, bool) else str(value)
+            for key, value in props.items()
+            if value is not None
+        }
         if item.get("type") == "PipeWire:Interface:Device":
-            devices[item.get("id")] = props
+            devices[str(item.get("id"))] = props
         elif item.get("type") == "PipeWire:Interface:Metadata":
             for entry in item.get("metadata") or []:
-                if entry.get("key") == "default.audio.source":
+                if isinstance(entry, dict) and entry.get("key") == "default.audio.source":
                     value = entry.get("value")
                     if isinstance(value, str):
                         with contextlib.suppress(ValueError):

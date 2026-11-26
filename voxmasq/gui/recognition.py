@@ -80,7 +80,9 @@ def shown_on(model, current, store):
 
 def microphone_items(sources, current):
     """The picker's items: the system default first, with a configured source that
-    PipeWire does not list now, then the sources."""
+    PipeWire does not list now, then the sources; `sources` is None before PipeWire
+    answers."""
+    listed, sources = sources is not None, sources or []
     default = next((s["description"] for s in sources if s["default"]), None)
     fixed = [
         Item(
@@ -92,7 +94,7 @@ def microphone_items(sources, current):
         )
     ]
     if current != "auto" and all(s["name"] != current for s in sources):
-        fixed.append(Item(current, current, strings.MICROPHONE_UNLISTED))
+        fixed.append(Item(current, current, strings.MICROPHONE_UNLISTED if listed else ""))
     items = [
         Item(
             s["name"],
@@ -274,7 +276,7 @@ class RecognitionPage(Adw.PreferencesPage):
                 note = strings.MICROPHONE_NONE
             return Loaded(items, note, fixed)
 
-        fixed, _ = microphone_items(sources or [], current)
+        fixed, _ = microphone_items(sources, current)
         PickerDialog(
             strings.MICROPHONE_GROUP,
             fixed=fixed,

@@ -365,8 +365,12 @@ class ClaudeSession(Session):
                 continue
             if event.get("type") == "result":
                 if event.get("is_error"):
-                    # The result holds Claude Code's message, such as a missing login.
-                    raise RuntimeError(str(event.get("result") or "Claude Code request failed"))
+                    # Claude Code's message, such as a missing login, is the result, or
+                    # a list of errors when the request failed while it ran.
+                    errors = "; ".join(str(e) for e in event.get("errors") or [])
+                    raise RuntimeError(
+                        str(event.get("result") or errors or "Claude Code request failed")
+                    )
                 return event.get("result") or ""
         raise RuntimeError("claude exited")
 

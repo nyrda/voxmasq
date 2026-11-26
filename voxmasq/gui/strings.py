@@ -274,6 +274,10 @@ CORRECTION_CHECKING_DETAIL = "Asking {engine} to correct a sentence"
 CORRECTION_WORKS = "Correction works"
 CORRECTION_WORKS_DETAIL = "{model} corrected it in {seconds:.1f} s: “{text}”"
 CORRECTION_FAILS = "Correction failed"
+CORRECTION_OTHER = (
+    "The service still used {engine} with {model}, so it has not applied your change yet. "
+    "Check again in a moment, or see Home if this stays."
+)
 CORRECTION_CHANGED = "Correction changed"
 
 # Instructions

@@ -85,11 +85,12 @@ class PickerDialog(Adw.Dialog):
     """Search, the fixed items such as the default, then the loaded list.
 
     `load` is a coroutine function returning `Loaded`; `other`, when given, is
-    (title, hint) of a field for a value typed by hand."""
+    (title, hint) of a field for a value typed by hand. The group holding `current`
+    opens, or the one holding `near`, such as the default it stands for."""
 
-    def __init__(self, title, *, fixed, load, current, on_pick, loading, other=None):
+    def __init__(self, title, *, fixed, load, current, on_pick, loading, other=None, near=None):
         super().__init__(title=title, content_width=520, content_height=640)
-        self.current, self.on_pick = current, on_pick
+        self.current, self.on_pick, self.near = current, on_pick, near
         self.items = None
         self.searching = None
         self.current_row = None
@@ -118,13 +119,7 @@ class PickerDialog(Adw.Dialog):
         self.fixed = []
         self._set_fixed(fixed)
 
-        self.body = Adw.PreferencesGroup()
-        self.page.add(self.body)
-        self.loading = Adw.ActionRow(title=widgets.escape(loading))
-        self.loading.add_prefix(Adw.Spinner())
-        self.body.add(self.loading)
-        self.lists = []
-
+        # A typed value goes above the list, which the loaded choices do not move.
         self.other = None
         if other is not None:
             self.other = Adw.PreferencesGroup(description=widgets.escape(other[1]))
@@ -134,8 +129,24 @@ class PickerDialog(Adw.Dialog):
             self.other.add(entry)
             self.page.add(self.other)
 
+        self.body = Adw.PreferencesGroup()
+        self.page.add(self.body)
+        self.loading = Adw.ActionRow(title=widgets.escape(loading))
+        self.loading.add_prefix(Adw.Spinner())
+        self.body.add(self.loading)
+        # The loaded choices: a list, a search's matches, or a row per group.
+        self.list = Adw.PreferencesGroup(visible=False)
+        self.page.add(self.list)
+        self.list_rows = []
+
         self.task = aio.spawn(self._load(load), on_error=self._failed)
-        self.connect("closed", lambda *_: self.task.cancel())
+        self.connect("closed", lambda *_: self._closed())
+
+    def _closed(self):
+        self.task.cancel()
+        if self.searching is not None:
+            GLib.source_remove(self.searching)
+            self.searching = None
 
     # Loading
 
@@ -146,7 +157,10 @@ class PickerDialog(Adw.Dialog):
         self.items = loaded.items
         self._done(loaded.note)
         self.search.set_sensitive(True)
-        self.search.grab_focus()
+        focus = self.get_focus()
+        if self.other is None or focus is None or not focus.is_ancestor(self.other):
+            # Someone typing a model ID while the list loaded keeps typing there.
+            self.search.grab_focus()
         self.current_row = None
         self._show()
         if self.current_row is not None:
@@ -195,19 +209,17 @@ class PickerDialog(Adw.Dialog):
         self.current_row = row
 
     def _clear(self):
-        for widget in self.lists:
-            self.page.remove(widget)
-        self.lists = []
+        for row in self.list_rows:
+            self.list.remove(row)
+        self.list_rows = []
+        self.list.set_title("")
+        self.list.set_description(None)
+        self.list.set_visible(False)
 
-    def _group(self, title=None):
-        group = Adw.PreferencesGroup(title=widgets.escape(title) if title else "")
-        self.page.add(group)
-        # The field for a typed value stays last.
-        if self.other is not None:
-            self.page.remove(self.other)
-            self.page.add(self.other)
-        self.lists.append(group)
-        return group
+    def _add(self, row):
+        self.list.add(row)
+        self.list_rows.append(row)
+        self.list.set_visible(True)
 
     def _show(self):
         self._clear()
@@ -225,22 +237,22 @@ class PickerDialog(Adw.Dialog):
                 for item in self.items
                 if matches(query, item.title, item.subtitle, item.value, item.group)
             ]
-            group = self._group()
             for item in found[:SHOWN]:
-                group.add(item_row(item, self.current, self._pick, self._shown))
+                self._add(item_row(item, self.current, self._pick, self._shown))
             if len(found) > SHOWN:
-                group.set_description(strings.PICKER_MORE.format(count=len(found) - SHOWN))
+                self.list.set_description(strings.PICKER_MORE.format(count=len(found) - SHOWN))
             elif not found:
-                group.set_description(strings.PICKER_NONE)
+                self.list.set_description(strings.PICKER_NONE)
+                self.list.set_visible(True)
         elif len(groups) == 1:
-            group = self._group(groups[0] if len(self.items) > 1 else None)
+            if groups[0] and len(self.items) > 1:
+                self.list.set_title(widgets.escape(groups[0]))
             for item in self.items:
-                group.add(item_row(item, self.current, self._pick, self._shown))
+                self._add(item_row(item, self.current, self._pick, self._shown))
         else:
-            group = self._group()
             for name in groups:
                 members = [item for item in self.items if item.group == name]
-                group.add(self._expander(name, members))
+                self._add(self._expander(name, members))
 
     def _expander(self, name, members):
         """A group's row, whose rows are made when it is opened first."""
@@ -257,7 +269,7 @@ class PickerDialog(Adw.Dialog):
                     row.add_row(item_row(item, self.current, self._pick, self._shown))
 
         row.connect("notify::expanded", fill)
-        if any(item.value == self.current for item in members):
+        if any(item.value in (self.current, self.near) for item in members):
             row.set_expanded(True)
         return row
 

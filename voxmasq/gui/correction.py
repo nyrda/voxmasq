@@ -60,8 +60,8 @@ def model_items(listing, engine, current):
         else:
             detail = " · ".join(filter(None, (model["provider"], model["detail"])))
             items.append(Item(model["id"], model["name"], detail))
-    if engine == "pi" and current:
-        provider = current.partition("/")[0]
+    if engine == "pi":
+        provider = (current or default).partition("/")[0]
         items.sort(key=lambda item: item.group != provider)
     return fixed, items
 
@@ -211,11 +211,23 @@ class CorrectionPage(Adw.PreferencesPage):
         engine, command, current = self._settings()
         name = strings.ENGINE_NAMES.get(engine, engine)
         listing = self.listing if self.listing and self.listing["engine"] == engine else None
-        fixed, _ = model_items(
-            listing or {"engine": engine, "default": ENGINES[engine][0], "models": []},
-            engine,
-            current,
-        )
+        if listing is None:
+            # Before the list comes, the configured model shows as configured.
+            models = (
+                [
+                    {
+                        "id": current,
+                        "name": engines.own_name(engine, current),
+                        "provider": "",
+                        "detail": current,
+                        "listed": False,
+                    }
+                ]
+                if current
+                else []
+            )
+            listing = {"engine": engine, "default": ENGINES[engine][0], "models": models}
+        fixed, _ = model_items(listing, engine, current)
 
         async def load():
             listing = await engines.offered(engine, command, current)
@@ -227,6 +239,7 @@ class CorrectionPage(Adw.PreferencesPage):
             fixed=fixed,
             load=load,
             current=current or "default",
+            near=ENGINES[engine][0],
             on_pick=lambda value: self._change(model=value),
             loading=strings.MODEL_LOADING.format(engine=name),
             other=(strings.MODEL_OTHER, strings.MODEL_OTHER_HINT.format(engine=name)),
@@ -268,6 +281,19 @@ class CorrectionPage(Adw.PreferencesPage):
             if checked != self.check_key:
                 # The engine or model changed meanwhile; the result is for the old one.
                 self._unchecked()
+                return
+            used = (result.get("engine") or checked[0], result.get("model") or checked[1])
+            if used != checked:
+                # The service checked what it still runs, such as before a change that
+                # it could not load.
+                self._show_check(
+                    "error",
+                    strings.CORRECTION_FAILS,
+                    strings.CORRECTION_OTHER.format(
+                        engine=strings.ENGINE_NAMES.get(used[0], used[0]),
+                        model=model_name(self.listing, used[0], used[1]),
+                    ),
+                )
                 return
             if result.get("error"):
                 hint = engines.advice(checked[0], result["error"])

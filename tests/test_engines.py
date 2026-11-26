@@ -56,7 +56,32 @@ CODEX_PAGES = [
     },
 ]
 
-# Stand-ins that speak pi's RPC mode and Codex's app server.
+# Models as Claude Code's `initialize` control response reported them, cut to the
+# fields Voxmasq reads.
+CLAUDE_MODELS = [
+    {"value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default"},
+    {
+        "value": "opus",
+        "resolvedModel": "claude-opus-5-5",
+        "displayName": "Opus 5.5",
+        "description": "For complex work and everyday tasks",
+    },
+    {
+        "value": "sonnet",
+        "resolvedModel": "claude-sonnet-5-5",
+        "displayName": "Sonnet 5.5",
+        "description": "Most efficient for simpler tasks",
+    },
+    {
+        "value": "claude-opus-4-8",
+        "resolvedModel": "claude-opus-4-8",
+        "displayName": "Opus 4.8",
+        "description": "Best for everyday, complex tasks",
+    },
+]
+
+# Stand-ins that speak pi's RPC mode, Claude Code's stream-JSON control requests, and
+# Codex's app server.
 FAKE_PI = """
     import json, os, sys
     request = json.loads(sys.stdin.readline())
@@ -64,6 +89,14 @@ FAKE_PI = """
     models = json.loads(os.environ["PI_MODELS"])
     print(json.dumps({"id": request["id"], "type": "response", "success": True,
                       "data": {"models": models}}), flush=True)
+"""
+FAKE_CLAUDE = """
+    import json, os, sys
+    request = json.loads(sys.stdin.readline())
+    print(json.dumps({"type": "system", "subtype": "hook_started"}))
+    response = {"subtype": "success", "request_id": request["request_id"],
+                "response": {"models": json.loads(os.environ["CLAUDE_MODELS"])}}
+    print(json.dumps({"type": "control_response", "response": response}), flush=True)
 """
 FAKE_CODEX = """
     import json, os, sys
@@ -96,6 +129,7 @@ def fake(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     monkeypatch.setenv("PI_MODELS", json.dumps(PI_MODELS))
     monkeypatch.setenv("CODEX_PAGES", json.dumps(CODEX_PAGES))
+    monkeypatch.setenv("CLAUDE_MODELS", json.dumps(CLAUDE_MODELS))
 
     def make(name, body):
         path = tmp_path / name
@@ -153,14 +187,30 @@ async def test_codex_logged_out_lists_with_a_note(fake, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_claude_offers_its_aliases(fake):
-    listing = await engines.offered("claude", fake("claude", "pass"))
+async def test_claude_lists_aliases_then_the_models_they_mean(fake):
+    listing = await engines.offered("claude", fake("claude", FAKE_CLAUDE))
+    assert listing["error"] is None
     assert [(m["id"], m["name"]) for m in listing["models"]] == [
-        ("fable", "Fable (latest)"),
         ("opus", "Opus (latest)"),
         ("sonnet", "Sonnet (latest)"),
-        ("haiku", "Haiku (latest)"),
+        ("claude-opus-5-5", "Opus 5.5"),
+        ("claude-sonnet-5-5", "Sonnet 5.5"),
+        ("claude-opus-4-8", "Opus 4.8"),
     ]
+    assert listing["models"][0]["detail"] == "Now Opus 5.5 · For complex work and everyday tasks"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "engine, variable, value",
+    [("pi", "PI_MODELS", "[null]"), ("claude", "CLAUDE_MODELS", "[null]")],
+)
+async def test_a_malformed_reply_is_a_listing_error(fake, monkeypatch, engine, variable, value):
+    monkeypatch.setenv(variable, value)
+    body = {"pi": FAKE_PI, "claude": FAKE_CLAUDE}[engine]
+    listing = await engines.offered(engine, fake(engine, body), current="my-model")
+    assert listing["error"].startswith(f"{engines.NAMES[engine]} could not list its models")
+    assert [m["id"] for m in listing["models"]] == ["my-model"]
 
 
 @pytest.mark.asyncio
@@ -177,6 +227,12 @@ async def test_an_engine_that_cannot_list_keeps_the_configured_model(engine, tmp
             "listed": False,
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_default_stays_when_the_engine_cannot_list(tmp_path):
+    listing = await engines.offered("codex", str(tmp_path / "missing"), current="gpt-6.1-sol")
+    assert [m["id"] for m in listing["models"]] == ["gpt-6.1-sol"]
 
 
 @pytest.mark.asyncio
@@ -226,3 +282,33 @@ def test_claude_ids_read_as_names(model, name):
 def test_advice_for_failed_checks(engine, error, hint):
     advice = engines.advice(engine, error)
     assert advice is None if hint is None else hint in advice
+
+
+@pytest.mark.asyncio
+async def test_cli_search_keeps_the_configured_model(tmp_path, capsys):
+    from voxmasq.cli import list_models
+    from voxmasq.config import Config
+
+    config = Config(
+        correction={"engine": "pi", "model": "local/my-model", "command": str(tmp_path / "pi")}
+    )
+    assert await list_models(config, search="terra", as_json=True) == 1
+    listing = json.loads(capsys.readouterr().out)
+    assert [m["id"] for m in listing["models"]] == ["local/my-model"]
+    assert listing["error"] == "pi is not installed"
+
+
+@pytest.mark.asyncio
+async def test_cli_microphone_list_keeps_the_configured_one(monkeypatch, capsys):
+    from voxmasq import cli
+
+    async def microphones():
+        return [{"name": "mic.one", "description": "Mic One", "detail": "USB", "default": True}]
+
+    monkeypatch.setattr(cli, "microphones", microphones)
+    await cli.choose_microphone(True, "mic.gone")
+    shown = json.loads(capsys.readouterr().out)
+    assert [(s["name"], s["listed"], s["in_use"]) for s in shown] == [
+        ("mic.one", True, False),
+        ("mic.gone", False, True),
+    ]
