@@ -115,6 +115,12 @@ class OwnKeyDialog(Adw.Dialog):
             self.save.set_sensitive(False)
             return None
         try:
+            configure.check_owns_keys(self.store.config_path)
+        except ValueError:
+            self._show_error(strings.OWN_KEY_OTHER_CONFIG)
+            self.save.set_sensitive(False)
+            return None
+        try:
             _, self.correction = configure.instruction_choices(
                 self.store.config, self.name, self._values()
             )

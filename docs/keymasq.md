@@ -167,9 +167,9 @@ cmd = "/home/you/.nix-profile/bin/voxmasq stop --wait"
 ```
 
 A prompt with a word in braces, such as `{language}`, needs a value for each,
-which the superkey passes as `NAME:SLOT=VALUE`. For an instruction with a prompt
-it also passes `--correction`, so the key works while the correction pass is
-off. Press an input to bind it in
+which the superkey passes as `NAME:SLOT=VALUE`. For an instruction with a
+prompt, or one that pastes or only copies, which live typing cannot, it also
+passes `--correction`, so the key works while the correction pass is off. Press an input to bind it in
 the Voxmasq profile, next to push-to-talk, or bind the superkey yourself in a
 profile of your own, such as one for a single game. One input runs one
 superkey: pressing the push-to-talk input for an instruction moves it there,
@@ -184,7 +184,7 @@ mapping or a combo, is never deleted, since Keymasq would block that button:
 deleting the instruction is refused until you remove it there, and a rename
 keeps the superkey's name and only changes the instruction it runs. Own keys
 dictate with the default configuration, so instructions edited with `--config`
-elsewhere leave them alone.
+elsewhere leave them alone, and own keys cannot be made from there.
 
 Text goes to whichever application has focus when Keymasq plays the request.
 Voxmasq does not switch or pin focus. With correction on, nothing is sent

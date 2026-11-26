@@ -8,6 +8,7 @@ check` does.
 """
 
 import asyncio
+import threading
 import time
 
 import gi
@@ -20,6 +21,9 @@ from .. import configure
 from ..config import ENGINES, SPEEDS
 from ..recording import CHECK_TEXT, daemon_correction, local_correction
 from . import aio, strings, widgets
+
+# One correction at a time without the daemon: see `correct`.
+LOCAL = threading.Lock()
 
 
 def engines_found(store):
@@ -48,9 +52,14 @@ async def correct(store, text, names=()):
     if result is not None:
         return result
     config = store.config
-    return await aio.blocking(
-        lambda: asyncio.run(local_correction(config, store.config_path, text, names))
-    )
+
+    def run():
+        # Both pages may check at once, and every run here shares the one Codex
+        # server, which belongs to the loop that started it.
+        with LOCAL:
+            return asyncio.run(local_correction(config, store.config_path, text, names))
+
+    return await aio.blocking(run)
 
 
 class ModelDialog(Adw.AlertDialog):

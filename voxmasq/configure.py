@@ -450,12 +450,26 @@ def changed_instruction(entry, **changes):
 def instruction_choices(config, name, slots):
     """The `--with` values that choose instruction `name` with its slot values, after
     the checks `voxmasq start --with` runs, and whether the dictation needs the
-    correction pass turned on, as a prompt does. Raises ValueError."""
+    correction pass turned on: a prompt does, and so does pasting or only copying,
+    which live typing cannot. Raises ValueError."""
     from .keymasq import choice_arguments
 
     chosen = choice_arguments(name, slots)[1::2]
     config.choose(chosen, correction=True)
-    return chosen, "prompt" in config.instructions.get(name, {})
+    try:
+        config.choose(chosen, correction=False)
+    except ValueError:
+        return chosen, True
+    return chosen, False
+
+
+def check_owns_keys(path):
+    """Refuse to write an own key from a configuration other than the default one,
+    which own keys dictate with. Raises ValueError."""
+    if not owns_keys(path):
+        raise ValueError(
+            "Own keys dictate with the default configuration; set them up without --config"
+        )
 
 
 def owns_keys(path):

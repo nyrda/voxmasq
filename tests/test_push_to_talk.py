@@ -310,6 +310,31 @@ async def test_instruction_key_command_checks_the_values_before_writing(keymasq_
     assert keymasq.instruction_keys()["translate"][0].slots == {"language": "German"}
 
 
+@pytest.mark.asyncio
+async def test_own_keys_that_paste_or_only_copy_turn_correction_on(keymasq_config):
+    # Typed live, a dictation can neither paste nor only copy.
+    config = keymasq_config.parent / "voxmasq/config.toml"
+    config.parent.mkdir(parents=True)
+    config.write_text("[correction]\nenabled = false\n")
+    for name in ("copy", "paste", "send"):
+        await cli.dispatch(cli.parser().parse_args(["instructions", "key", name]))
+    superkeys = keymasq_config / "superkeys"
+    for name, needed in (("copy", True), ("paste", True), ("send", False)):
+        (path,) = [p for p in superkeys.iterdir() if name in p.read_text()]
+        assert ("--correction" in path.read_text()) is needed, name
+
+
+@pytest.mark.asyncio
+async def test_own_keys_are_not_written_from_another_configuration(keymasq_config, tmp_path):
+    # Own keys run `voxmasq start` with the default configuration.
+    other = tmp_path / "elsewhere/config.toml"
+    with pytest.raises(ValueError, match="default configuration"):
+        await cli.dispatch(
+            cli.parser().parse_args(["--config", str(other), "instructions", "key", "send"])
+        )
+    assert not (keymasq_config / "superkeys").exists()
+
+
 @pytest.mark.parametrize(
     ("event", "error"),
     [

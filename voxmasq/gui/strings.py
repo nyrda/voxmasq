@@ -345,6 +345,9 @@ OWN_KEY = "Own key"
 OWN_KEY_ROW = "Dictate with this instruction applied"
 OWN_KEY_NONE = "Hold a key of its own instead of push-to-talk"
 OWN_KEY_UNSAVED = "Save the instruction first"
+OWN_KEY_OTHER_CONFIG = (
+    "Own keys dictate with the default settings; open Voxmasq without --config to set one"
+)
 OWN_KEY_BOUND = "Hold {key}"
 OWN_KEY_UNBOUND = "The superkey has no key yet"
 OWN_KEY_THEIRS = "Set up in Keymasq as {superkey}"

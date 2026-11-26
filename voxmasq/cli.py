@@ -1034,6 +1034,7 @@ async def instruction_key(config, args):
         else:
             print(f"Voxmasq made no superkey for {name}")
         return 0
+    configure.check_owns_keys(args.config)
     if name not in config.instructions:
         raise ValueError(f"No instruction named {name}; `voxmasq instructions list` shows them")
     slots = {}
