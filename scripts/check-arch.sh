@@ -7,6 +7,7 @@
 #
 #   scripts/check-arch.sh            # run every check in a new container
 #   scripts/check-arch.sh --overlay  # then show the overlay on this Wayland desktop
+#                                    # for 20 seconds; `hyprctl layers` lists it
 #
 # Needs podman and network access for the Arch packages and llama.cpp.
 set -euo pipefail
@@ -101,17 +102,21 @@ for worker in "$private/qwen-live-worker" /tmp/moved/qwen-live-worker; do
 done
 
 step "The test suite against the installed package"
+# As a user: some tests check behaviour under file permissions, which root ignores.
+useradd --create-home tester
 mkdir -p /tmp/suite/packaging
 cp -r "$build/tests" "$build/pyproject.toml" "$build/CHANGELOG.md" /tmp/suite/
 cp -r "$build/packaging/systemd" /tmp/suite/packaging/
+chown -R tester /tmp/suite
 cd /tmp/suite
-python -c 'import voxmasq; assert voxmasq.__file__.startswith("/usr/lib/"), voxmasq.__file__'
-python -m pytest -q -p no:cacheprovider tests
+runuser -u tester -- python -c \
+  'import voxmasq; assert voxmasq.__file__.startswith("/usr/lib/"), voxmasq.__file__'
+runuser -u tester -- python -m pytest -q -p no:cacheprovider tests
 
 if [[ $CHECK_OVERLAY == --overlay ]]; then
-  step "The overlay on the host's Wayland desktop, for 10 seconds"
+  step "The overlay on the host's Wayland desktop, for 20 seconds"
   # No GPU in the container: GTK draws with cairo.
-  GSK_RENDERER=cairo timeout 10 voxmasq overlay --style wave || [[ $? == 124 ]]
+  GSK_RENDERER=cairo timeout 20 voxmasq overlay --style wave || [[ $? == 124 ]]
 fi
 
 step "All checks passed"

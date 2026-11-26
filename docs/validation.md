@@ -35,7 +35,7 @@ that Python finds the worker and picks `qwen-local`, that `--check-gpu` loads
 the CPU backend from the installed and a moved directory and fails cleanly
 without a GPU, and runs the pytest suite against the installed package.
 `scripts/check-arch.sh --overlay` then shows the overlay from the container on
-the host's Wayland desktop for 10 seconds.
+the host's Wayland desktop for 20 seconds.
 
 The automated tests cover configuration, private credentials, API streaming,
 clipboard copy with tracked Keymasq paste or typing, live typing with Backspace
