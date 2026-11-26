@@ -525,7 +525,8 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
         await until(lambda: "share the phrase" in shown[-1])
         file.write_text('[guild]\nsay = ["clan chat"]\nbefore = "x"\n')
         await until(lambda: instructions()["guild"]["say"] == ["clan chat"])
-        assert app.snapshot()["reload"]["ok"]
+        # The outcome is noted after the instructions apply and the vocabulary is read.
+        await until(lambda: app.snapshot()["reload"]["ok"])
         # Each recording reads the vocabulary, but a broken one is reported when saved.
         (tmp_path / "vocabulary.toml").write_text("terms = [")
         await until(lambda: shown[-1].startswith("Vocabulary not loaded"))
