@@ -192,6 +192,18 @@ through Keymasq, so press a key there only on purpose; copy
 `~/.config/keymasq/hardware` and `profiles` into the scratch folder so the
 profile Voxmasq writes stays there.
 
+On Correction, check that an engine missing from `PATH` shows How to install,
+and run Check correction with the daemon and without it. On Instructions, edit
+a shipped instruction and check with `git diff --no-index` against a copy that
+only its table changed, make a phrase collide with another instruction and
+check that Save shows the error and writes nothing, create, rename, and delete
+one, and type a dictation into Test. Create an own key with a slot value and
+check `superkeys/voxmasq_NAME.toml` in the scratch folder. On Vocabulary, add
+and remove a term and a replacement and check that the file keeps its
+comments, and teach a word with generated speech through `pw-loopback`, as
+`vocabulary teach` would. On Output, change the paste shortcut by pressing it.
+Check every page at 360 pixels wide too.
+
 A live API check is an explicit paid operation using the configured account:
 
 ```sh

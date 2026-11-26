@@ -1,13 +1,16 @@
 """Push-to-talk through Keymasq, for `voxmasq setup`, `voxmasq push-to-talk`, and the
 settings app.
 
-Voxmasq sets up two Keymasq files and nothing else:
+Voxmasq sets up these Keymasq files and nothing else:
 
 - The superkey `superkeys/voxmasq.toml`, named Voxmasq, in overload mode: pressing
   it runs `voxmasq start`, releasing it `voxmasq stop --wait`. An existing file is
   kept, with the name the user gave it.
+- An instruction's own key, `superkeys/voxmasq_NAME.toml`, named Voxmasq NAME,
+  which runs `voxmasq start --with NAME` instead. Voxmasq replaces or removes it only
+  while it holds exactly what Voxmasq writes.
 - The profile named Voxmasq, `profiles/Voxmasq.toml`, active in every application,
-  that binds one input to that superkey. Voxmasq writes it as Keymasq's own codec
+  that binds inputs to those superkeys. Voxmasq writes it as Keymasq's own codec
   does, so Keymasq's GUI edits it like any other. It replaces the profile only
   while it holds exactly what Voxmasq writes; a profile changed in Keymasq is left
   alone.
@@ -23,6 +26,7 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import shlex
 import shutil
 import tomllib
@@ -248,11 +252,302 @@ def resolve(event):
     return Input(hardware_id, entry["id"], entry.get("label") or label, name)
 
 
+# Instruction keys: superkeys that dictate with an instruction applied
+
+
+class SuperkeyChanged(Error):
+    """An instruction's superkey file holds what Voxmasq did not write."""
+
+
+# The instruction superkeys' names, which profiles bind them by.
+INSTRUCTION_NAME = re.compile(rf"{SUPERKEY} ([A-Za-z0-9_-]{{1,32}})")
+
+
+def instruction_superkey_name(name):
+    return f"{SUPERKEY} {name}"
+
+
+def instruction_superkey_path(name):
+    # Keymasq names a superkey's file after it: lowercase, other characters as _.
+    return config_dir() / f"superkeys/{SUPERKEY.lower()}_{name.lower()}.toml"
+
+
+def _command():
+    # Without an installed voxmasq, such as under `nix run`, Keymasq looks it up on PATH.
+    return str(executable() or "voxmasq")
+
+
+def choice_arguments(name, slots):
+    """`voxmasq start` arguments that choose an instruction with its slot values."""
+    if not slots:
+        return ["--with", name]
+    return [part for slot, value in slots.items() for part in ("--with", f"{name}:{slot}={value}")]
+
+
+def instruction_superkey(name, slots=None, correction=False, superkey=None):
+    """The superkey that runs `voxmasq start --with NAME` on press and
+    `voxmasq stop --wait` on release, as Keymasq writes a superkey. `correction`
+    turns the correction pass on for the dictation, which a prompt needs, and
+    `superkey` keeps the name of one a profile of the user's binds."""
+    program = _command()
+    start = [program, "start", *(["--correction"] if correction else [])]
+    return {
+        "name": superkey or instruction_superkey_name(name),
+        "mode": "overload",
+        "actions": {
+            "overload_down": [
+                {
+                    "action": "exec",
+                    "cmd": shlex.join([*start, *choice_arguments(name, slots or {})]),
+                }
+            ],
+            "overload_up": [{"action": "exec", "cmd": shlex.join([program, "stop", "--wait"])}],
+        },
+    }
+
+
+def _launcher(program):
+    """Whether a command runs voxmasq: any installation of it, or this one by the
+    name it was installed under, such as an AppImage."""
+    return Path(program).name == "voxmasq" or program == _command()
+
+
+@dataclass(frozen=True)
+class Parsed:
+    instruction: str
+    slots: dict
+    correction: bool
+
+
+def parse_instruction_superkey(data):
+    """The instruction, slot values, and correction override an overload superkey
+    dictates with, or None when it does something else."""
+    if not isinstance(data, dict) or data.get("mode") != "overload":
+        return None
+    actions = data.get("actions")
+    if not isinstance(actions, dict) or set(actions) != {"overload_down", "overload_up"}:
+        return None
+    commands = []
+    for key in ("overload_down", "overload_up"):
+        steps = actions[key]
+        if (
+            not isinstance(steps, list)
+            or len(steps) != 1
+            or not isinstance(steps[0], dict)
+            or set(steps[0]) != {"action", "cmd"}
+            or steps[0]["action"] != "exec"
+            or not isinstance(steps[0]["cmd"], str)
+        ):
+            return None
+        try:
+            commands.append(shlex.split(steps[0]["cmd"]))
+        except ValueError:
+            return None
+    down, up = commands
+    if len(down) < 4 or down[1] != "start" or up[1:] not in (["stop"], ["stop", "--wait"]):
+        return None
+    if not _launcher(down[0]) or not _launcher(up[0]):
+        return None
+    correction = down[2] == "--correction"
+    arguments = down[3:] if correction else down[2:]
+    flags, choices = arguments[::2], arguments[1::2]
+    if not choices or len(flags) != len(choices) or set(flags) != {"--with"}:
+        return None
+    name, slots = None, {}
+    for choice in choices:
+        chosen, _, slot = choice.partition(":")
+        if name not in (None, chosen):
+            return None
+        name = chosen
+        if slot:
+            key, sep, value = slot.partition("=")
+            if not sep:
+                return None
+            slots[key] = value
+    return Parsed(name, slots, correction)
+
+
+@dataclass(frozen=True)
+class InstructionKey:
+    """A superkey in Keymasq that dictates with an instruction applied."""
+
+    instruction: str
+    slots: dict
+    path: str
+    superkey: str
+    # As Voxmasq wrote it, so it may replace or remove it.
+    ours: bool
+    bindings: tuple
+
+
+def _ours(data, name):
+    """Whether a superkey is one Voxmasq writes for instruction `name`, from any
+    installation of voxmasq, also under the name it kept when the instruction was
+    renamed while a profile of the user's bound it."""
+    parsed = parse_instruction_superkey(data)
+    if parsed is None or parsed.instruction != name:
+        return False
+    release = shlex.split(data["actions"]["overload_up"][0]["cmd"])
+    return (
+        release[1:] == ["stop", "--wait"]
+        and isinstance(data.get("name"), str)
+        and INSTRUCTION_NAME.fullmatch(data["name"]) is not None
+        and data
+        == {
+            **instruction_superkey(name, parsed.slots, parsed.correction),
+            "name": data["name"],
+            "actions": data["actions"],
+        }
+    )
+
+
+def instruction_keys():
+    """Every superkey that dictates with an instruction, by instruction: the one
+    Voxmasq wrote first, then the user's own."""
+    found = {}
+    folder = config_dir() / "superkeys"
+    with contextlib.suppress(OSError):
+        for path in sorted(folder.glob("*.toml")):
+            data = read(path)
+            parsed = parse_instruction_superkey(data)
+            if parsed is None:
+                continue
+            superkey = data.get("name") if isinstance(data.get("name"), str) else path.stem
+            key = InstructionKey(
+                parsed.instruction,
+                parsed.slots,
+                str(path),
+                superkey,
+                _ours(data, parsed.instruction),
+                tuple(bindings(superkey)),
+            )
+            found.setdefault(parsed.instruction, []).append(key)
+    for keys in found.values():
+        keys.sort(key=lambda k: not k.ours)
+    return found
+
+
+def _instruction_key_file(name):
+    """The path of the superkey Voxmasq wrote for instruction `name` and what it
+    holds, or its usual path and None. Raises SuperkeyChanged when a file at that
+    path is not Voxmasq's."""
+    path = instruction_superkey_path(name)
+    if path.exists():
+        data = read(path)
+        if not _ours(data, name):
+            raise SuperkeyChanged(
+                f"{path} was changed in Keymasq or written by someone else, so Voxmasq "
+                "leaves it alone; change it in Keymasq"
+            )
+        return path, data
+    # One that kept its name through a rename.
+    with contextlib.suppress(OSError):
+        for other in sorted(path.parent.glob("*.toml")):
+            data = read(other)
+            if _ours(data, name):
+                return other, data
+    return path, None
+
+
+def set_instruction_key(name, slots=None, target=None, correction=False):
+    """Write the superkey that dictates with instruction `name` and its slot values,
+    replacing one Voxmasq wrote, and bind `target` to it in the Voxmasq profile when
+    given. Return the superkey's path."""
+    path, current = _instruction_key_file(name)
+    wanted = instruction_superkey(name, slots, correction, current and current["name"])
+    if target is not None:
+        # Checked before anything is written.
+        _profile()
+    if current != wanted:
+        atomic_write(path, tomlkit.dumps(wanted), mode=0o644)
+    if target is not None:
+        # The superkey file is written first: a profile loaded before its superkey would
+        # turn the binding into one that blocks the button.
+        _bind(target, wanted["name"])
+    return path
+
+
+def _refers(value, superkey):
+    """Whether a profile's table runs `superkey` anywhere, in a mapping or a combo."""
+    if isinstance(value, dict):
+        if value.get("superkey_name") == superkey:
+            return True
+        value = list(value.values())
+    return isinstance(value, list) and any(_refers(item, superkey) for item in value)
+
+
+def _users(superkey):
+    """Profiles other than the Voxmasq profile Voxmasq wrote that run `superkey`."""
+    found = []
+    with contextlib.suppress(OSError):
+        for path in sorted((config_dir() / "profiles").glob("*.toml")):
+            data = read(path)
+            profile = (data or {}).get("profile")
+            title = (profile.get("name") if isinstance(profile, dict) else None) or path.stem
+            if _refers(data, superkey) and not (title == PROFILE and owned(data)):
+                found.append(title)
+    return found
+
+
+def check_removable(name):
+    """Raise ProfileChanged when the superkey Voxmasq wrote for instruction `name`
+    cannot be removed, since a profile of the user's runs it."""
+    _, current = _instruction_key_file(name)
+    if current is not None and (users := _users(current["name"])):
+        raise ProfileChanged(
+            f"The {current['name']} superkey is used in {', '.join(users)}; remove it there first"
+        )
+    return current
+
+
+def remove_instruction_key(name):
+    """Remove the superkey Voxmasq wrote for instruction `name` and its binding in the
+    Voxmasq profile. Returns whether there was one. Refuses one that a profile of the
+    user's runs, since Keymasq would block that button."""
+    current = check_removable(name)
+    if current is None:
+        return False
+    path, _ = _instruction_key_file(name)
+    _unbind(current["name"])
+    path.unlink(missing_ok=True)
+    return True
+
+
+def rename_instruction_key(old, new):
+    """Follow an instruction renamed from `old` to `new` with the superkey Voxmasq
+    wrote for it. A superkey that a profile of the user's runs keeps its name and
+    file, and only runs the new name."""
+    path, current = _instruction_key_file(old)
+    if current is None:
+        return None
+    parsed = parse_instruction_superkey(current)
+    superkey = current["name"]
+    if _users(superkey):
+        kept = instruction_superkey(new, parsed.slots, parsed.correction, superkey)
+        atomic_write(path, tomlkit.dumps(kept), mode=0o644)
+        return path
+    wanted = instruction_superkey(new, parsed.slots, parsed.correction)
+    target = instruction_superkey_path(new)
+    # Names that differ only in case share a file.
+    if target != path and target.exists():
+        raise SuperkeyChanged(f"{target} exists already")
+    atomic_write(target, tomlkit.dumps(wanted), mode=0o644)
+    _rebind(superkey, wanted["name"])
+    if target != path:
+        path.unlink(missing_ok=True)
+    return target
+
+
 # The profile
 
 
-def document(target, created_at, superkey=None):
-    """The Voxmasq profile binding `target`, as Keymasq's codec writes a profile."""
+def document(mappings, created_at):
+    """The Voxmasq profile binding each `(hardware_id, button)` in `mappings` to the
+    superkey named there, as Keymasq's codec writes a profile."""
+    devices_table = {}
+    for (hardware_id, button), superkey in mappings.items():
+        layer = devices_table.setdefault(hardware_id, {"always_grab_all": False, "mapping": {}})
+        layer["mapping"][button] = {"action": "superkey", "superkey_name": superkey}
     return {
         "profile": {
             "name": PROFILE,
@@ -262,17 +557,7 @@ def document(target, created_at, superkey=None):
             "notify_on_activation": False,
             "created_at": created_at,
         },
-        "devices": {
-            target.hardware_id: {
-                "always_grab_all": False,
-                "mapping": {
-                    target.button: {
-                        "action": "superkey",
-                        "superkey_name": superkey or superkey_name(),
-                    }
-                },
-            }
-        },
+        "devices": devices_table,
     }
 
 
@@ -289,54 +574,117 @@ def find_profile():
     return canonical
 
 
-def bound(data):
-    """The single (hardware_id, button) that a profile as Voxmasq writes it binds."""
-    devices_table = data.get("devices")
-    if not isinstance(devices_table, dict) or len(devices_table) != 1:
+def mappings(data):
+    """The superkey each `(hardware_id, button)` of a profile runs, or None when the
+    profile maps anything else."""
+    devices_table = data.get("devices") if isinstance(data, dict) else None
+    if not isinstance(devices_table, dict) or not devices_table:
         return None
-    ((hardware_id, layer),) = devices_table.items()
-    mapping = layer.get("mapping") if isinstance(layer, dict) else None
-    if not isinstance(mapping, dict) or len(mapping) != 1:
-        return None
-    return hardware_id, next(iter(mapping))
+    found = {}
+    for hardware_id, layer in devices_table.items():
+        mapping = layer.get("mapping") if isinstance(layer, dict) else None
+        if not isinstance(mapping, dict) or not mapping:
+            return None
+        for button, action in mapping.items():
+            if not isinstance(action, dict) or not isinstance(action.get("superkey_name"), str):
+                return None
+            found[(hardware_id, button)] = action["superkey_name"]
+    return found
+
+
+def _voxmasq_superkey(name):
+    return name == superkey_name() or INSTRUCTION_NAME.fullmatch(name) is not None
 
 
 def owned(data):
-    """Whether a profile holds exactly what Voxmasq writes for the input it binds,
-    so replacing it loses nothing the user set in Keymasq."""
+    """Whether a profile holds exactly what Voxmasq writes, only bindings to its own
+    superkeys, so replacing it loses nothing the user set in Keymasq."""
     if not isinstance(data, dict) or not isinstance(data.get("profile"), dict):
         return False
-    target = bound(data)
-    if target is None:
+    found = mappings(data)
+    if not found or not all(_voxmasq_superkey(name) for name in found.values()):
         return False
-    created_at = data["profile"].get("created_at")
-    return data == document(Input(*target, "", ""), created_at, superkey_name())
+    # Voxmasq binds each superkey to one input; a second one was added in Keymasq.
+    if len(set(found.values())) != len(found):
+        return False
+    return data == document(found, data["profile"].get("created_at"))
+
+
+def _profile():
+    """The Voxmasq profile's path and its bindings; raises ProfileChanged when it
+    holds anything else, such as changes made in Keymasq."""
+    path = find_profile()
+    if not path.exists():
+        return path, None, {}
+    current = read(path)
+    if not owned(current):
+        raise ProfileChanged(
+            f"{path} was changed in Keymasq, so Voxmasq leaves it alone; change the key there"
+        )
+    return path, current, mappings(current)
+
+
+def _write_profile(path, current, found):
+    if not found:
+        path.unlink(missing_ok=True)
+        return
+    created_at = (current or {}).get("profile", {}).get("created_at") or datetime.now().replace(
+        microsecond=0
+    ).isoformat()
+    atomic_write(path, tomlkit.dumps(document(found, created_at)), mode=0o644)
+
+
+def _bind(target, superkey):
+    """Bind `target` to `superkey` in the Voxmasq profile, in place of what the input
+    ran and of the superkey's other input."""
+    path, current, found = _profile()
+    found = {
+        key: name
+        for key, name in found.items()
+        if name != superkey and key != (target.hardware_id, target.button)
+    }
+    found[(target.hardware_id, target.button)] = superkey
+    _write_profile(path, current, found)
+    return path
+
+
+def _unbind(superkey):
+    path = find_profile()
+    if not path.exists():
+        return
+    current = read(path)
+    found = mappings(current) or {}
+    if superkey not in found.values():
+        return
+    if not owned(current):
+        raise ProfileChanged(f"{path} was changed in Keymasq; remove {superkey} there")
+    _write_profile(path, current, {k: n for k, n in found.items() if n != superkey})
+
+
+def _rebind(old, new):
+    path = find_profile()
+    if not path.exists():
+        return
+    current = read(path)
+    found = mappings(current) or {}
+    if old in found.values() and owned(current):
+        _write_profile(path, current, {k: new if n == old else n for k, n in found.items()})
 
 
 def set_push_to_talk(target):
     """Bind `target` to the Voxmasq superkey in the Voxmasq profile, creating both
     as needed, and return the profile's path. Raises ProfileChanged when the profile
     holds anything else, such as changes made in Keymasq."""
+    _profile()
     install_superkey()
-    path = find_profile()
-    current = read(path) if path.exists() else None
-    if path.exists() and not owned(current):
-        raise ProfileChanged(
-            f"{path} was changed in Keymasq, so Voxmasq leaves it alone; change the "
-            "push-to-talk key there"
-        )
-    created_at = (current or {}).get("profile", {}).get("created_at") or datetime.now().replace(
-        microsecond=0
-    ).isoformat()
     # The superkey file is written first: a profile loaded before its superkey would
     # turn the binding into one that blocks the button.
-    atomic_write(path, tomlkit.dumps(document(target, created_at)), mode=0o644)
-    return path
+    return _bind(target, superkey_name())
 
 
 @dataclass(frozen=True)
 class Binding:
-    """An input bound to the Voxmasq superkey in some Keymasq profile."""
+    """An input bound to a Voxmasq superkey in some Keymasq profile."""
 
     profile: str
     path: str
@@ -347,9 +695,10 @@ class Binding:
     ours: bool
 
 
-def bindings():
-    """Every input bound to the Voxmasq superkey, the Voxmasq profile's first."""
-    name = superkey_name()
+def bindings(superkey=None):
+    """Every input bound to `superkey`, by default the push-to-talk one, the Voxmasq
+    profile's first."""
+    name = superkey or superkey_name()
     found = []
     folder = config_dir() / "profiles"
     with contextlib.suppress(OSError):

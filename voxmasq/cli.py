@@ -19,6 +19,7 @@ from .client import control
 from .config import (
     DEFAULT_INSTRUCTIONS,
     ENGINES,
+    INSERT_MODES,
     SPEEDS,
     atomic_write,
     config_path,
@@ -28,12 +29,10 @@ from .config import (
     restore_instructions,
     save,
 )
+from .configure import set_correction
 from .daemon import Daemon
 from .process import instance_lock
-from .recording import correct_text, record
-
-# What `correction check` corrects: a short draft with a mistake to fix.
-CHECK_TEXT = "this is a short check of the correction pass, it's fixes the grammar"
+from .recording import CHECK_TEXT, record, run_correction
 
 
 def parser():
@@ -165,6 +164,51 @@ def parser():
         "restore", help="Put shipped instructions back: the named ones, or all missing"
     )
     s.add_argument("names", nargs="*", metavar="NAME")
+    s = i.add_parser(
+        "set", help="Add an instruction or change one; what you leave out stays as it is"
+    )
+    s.add_argument("name")
+    s.add_argument(
+        "--say", action="append", metavar="PHRASE", help="A phrase that applies it; repeat for more"
+    )
+    s.add_argument(
+        "--no-say", action="store_true", help="No phrases, for one only chosen or always on"
+    )
+    s.add_argument("--at", choices=("start", "end"), help="Where in the dictation it is said")
+    s.add_argument("--prompt", help="How the correction model changes the text; '' removes it")
+    s.add_argument("--insert", choices=(*INSERT_MODES, "default"), help="How the text goes in")
+    s.add_argument("--before", metavar="CONTROLS", help="Keymasq controls before the text")
+    s.add_argument("--after", metavar="CONTROLS", help="Keymasq controls after the text")
+    s.add_argument("--always", action=argparse.BooleanOptionalAction, help="Apply it always")
+    s.add_argument(
+        "--stream",
+        action=argparse.BooleanOptionalAction,
+        help="With a prompt: --no-stream waits until you stop speaking",
+    )
+    s.add_argument(
+        "--discard", action=argparse.BooleanOptionalAction, help="Drop the dictation when said"
+    )
+    i.add_parser("remove", help="Delete an instruction and its own key").add_argument("name")
+    s = i.add_parser("rename", help="Rename an instruction and its own key")
+    s.add_argument("old")
+    s.add_argument("new")
+    s = i.add_parser(
+        "key",
+        help="Create a Keymasq superkey that dictates with an instruction applied while held",
+    )
+    s.add_argument("name")
+    s.add_argument(
+        "--value",
+        action="append",
+        default=[],
+        metavar="SLOT=VALUE",
+        help="Fill a slot of its prompt, as language=English",
+    )
+    s.add_argument(
+        "--press", action="store_true", help="Press a key to bind it in the Voxmasq profile"
+    )
+    s.add_argument("--timeout", type=float, default=60, help="Seconds to wait for the press")
+    s.add_argument("--remove", action="store_true", help="Remove the superkey and its binding")
     sub.add_parser("settings", help="Show every setting in use, with defaults marked")
     v = sub.add_parser("vocabulary", help="Manage corrections and train vocabulary").add_subparsers(
         dest="action", required=True
@@ -177,6 +221,28 @@ def parser():
     v.add_parser("remove").add_argument("source")
     v.add_parser("test").add_argument("text")
     v.add_parser("teach").add_argument("phrase")
+    t = v.add_parser("term", help="Add or remove a term, a spelling hint").add_subparsers(
+        dest="term_action", required=True
+    )
+    t.add_parser("add").add_argument("term")
+    t.add_parser("remove").add_argument("term")
+    o = sub.add_parser(
+        "output", help="Show and change delivery, the overlay, and notifications"
+    ).add_subparsers(dest="action", required=True)
+    o.add_parser("show", help="Show the output settings in use")
+    s = o.add_parser("set", help="Change output settings; `default` resets one")
+    s.add_argument("--insert", choices=(*INSERT_MODES, "default"), help="Paste, type, or copy only")
+    s.add_argument("--paste-shortcut", metavar="KEYS", help="Such as ctrl+v, or default")
+    s.add_argument(
+        "--trailing-space", action=argparse.BooleanOptionalAction, help="Add a space after the text"
+    )
+    s.add_argument(
+        "--overlay", action=argparse.BooleanOptionalAction, help="Show the draft while recording"
+    )
+    s.add_argument("--overlay-position", choices=("top", "bottom", "default"))
+    s.add_argument(
+        "--notifications", action=argparse.BooleanOptionalAction, help="Desktop notifications"
+    )
     sub.add_parser("doctor", help="Check tools, backend configuration, and Keymasq")
     s = sub.add_parser(
         "service", help="Install or remove the systemd user service for this voxmasq"
@@ -558,24 +624,6 @@ async def _apply_config(config, path, *, backend_name=None, staged, backend=True
     return 0
 
 
-def set_correction(config, **changes):
-    """Change correction settings; None leaves one as it is and `default` resets it."""
-    table = dict(config.correction)
-    engine = changes.pop("engine", None)
-    if engine and engine != config.value("correction", "engine"):
-        # Models, reasoning levels, and executables belong to their engine.
-        for key in ("model", "reasoning", "command"):
-            table.pop(key, None)
-        table["engine"] = engine
-    for key, value in changes.items():
-        if value == "default":
-            table.pop(key, None)
-        elif value is not None:
-            table[key] = value
-    config.correction = table
-    config.validate()
-
-
 def show_settings(config, path, only=None):
     """Print the settings in use as TOML, marking the ones left at their default."""
     if only is None:
@@ -782,34 +830,6 @@ async def demo(config, args):
     return 0
 
 
-async def run_correction(config, path, text, names=()):
-    """Correct text in the running daemon, with its warm Codex server and settings, or
-    here when no daemon runs or it uses another configuration file."""
-    request = {
-        "command": "correct",
-        "text": text,
-        "with": list(names),
-        "config_path": str(path.resolve()),
-    }
-    response = await control(request, optional=True)
-    if response is not None and response.get("code") != "config_path":
-        if response.get("status") != "ok":
-            message = response.get("message", "Correction failed")
-            raise (
-                ValueError(message) if response.get("code") == "invalid" else RuntimeError(message)
-            )
-        return response
-    from .correction import retire
-    from .vocabulary import load as load_vocabulary
-    from .vocabulary import path_for
-
-    mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(path))
-    try:
-        return await correct_text(config, text, names=names, mappings=mappings, terms=terms)
-    finally:
-        await retire()
-
-
 async def correct(config, path, text, names=(), as_json=False):
     result = await run_correction(config, path, text, names)
     if as_json:
@@ -898,8 +918,8 @@ def show_push_to_talk(as_json):
     return 0
 
 
-async def set_push_to_talk(config, timeout):
-    """Wait for a key press through Keymasq and bind it in the Voxmasq profile."""
+async def press_input(config, timeout):
+    """Wait for one input pressed on a device set up in Keymasq."""
     from . import keymasq
 
     note(
@@ -911,12 +931,18 @@ async def set_push_to_talk(config, timeout):
         async with asyncio.timeout(timeout):
             while True:
                 try:
-                    target = await keymasq.capture(socket)
-                    break
+                    return await keymasq.capture(socket)
                 except keymasq.NotConfigured as error:
                     note(f"{error}. Add it in Keymasq first, or press another.")
     except TimeoutError:
         raise RuntimeError(f"No key was pressed within {timeout:g} seconds") from None
+
+
+async def set_push_to_talk(config, timeout):
+    """Wait for a key press through Keymasq and bind it in the Voxmasq profile."""
+    from . import keymasq
+
+    target = await press_input(config, timeout)
     path = await asyncio.to_thread(keymasq.set_push_to_talk, target)
     print(f"Hold {target.title} to dictate; bound in {path}")
     return 0
@@ -953,6 +979,102 @@ async def setup_push_to_talk(config):
         await set_push_to_talk(config, 60)
     except (keymasq.Error, RuntimeError) as error:
         note(f"{error}. Run `voxmasq push-to-talk set` to try again.")
+
+
+def edit_instruction(args):
+    """`instructions set`, `remove`, and `rename`, which work on instructions.toml
+    alone, also while it holds an error elsewhere."""
+    from . import configure
+    from .config import read_instructions, seed_instructions
+
+    path = configure.instructions_path(args.config)
+    if args.action == "remove":
+        configure.remove_instruction(path, args.name)
+        print(f"Removed [{args.name}] from {path}")
+        warning = None
+    elif args.action == "rename":
+        seed_instructions(path)
+        present = read_instructions(path)
+        if args.old not in present:
+            raise ValueError(f"No instruction named {args.old}")
+        warning = configure.rename_instruction(path, args.old, args.new, present[args.old])
+        print(f"Renamed [{args.old}] to [{args.new}] in {path}")
+    else:
+        seed_instructions(path)
+        present = read_instructions(path)
+        entry = configure.changed_instruction(
+            present.get(args.name, {}),
+            say=args.say,
+            no_say=args.no_say,
+            at=args.at,
+            prompt=args.prompt,
+            insert=args.insert,
+            before=args.before,
+            after=args.after,
+            always=args.always,
+            stream=args.stream,
+            discard=args.discard,
+        )
+        configure.save_instruction(path, args.name, entry, base=present.get(args.name))
+        print(f"Saved [{args.name}] in {path}")
+        warning = None
+    if warning:
+        note(f"Its own key stays as it is: {warning}")
+    return 0
+
+
+async def instruction_key(config, args):
+    """Create, bind, or remove the superkey that dictates with an instruction."""
+    from . import configure, keymasq
+
+    name = args.name
+    if args.remove:
+        if await asyncio.to_thread(keymasq.remove_instruction_key, name):
+            print(f"Removed the {keymasq.instruction_superkey_name(name)} superkey")
+        else:
+            print(f"Voxmasq made no superkey for {name}")
+        return 0
+    configure.check_owns_keys(args.config)
+    if name not in config.instructions:
+        raise ValueError(f"No instruction named {name}; `voxmasq instructions list` shows them")
+    slots = {}
+    for value in args.value:
+        slot, sep, text = value.partition("=")
+        if not sep:
+            raise ValueError(f"Write a value as SLOT=VALUE: {value}")
+        slots[slot] = text
+    _, correction = configure.instruction_choices(config, name, slots)
+    target = await press_input(config, args.timeout) if args.press else None
+    path = await asyncio.to_thread(keymasq.set_instruction_key, name, slots, target, correction)
+    superkey = keymasq.instruction_superkey_name(name)
+    if target is not None:
+        print(f"Hold {target.title} to dictate with {name}; the {superkey} superkey is {path}")
+    else:
+        print(
+            f"Wrote the {superkey} superkey to {path}; bind it to a key in Keymasq or with --press"
+        )
+    return 0
+
+
+def show_instruction_keys():
+    from . import keymasq
+
+    keys = keymasq.instruction_keys()
+    if not keys:
+        return
+    print("\nOwn keys in Keymasq:")
+    for name, found in keys.items():
+        for key in found:
+            held = ", ".join(b.input.title for b in key.bindings if b.enabled) or "no key bound"
+            values = "".join(f" {slot}={value}" for slot, value in key.slots.items())
+            print(f"  {name}{values}: {held} (superkey {key.superkey})")
+
+
+def show_output(config, path):
+    print(f"# Output settings in use, from {path}")
+    for table in ("keymasq", "overlay", "notifications"):
+        print()
+        show_settings(config, path, only=table)
 
 
 async def setup_service():
@@ -1027,6 +1149,8 @@ async def dispatch(args):
         except (OSError, ValueError, TypeError):
             config = None
         return await model_dispatch(args, config)
+    if args.command == "instructions" and args.action in {"set", "remove", "rename"}:
+        return edit_instruction(args)
     if args.command == "instructions" and args.action == "restore":
         # Before the configuration is read, which a broken instruction file fails.
         names = restore_instructions(args.config.parent / "instructions.toml", args.names)
@@ -1066,8 +1190,29 @@ async def dispatch(args):
     if args.command == "settings":
         show_settings(config, args.config)
         return 0
+    if args.command == "instructions" and args.action == "key":
+        return await instruction_key(config, args)
     if args.command == "instructions":
         list_instructions(config, args.config)
+        show_instruction_keys()
+        return 0
+    if args.command == "output":
+        if args.action == "set":
+            from .configure import set_output
+
+            set_output(
+                config,
+                insert=args.insert,
+                paste_shortcut=args.paste_shortcut,
+                trailing_space=args.trailing_space,
+                overlay=args.overlay,
+                overlay_position=args.overlay_position,
+                notifications=args.notifications,
+            )
+            code = await apply_config(config, args.config, backend=False)
+            if code:
+                return code
+        show_output(config, args.config)
         return 0
     if args.command == "correction":
         if args.action == "show":

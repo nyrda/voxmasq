@@ -1,7 +1,9 @@
 """Known terms, which are spelling hints, and user-confirmed replacements, which always apply."""
 
+import contextlib
 import fcntl
 import os
+import re
 import tomllib
 import unicodedata
 from pathlib import Path
@@ -65,12 +67,25 @@ def load(path):
     return validate(data.get("replacements", {})), validate_terms(data.get("terms", []))
 
 
-def update(path, additions=None, *, remove=None, force=False):
-    path = Path(path)
+@contextlib.contextmanager
+def _locked(path):
+    """One change of the vocabulary at a time, also across processes."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(str(path) + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
     with os.fdopen(fd, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _write(path, mappings, terms):
+    # The file holds only what is set: no empty terms list or replacements table.
+    document = {"terms": terms} if terms else {}
+    write_toml(path, {**document, "replacements": mappings})
+
+
+def update(path, additions=None, *, remove=None, force=False):
+    path = Path(path)
+    with _locked(path):
         mappings, terms = load(path)
         if remove is not None:
             keys = [key for key in mappings if normalized(key) == normalized(remove)]
@@ -89,9 +104,88 @@ def update(path, additions=None, *, remove=None, force=False):
                 del mappings[existing]
             mappings[source.strip()] = target.strip()
         validate(mappings)
-        document = {"terms": terms} if terms else {}
-        write_toml(path, {**document, "replacements": mappings})
+        _write(path, mappings, terms)
     return mappings
+
+
+def set_terms(path, add=(), remove=()):
+    """Add and remove terms, keeping their order and the rest of the file. A term
+    already there, in any case, is not added twice; removing one that is missing
+    raises ValueError."""
+    path = Path(path)
+    with _locked(path):
+        mappings, terms = load(path)
+        for term in remove:
+            kept = [t for t in terms if normalized(t) != normalized(term)]
+            if len(kept) == len(terms):
+                raise ValueError(f"No term {term!r}")
+            terms = kept
+        for term in add:
+            term = term.strip()
+            validate_terms([term])
+            if all(normalized(t) != normalized(term) for t in terms):
+                terms.append(term)
+        validate_terms(terms)
+        _write(path, mappings, terms)
+    return terms
+
+
+# Guided training
+
+
+def span(text, selection):
+    """The character span of the words chosen in a transcript, by number from 1, as
+    `3`, a range such as `3-4`, or `a` for all, without punctuation at its edges."""
+    words = list(re.finditer(r"\S+", text))
+    if selection == "a":
+        first, last = 1, len(words)
+    else:
+        match = re.fullmatch(r"(\d+)(?:\s*-\s*(\d+))?", selection)
+        if not match:
+            raise ValueError("Enter a word number or range, such as 3-4")
+        first, last = int(match[1]), int(match[2] or match[1])
+    if not 1 <= first <= last <= len(words):
+        raise ValueError("That range is outside the transcript")
+    start, end = words[first - 1].start(), words[last - 1].end()
+
+    def boundary(char):
+        return char.isspace() or unicodedata.category(char).startswith("P")
+
+    while start < end and boundary(text[start]):
+        start += 1
+    while end > start and boundary(text[end - 1]):
+        end -= 1
+    if start == end:
+        raise ValueError("Select words, not just punctuation")
+    return start, end
+
+
+def marked_after(marked, index):
+    """The words of a take marked after tapping word `index`, numbered from 1. The
+    misheard words are one span: tapping a word outside it extends it, tapping one
+    of its ends shortens it, and tapping a word inside it marks that word alone."""
+    if index not in marked:
+        found = marked | {index}
+        return set(range(min(found), max(found) + 1))
+    if index in (min(marked), max(marked)):
+        return marked - {index}
+    return {index}
+
+
+# Phrases so short or common that they also occur in unrelated speech.
+COMMON = {"the", "and", "der", "die", "das", "und"}
+
+
+def broad(source):
+    """Whether a replacement's source would also match in unrelated sentences."""
+    key = normalized(source)
+    return len(key) <= 3 or key in COMMON
+
+
+def mapped_to(mappings, source):
+    """The target `source` maps to already, matched as the replacements match, or None."""
+    key = normalized(source)
+    return next((v for k, v in mappings.items() if normalized(k) == key), None)
 
 
 def word(char):

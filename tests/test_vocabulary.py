@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from voxmasq.vocabulary import Replacer, load, replace, update, validate
-from voxmasq.vocabulary_cli import span, teach
+from voxmasq.vocabulary import Replacer, load, marked_after, replace, span, update, validate
+from voxmasq.vocabulary_cli import teach
 
 
 @pytest.mark.parametrize(
@@ -59,6 +59,51 @@ def test_atomic_storage_conflicts_and_normalized_removal(tmp_path):
     assert load(path) == ({"vox mask": "Voxmasq"}, ["Hyprland"])
     assert path.stat().st_mode & 0o777 == 0o600
     assert path.read_text().startswith("# Names I say often.\n")
+
+
+@pytest.mark.asyncio
+async def test_term_commands_keep_the_replacements_and_comments(tmp_path):
+    from voxmasq import cli
+
+    config = tmp_path / "config.toml"
+    path = tmp_path / "vocabulary.toml"
+    path.write_text(
+        '# Names I say often.\nterms = ["Hyprland"]\n\n[replacements]\n"key mask" = "Keymasq"\n'
+    )
+
+    async def run(*arguments):
+        return await cli.dispatch(cli.parser().parse_args(["--config", str(config), *arguments]))
+
+    assert await run("vocabulary", "term", "add", "PipeWire") == 0
+    # Already there in another case: not added twice.
+    assert await run("vocabulary", "term", "add", "pipewire") == 0
+    assert await run("vocabulary", "term", "remove", "HYPRLAND") == 0
+    assert load(path) == ({"key mask": "Keymasq"}, ["PipeWire"])
+    assert path.read_text().startswith("# Names I say often.\n")
+    with pytest.raises(ValueError, match="No term"):
+        await run("vocabulary", "term", "remove", "Hyprland")
+    with pytest.raises(ValueError, match="terms"):
+        await run("vocabulary", "term", "add", "a\x1b")
+    assert await run("vocabulary", "term", "remove", "PipeWire") == 0
+    # The last term removed leaves no empty list behind.
+    assert "terms" not in path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("marked", "tapped", "after"),
+    [
+        (set(), 4, {4}),
+        # Outside the span: it grows to include the word.
+        ({4}, 2, {2, 3, 4}),
+        # An end: the span shrinks.
+        ({2, 3, 4}, 4, {2, 3}),
+        ({4}, 4, set()),
+        # Inside: only that word, so a whole take narrows to the misheard word.
+        ({1, 2, 3, 4, 5}, 3, {3}),
+    ],
+)
+def test_tapping_words_keeps_one_span(marked, tapped, after):
+    assert marked_after(marked, tapped) == after
 
 
 @pytest.mark.parametrize(

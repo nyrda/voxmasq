@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- The settings app has the pages Correction, Instructions, Vocabulary, and
+  Output. Correction turns the correction pass on or off, picks the engine,
+  saying which are installed and where to get the others, the model, and the
+  speed for OpenAI models, and checks that correction works. Instructions lists
+  every instruction and edits one in a dialog, checked as the daemon checks the
+  file before it is saved, tests a typed dictation, and gives an instruction a
+  key of its own. Vocabulary edits terms and replacements, previews them on a
+  sentence, and teaches a word by recording it. Output sets how the text goes
+  in, the paste shortcut, the trailing space, the overlay, and notifications.
+- `voxmasq instructions set`, `rename`, and `remove` edit one table of
+  `instructions.toml` and keep the rest of the file, comments included.
+  `voxmasq instructions key NAME` writes a Keymasq superkey that dictates with
+  an instruction applied while held, and `--press` binds a key to it in the
+  Voxmasq profile, next to push-to-talk.
+- `voxmasq vocabulary term add` and `term remove` change the terms.
+- `voxmasq output show` and `output set` show and change delivery, the
+  overlay, and notifications.
+- `health` reports for each correction engine whether its command is found.
+- A paste shortcut must use modifiers Keymasq knows, `ctrl`, `shift`, `alt`, or
+  `super` and their other names, and end with a key that is not one.
+
 - The settings app, `voxmasq gui` or Voxmasq in the application menu, sets up
   and changes Voxmasq with GTK 4 and libadwaita. Its first run checks that
   Keymasq runs, chooses where speech is recognized, binds a push-to-talk key,

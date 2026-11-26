@@ -203,3 +203,239 @@ SETUP_TRY_DETAIL = "Hold your push-to-talk key and say something. Nothing is pas
 SETUP_SERVICE_STARTING = "Starting Voxmasq…"
 SETUP_SERVICE_FAILED = "Voxmasq could not be started: {error}"
 SETUP_DONE = "Voxmasq is set up"
+
+# Pages added after Home and Recognition
+CORRECTION = "Correction"
+INSTRUCTIONS = "Instructions"
+VOCABULARY = "Vocabulary"
+OUTPUT = "Output"
+MENU_CONFIG = "Open Config File"
+SAVED = "Saved"
+SAVE = "Save"
+OPEN_FILE = "Open File"
+REMOVE = "Remove"
+ADD = "Add"
+CHANGE = "Change"
+NOT_RUNNING_HINT = "Start the service to use this."
+
+# Correction
+CORRECTION_SWITCH = "Correct the text before it’s delivered"
+CORRECTION_SWITCH_DETAIL = (
+    "Off: text is typed live while you speak, and instructions with a prompt don’t work"
+)
+CORRECTION_ENGINE = "Engine"
+CORRECTION_ENGINE_DETAIL = "Install one and log in to it. Voxmasq uses your login."
+ENGINE_INSTALLED = "Installed"
+ENGINE_MISSING = "Not installed"
+ENGINE_INSTALL = "How to install"
+ENGINE_URLS = {
+    "claude": "https://docs.anthropic.com/en/docs/claude-code",
+    "codex": "https://developers.openai.com/codex/cli",
+    "pi": "https://github.com/badlogic/pi-mono",
+}
+# The order engines are listed in.
+ENGINE_ORDER = ("claude", "codex", "pi")
+CORRECTION_MODEL = "Model"
+MODEL_DEFAULT = "Engine default"
+MODEL_OTHER = "Other…"
+# Models worth choosing for each engine, besides its default.
+ENGINE_MODELS = {
+    "claude": {"claude-opus-5-5": "Opus 5.5"},
+    "codex": {"gpt-6-astra": "GPT-6 Astra"},
+    "pi": {
+        "openai/gpt-6.1-sol": "GPT-6.1 Sol with an OpenAI API key",
+        "anthropic/claude-sonnet-5-5": "Sonnet 5.5 with an Anthropic API key",
+        "openrouter/deepseek/deepseek-v4.1-flash": "DeepSeek V4.1 Flash on OpenRouter",
+        "xai/grok-4.5": "Grok 4.5",
+    },
+}
+MODEL_DIALOG = "Choose a Model"
+MODEL_DIALOG_HINT = "Any model the engine accepts, as you would pass it to {engine}."
+MODEL_FIELD = "Model"
+CORRECTION_SPEED = "Speed"
+CORRECTION_SPEED_DETAIL = "OpenAI’s service tier. Faster tiers use more of your plan."
+SPEEDS = {"standard": "Standard", "fast": "Fast", "ultrafast": "Ultrafast"}
+CORRECTION_CHECK = "Check correction"
+CORRECTION_CHECK_BUTTON = "Check"
+CORRECTION_CHECK_DETAIL = "Corrects a short sentence with {engine}."
+CORRECTION_CHECKING = "Checking…"
+CORRECTION_WORKS = "✓ Works"
+CORRECTION_FAILS = "Failed"
+CORRECTION_SECONDS = "Corrected in {seconds:.1f} s"
+CORRECTION_CHANGED = "Correction changed"
+
+# Instructions
+INSTRUCTIONS_DETAIL = "Say one at the start or end of a dictation to wrap or change the text."
+INSTRUCTION_NEW = "New"
+INSTRUCTION_RESTORE = "Restore Shipped"
+INSTRUCTION_RESTORED = "Restored {names}"
+INSTRUCTION_NOT_SPOKEN = "Not spoken"
+INSTRUCTION_ALWAYS = "Always"
+INSTRUCTION_AT_END = "{phrases} at the end"
+INSTRUCTION_DOES = {
+    "discard": "discards the dictation",
+    "prompt": "changes the text",
+    "paste": "pastes",
+    "type": "types",
+    "clipboard": "only copies",
+    "keys": "presses keys",
+}
+INSTRUCTION_UNREADABLE = (
+    "The settings have an error, so instructions can’t be edited until it is fixed."
+)
+TEST_TITLE = "Test"
+TEST_HINT = "Type a dictation to see which instructions apply. The engine’s provider receives it."
+TEST_FIELD = "Dictation"
+TEST_RUNNING = "Correcting…"
+TEST_NONE = "No instruction matched"
+TEST_MATCHED = "Matched {instructions}"
+TEST_CHOSEN_SLOT = "{name} · {slots}"
+TEST_FAILED = "Correction failed: {error}"
+
+# The instruction editor
+EDITOR_NEW = "New Instruction"
+EDITOR_NAME = "Name"
+EDITOR_SAY = "Say"
+EDITOR_SAY_DETAIL = "A word in braces, such as {language}, stands for what you say there."
+EDITOR_PHRASE = "Phrase"
+EDITOR_ADD_PHRASE = "Add Phrase"
+EDITOR_REMOVE_PHRASE = "Remove phrase"
+EDITOR_AT = "Said at the"
+EDITOR_AT_START = "Start"
+EDITOR_AT_END = "End"
+EDITOR_PROMPT = "Change the text"
+EDITOR_PROMPT_DETAIL = (
+    "A rule for the correction model, such as “Translate the text into {language}.” "
+    "Leave it empty to keep the text as it is."
+)
+EDITOR_DELIVERY = "Deliver"
+EDITOR_INSERT = "Deliver by"
+EDITOR_INSERTS = {"": "Default", "paste": "Paste", "type": "Type", "clipboard": "Copy"}
+EDITOR_BEFORE = "Keys before the text"
+EDITOR_AFTER = "Keys after the text"
+KEY_PRESETS = {
+    "": "None",
+    "<enter>": "Enter",
+    "<shortcut:shift+enter>": "Shift+Enter",
+    "<tab>": "Tab",
+}
+KEY_CUSTOM = "Other"
+KEY_CONTROLS = "Keymasq controls, such as <shortcut:ctrl+l><wait:100>"
+EDITOR_ALWAYS = "Apply to every dictation"
+EDITOR_ALWAYS_DETAIL = "Without saying it"
+EDITOR_WAIT = "Wait until I stop speaking"
+EDITOR_WAIT_DETAIL = "Changes the whole dictation at once, for text that must stay together"
+EDITOR_DISCARD = "Discard the dictation"
+EDITOR_DISCARD_DETAIL = "Saying it drops what you said. Nothing is pasted or sent."
+EDITOR_FILE = "More settings"
+EDITOR_FILE_DETAIL = (
+    "Key timing and the paste shortcut per instruction are set in instructions.toml"
+)
+EDITOR_DELETE = "Delete Instruction"
+EDITOR_DELETE_HEADING = "Delete {name}?"
+EDITOR_DELETE_BODY = "It stays deleted."
+EDITOR_DELETE_KEY_BODY = "It stays deleted, and its own key is removed."
+DELETE = "Delete"
+EDITOR_DELETED = "{name} deleted"
+EDITOR_SAVED = "{name} saved"
+EDITOR_KEY_STAYED = "Its own key stays: {error}"
+
+# Own key
+OWN_KEY = "Own key"
+OWN_KEY_ROW = "Dictate with this instruction applied"
+OWN_KEY_NONE = "Hold a key of its own instead of push-to-talk"
+OWN_KEY_UNSAVED = "Save the instruction first"
+OWN_KEY_OTHER_CONFIG = (
+    "Own keys dictate with the default settings; open Voxmasq without --config to set one"
+)
+OWN_KEY_BOUND = "Hold {key}"
+OWN_KEY_UNBOUND = "The superkey has no key yet"
+OWN_KEY_THEIRS = "Set up in Keymasq as {superkey}"
+OWN_KEY_CREATE = "Create Superkey…"
+OWN_KEY_EDIT = "Change…"
+OWN_KEY_TITLE = "Own Key"
+OWN_KEY_INTRO = (
+    "Creates the superkey “{superkey}” in Keymasq. Holding it dictates with "
+    "{name} applied, like push-to-talk."
+)
+OWN_KEY_VALUES = "Values"
+OWN_KEY_VALUES_DETAIL = "What the words in braces stand for with this key"
+OWN_KEY_PRESS = "Key"
+OWN_KEY_PRESS_DETAIL = "Optional. Bind it in the Voxmasq profile, or bind it yourself in Keymasq."
+OWN_KEY_LISTEN = "Press a Key"
+OWN_KEY_SAVE = "Create"
+OWN_KEY_REMOVE = "Remove Superkey"
+OWN_KEY_SAVED = "{superkey} is ready"
+OWN_KEY_REMOVED = "{superkey} removed"
+OWN_KEY_CHANGED = "Change it in Keymasq."
+
+# Vocabulary
+TERMS = "Terms"
+TERMS_DETAIL = "Names and words you often say, spelled the way you want them."
+TERM_ADD = "Add a term"
+TERM_REMOVE = "Remove {term}"
+TERMS_NONE = "No terms yet"
+REPLACEMENTS = "Replacements"
+REPLACEMENTS_DETAIL = "Always rewrite a phrase the recognizer gets wrong."
+REPLACEMENT = "{source} → {target}"
+REPLACEMENTS_NONE = "No replacements yet"
+REPLACEMENT_HEARD = "Heard"
+REPLACEMENT_WRITTEN = "Written"
+VOCABULARY_UNREADABLE = "vocabulary.toml has an error: {error}"
+TEACH_ROW = "Teach a word"
+TEACH_ROW_DETAIL = "Say it a few times, and Voxmasq suggests replacements for what it heard"
+TEACH_BUTTON = "Teach…"
+VOCABULARY_TEST = "Test"
+VOCABULARY_TEST_FIELD = "Type a sentence"
+VOCABULARY_TEST_SAME = "Nothing is replaced"
+
+# Teaching a word
+TEACH_TITLE = "Teach a Word"
+TEACH_WORD = "Word, as it should be written"
+TEACH_INTRO = (
+    "Say it three times and once in a sentence, then mark what was misheard. "
+    "Audio is not saved; a provider receives it like a dictation."
+)
+TEACH_START = "Start"
+TEACH_CONNECTING = "Starting training…"
+TEACH_SAY = "Say “{word}”"
+TEACH_SENTENCE = "Use “{word}” in a sentence"
+TEACH_STEP = "{step} of {steps}"
+TEACH_RECORD = "Record"
+TEACH_STOP = "Stop"
+TEACH_LISTENING = "Listening…"
+TEACH_FINISHING = "Finishing…"
+TEACH_MARK = "Tap the misheard words"
+TEACH_NOTHING = "Nothing was recognized. Record again or skip."
+TEACH_SAME = "Already written right, no rule needed"
+TEACH_MAPPED = "“{source}” already becomes “{target}”"
+TEACH_AGAIN = "Record Again"
+TEACH_SKIP = "Skip"
+TEACH_USE = "Use"
+TEACH_REVIEW = "Keep these replacements?"
+TEACH_BROAD = "Short or common, so it may also replace words you meant"
+TEACH_NONE = "No new replacements. Nothing is saved."
+TEACH_SAVED = "{count} replacements saved"
+TEACH_SAVED_ONE = "Replacement saved"
+TEACH_FAILED = "Training failed: {error}"
+TEACH_DONE = "Done"
+
+# Output
+DELIVERY_GROUP = "Delivery"
+INSERT_ROW = "Put the text in by"
+INSERTS = {"paste": "Paste", "type": "Type", "clipboard": "Copy only"}
+PASTE_SHORTCUT = "Paste shortcut"
+TRAILING_SPACE = "Add a space after the text"
+OVERLAY_GROUP = "Overlay"
+OVERLAY_SHOW = "Show the draft while recording"
+OVERLAY_POSITION = "Position"
+POSITIONS = {"top": "Top", "bottom": "Bottom"}
+NOTIFICATIONS_GROUP = "Notifications"
+NOTIFICATIONS_SHOW = "Show desktop notifications"
+OUTPUT_SAVED = "Output changed"
+SHORTCUT_TITLE = "Paste Shortcut"
+SHORTCUT_PRESS = "The shortcut that pastes in your applications. Click it, then press another."
+SHORTCUT_LISTEN = "Press a shortcut"
+SHORTCUT_WAITING = "Press the shortcut…"
+SHORTCUT_FIELD = "Or type it, such as ctrl+v"
+SHORTCUT_INVALID = "Write modifiers and a key, such as shift+insert"

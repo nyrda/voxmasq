@@ -70,15 +70,16 @@ for lifecycle and protocol details.
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
 - `voxmasq/configure.py`, `voxmasq/firstrun.py`: the configuration changes the
   settings app makes and the CLI shares, such as keys checked with the
-  provider, and the first run's and Home's decisions, such as what the service
-  needs.
+  provider and instructions edited one table at a time, and the first run's
+  and Home's decisions, such as what the service needs.
 - `voxmasq/gui/`: the settings app. `state.py` is the store the pages read,
   kept current from the files, systemd, and one daemon subscription; `aio.py`
   runs asyncio on GLib's main loop; `strings.py` holds every text it shows;
   one module per page, dialog, and the first run (`welcome.py`). Everything it
   does is also a CLI command.
 - `voxmasq/keymasq.py`: push-to-talk in Keymasq, the Voxmasq superkey and
-  profile, and capturing a pressed input through the Keymasq session socket.
+  profile, instructions' own superkeys, and capturing a pressed input through
+  the Keymasq session socket.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
   event subscribers and capture, and inotify reloading of `config.toml`,
   `instructions.toml`, and the models folder.

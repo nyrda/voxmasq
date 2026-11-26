@@ -188,3 +188,53 @@ PACKAGE = {"loaded_from": "/usr/lib/systemd/user/voxmasq.service", "managed": Fa
 def test_what_the_service_needs(daemon, report, reached, expected):
     decision = firstrun.service(daemon, report, reached)
     assert (decision.state, decision.action) == expected
+
+
+def test_correction_reports_which_engines_are_installed(tmp_path, monkeypatch):
+    from voxmasq import health
+    from voxmasq.config import Config
+
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    for program in (folder / "claude", tmp_path / "my-pi"):
+        program.write_text("#!/bin/sh\n")
+        program.chmod(0o755)
+    monkeypatch.setenv("PATH", str(folder))
+    # The engine in use is looked up by its configured command, the others by name.
+    report = health.correction(
+        Config(correction={"engine": "pi", "command": str(tmp_path / "my-pi")})
+    )
+    assert {name: engine["found"] for name, engine in report["engines"].items()} == {
+        "pi": True,
+        "claude": True,
+        "codex": False,
+    }
+    assert report["found"] and report["engines"]["pi"]["path"] == str(tmp_path / "my-pi")
+
+
+@pytest.mark.parametrize(
+    ("engine", "model", "applies"),
+    [
+        ("codex", "gpt-6.1-sol", True),
+        ("pi", "openai-codex/gpt-6.1-sol", True),
+        ("pi", "openai/gpt-6.1-sol", True),
+        ("pi", "anthropic/claude-sonnet-5-5", False),
+        ("claude", "claude-sonnet-5-5", False),
+    ],
+)
+def test_speed_is_offered_where_it_reaches_openai(engine, model, applies):
+    assert configure.speed_applies(engine, model) is applies
+
+
+@pytest.mark.parametrize(
+    ("modifiers", "key", "text"),
+    [
+        (["shift"], "Insert", "shift+insert"),
+        (["shift", "ctrl"], "V", "ctrl+shift+v"),
+        (["ctrl"], "Return", "ctrl+enter"),
+        (["ctrl"], "Control_L", None),
+        ([], "v", None),
+    ],
+)
+def test_a_pressed_paste_shortcut_reads_as_keymasq_writes_it(modifiers, key, text):
+    assert configure.shortcut_text(modifiers, key) == text

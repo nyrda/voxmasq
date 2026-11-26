@@ -246,7 +246,8 @@ Open the settings app, Voxmasq in your application menu or `voxmasq gui`. Its
 first run checks that Keymasq runs, asks where speech is recognized, lets you
 press the key to hold while you speak, starts the service, and lets you try a
 dictation without pasting it. Home then shows whether everything works and
-what fixes it.
+what fixes it, and the other pages set up recognition, correction,
+instructions, vocabulary, and how the text goes in.
 
 ![The settings app's Home page](docs/images/settings-home-light.png)
 

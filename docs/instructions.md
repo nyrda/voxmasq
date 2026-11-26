@@ -84,6 +84,24 @@ voxmasq instructions restore         # add every shipped instruction that is mis
 voxmasq instructions restore send    # replace the [send] table with the shipped one
 ```
 
+The settings app's Instructions page edits the same tables: a list of every
+instruction, and an editor for its phrases, where it is said, the prompt, how
+the text is delivered, the keys before and after it, and the switches for
+`always`, `stream = false`, and `discard`. It checks a change as the daemon
+checks the whole file before it saves, and keeps the fields it does not show,
+such as `down_ms`, which its **Open File** edits. Its Test field corrects a
+typed dictation with the saved instructions and shows which applied, their
+slot values, and the result, as `voxmasq correct` does. From the terminal:
+
+```sh
+voxmasq instructions set new-line --say "new line" --at end --after "<shortcut:shift+enter>"
+voxmasq instructions rename new-line newline
+voxmasq instructions remove newline
+```
+
+Both change only that table and keep the rest of the file, comments
+included. See [instruction commands](cli.md#instruction-commands).
+
 Saved changes apply to the next dictation without a restart, and a
 notification says whether they loaded. An invalid file keeps the previous
 instructions in use. `restore` keeps the rest of the file as it is: a named
@@ -256,6 +274,10 @@ insert = "type"
   [per-application choices](keymasq.md#per-application-choices) and
   [choices at start](cli.md#choices-at-start). An instruction without `say`
   can only be applied this way or with `always`.
+- **With a key of its own**: the editor's **Own key**, or `voxmasq
+  instructions key NAME`, makes a Keymasq superkey that dictates with the
+  instruction applied while held, and can bind a key to it. See
+  [own keys](keymasq.md#own-keys-for-instructions).
 - **For every dictation**: add `always = true` to its table. To clean up
   every dictation, add it under `[clean-up]`. Saying "clean up" then changes
   nothing, but the words are still removed from the text.

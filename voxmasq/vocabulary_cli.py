@@ -1,8 +1,5 @@
 import asyncio
-import json
-import re
 import sys
-import unicodedata
 
 from . import vocabulary as vocab
 
@@ -28,66 +25,25 @@ async def ask(prompt):
         loop.remove_reader(sys.stdin)
 
 
-def span(text, selection):
-    words = list(re.finditer(r"\S+", text))
-    if selection == "a":
-        first, last = 1, len(words)
-    else:
-        match = re.fullmatch(r"(\d+)(?:\s*-\s*(\d+))?", selection)
-        if not match:
-            raise ValueError("Enter a word number or range, such as 3-4")
-        first, last = int(match[1]), int(match[2] or match[1])
-    if not 1 <= first <= last <= len(words):
-        raise ValueError("That range is outside the transcript")
-    start, end = words[first - 1].start(), words[last - 1].end()
-
-    def boundary(char):
-        return char.isspace() or unicodedata.category(char).startswith("P")
-
-    while start < end and boundary(text[start]):
-        start += 1
-    while end > start and boundary(text[end - 1]):
-        end -= 1
-    if start == end:
-        raise ValueError("Select words, not just punctuation")
-    return start, end
-
-
 class TrainingSession:
+    """The daemon's training session, driven from the terminal."""
+
+    session = None
+
     async def connect(self, path):
         from . import client
 
         try:
-            self.reader, self.writer = await client.open_connection(
-                {"command": "training", "config_path": str(path.resolve())}
-            )
+            self.session = await client.training(path)
         except client.NotRunning:
             raise RuntimeError("Start voxmasq.service before vocabulary training") from None
-        event = client.check(await self.receive())
-        if event.get("event") != "session":
-            raise RuntimeError("The daemon did not start a training session")
+        event = self.session.session
         print(f"Training with {event['backend']}\nMicrophone: {event['microphone']}")
         print("Training audio is not saved. Hosted backends send it to their provider.")
 
-    async def send(self, event):
-        self.writer.write((json.dumps(event) + "\n").encode())
-        await self.writer.drain()
-
-    async def receive(self):
-        line = await self.reader.readline()
-        if not line:
-            raise RuntimeError("Training connection closed")
-        event = json.loads(line)
-        if event.get("status") == "error":
-            from . import client
-
-            client.check(event)
-            raise client.Error(event.get("message", "Training failed"), event.get("code"))
-        return event
-
     async def capture(self):
-        await self.send({"command": "start"})
-        incoming = asyncio.create_task(self.receive())
+        await self.session.start()
+        incoming = asyncio.create_task(self.session.next())
         enter = None
         stopped = False
         try:
@@ -100,7 +56,7 @@ class TrainingSession:
                     enter.result()
                     enter = None
                     stopped = True
-                    await self.send({"command": "stop"})
+                    await self.session.stop()
                     print("Finishing…")
                 if incoming in done:
                     event = incoming.result()
@@ -112,7 +68,7 @@ class TrainingSession:
                         return event["text"]
                     if event.get("state") == "recording" and not stopped and enter is None:
                         enter = asyncio.create_task(ask("Listening. Enter stops recording. "))
-                    incoming = asyncio.create_task(self.receive())
+                    incoming = asyncio.create_task(self.session.next())
         finally:
             for task in (incoming, enter):
                 if task:
@@ -120,12 +76,8 @@ class TrainingSession:
                     await asyncio.gather(task, return_exceptions=True)
 
     async def close(self):
-        if hasattr(self, "writer"):
-            self.writer.close()
-            try:
-                await self.writer.wait_closed()
-            except OSError:
-                pass
+        if self.session is not None:
+            await self.session.close()
 
 
 async def marked_sample(session, target, instruction):
@@ -150,7 +102,7 @@ async def marked_sample(session, target, instruction):
             if selection == "r":
                 break
             try:
-                start, end = span(text, selection)
+                start, end = vocab.span(text, selection)
                 source = text[start:end]
                 vocab.validate({source: target})
             except ValueError as error:
@@ -182,10 +134,7 @@ async def teach(path, target):
             result = await marked_sample(session, target, instruction)
             if result:
                 source, text, start, end = result
-                key = vocab.normalized(source)
-                conflict = next(
-                    (v for k, v in existing.items() if vocab.normalized(k) == key), None
-                )
+                conflict = vocab.mapped_to(existing, source)
                 if conflict is not None and conflict != target:
                     print(
                         f"Already maps to {conflict!r}; excluded. Use vocabulary add --force to change it."
@@ -193,7 +142,7 @@ async def teach(path, target):
                 elif source == target:
                     print("Already spelled correctly; no rule needed.")
                 else:
-                    drafts[key] = (source, text, start, end)
+                    drafts[vocab.normalized(source)] = (source, text, start, end)
         if not drafts:
             print("No new corrections selected.")
             return 0
@@ -202,14 +151,7 @@ async def teach(path, target):
         for i, (source, text, start, end) in enumerate(entries, 1):
             print(f"{i}. {source!r} → {target!r}")
             print(f"   {text!r}\n   {(text[:start] + target + text[end:])!r}")
-            if len(vocab.normalized(source)) <= 3 or vocab.normalized(source) in {
-                "the",
-                "and",
-                "der",
-                "die",
-                "das",
-                "und",
-            }:
+            if vocab.broad(source):
                 print("   Broad match: this also replaces the phrase in unrelated sentences.")
         while True:
             selected = (
@@ -270,7 +212,13 @@ async def dispatch(args):
     file = vocab.path_for(args.config)
     if args.action == "teach":
         return await teach(args.config, args.phrase)
-    if args.action == "add":
+    if args.action == "term":
+        if args.term_action == "add":
+            await asyncio.to_thread(vocab.set_terms, file, add=[args.term])
+        else:
+            await asyncio.to_thread(vocab.set_terms, file, remove=[args.term])
+        print(f"Saved {file}")
+    elif args.action == "add":
         await asyncio.to_thread(vocab.update, file, {args.source: args.target}, force=args.force)
         print(f"Saved {file}")
     elif args.action == "remove":
