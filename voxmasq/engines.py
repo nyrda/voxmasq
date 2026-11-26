@@ -93,8 +93,19 @@ async def fetch(engine, command):
     except (OSError, RuntimeError, ValueError, AttributeError, KeyError, TypeError) as failure:
         # Replies of an unexpected shape fail here too, as one line.
         return [], None, f"{NAMES[engine]} could not list its models: {first_line(failure)}"
+    models = [entry for entry in map(checked, models) if entry]
     _cache[(engine, command)] = (time.monotonic(), models, note)
     return models, note, None
+
+
+def checked(entry):
+    """An entry with text where text belongs, or None for one without an ID; an engine
+    may send a field of another type."""
+    if not isinstance(entry.get("id"), str) or not entry["id"]:
+        return None
+    text = {key: entry.get(key) for key in ("name", "provider", "detail")}
+    text = {key: value if isinstance(value, str) else "" for key, value in text.items()}
+    return {**entry, **text, "name": text["name"] or entry["id"]}
 
 
 def with_current(models, current, engine):

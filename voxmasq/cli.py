@@ -565,10 +565,13 @@ async def choose_microphone(as_json=False, current=None):
     if current and current != "auto" and all(s["name"] != current for s in sources):
         missing = {"name": current, "description": current, "detail": "Not connected now"}
         shown.append({**missing, "default": False, "listed": False})
+    default = next((s["description"] for s in sources if s["default"]), None)
     if as_json:
+        detail = f"Now {default}" if default else ""
+        auto = {"name": "auto", "description": "System default", "detail": detail}
+        shown = [{**auto, "default": False, "listed": True}, *shown]
         print(json.dumps([{**source, "in_use": source["name"] == current} for source in shown]))
         return sources
-    default = next((s["description"] for s in sources if s["default"]), None)
     mark = " (in use)" if current == "auto" else ""
     print("auto: System default" + (f", now {default}" if default else "") + mark)
     for source in shown:
@@ -908,7 +911,7 @@ async def list_models(config, engine=None, search=None, refresh=False, as_json=F
         listing["models"] = [
             m
             for m in listing["models"]
-            if m.get("listed") is False
+            if m["id"] == current
             or engines.matches(search, m["id"], m["name"], m["provider"], m["detail"])
         ]
     if as_json:

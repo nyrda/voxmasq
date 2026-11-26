@@ -158,12 +158,13 @@ class PickerDialog(Adw.Dialog):
         self._done(loaded.note)
         self.search.set_sensitive(True)
         focus = self.get_focus()
-        if self.other is None or focus is None or not focus.is_ancestor(self.other):
+        typing = self.other is not None and focus is not None and focus.is_ancestor(self.other)
+        if not typing:
             # Someone typing a model ID while the list loaded keeps typing there.
             self.search.grab_focus()
         self.current_row = None
         self._show()
-        if self.current_row is not None:
+        if self.current_row is not None and not typing:
             self._reveal(self.current_row)
 
     def _reveal(self, row):

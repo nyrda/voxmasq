@@ -309,6 +309,35 @@ async def test_cli_microphone_list_keeps_the_configured_one(monkeypatch, capsys)
     await cli.choose_microphone(True, "mic.gone")
     shown = json.loads(capsys.readouterr().out)
     assert [(s["name"], s["listed"], s["in_use"]) for s in shown] == [
+        ("auto", True, False),
         ("mic.one", True, False),
         ("mic.gone", False, True),
+    ]
+    assert shown[0]["detail"] == "Now Mic One"
+
+
+@pytest.mark.asyncio
+async def test_fields_of_another_type_become_empty_text(fake, monkeypatch):
+    odd = {"value": "claude-x-1", "displayName": {"text": "X"}, "description": ["odd"]}
+    monkeypatch.setenv("CLAUDE_MODELS", json.dumps([odd]))
+    listing = await engines.offered("claude", fake("claude", FAKE_CLAUDE))
+    assert listing["models"] == [
+        {"id": "claude-x-1", "name": "claude-x-1", "provider": "Anthropic", "detail": ""}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cli_search_keeps_a_listed_configured_model(fake, capsys):
+    from voxmasq.cli import list_models
+    from voxmasq.config import Config
+
+    command = fake("pi", FAKE_PI)
+    config = Config(
+        correction={"engine": "pi", "model": "openai-codex/gpt-6.1-terra", "command": command}
+    )
+    assert await list_models(config, search="sonnet", as_json=True) == 0
+    listing = json.loads(capsys.readouterr().out)
+    assert [m["id"] for m in listing["models"]] == [
+        "anthropic/claude-sonnet-5-5",
+        "openai-codex/gpt-6.1-terra",
     ]
