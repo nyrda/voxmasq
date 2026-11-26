@@ -172,7 +172,8 @@ class Daemon:
         self.captured_by = None
 
     def overlay_active(self):
-        return self.indicator is not None and not self.indicator.failed
+        indicator = self.indicator
+        return indicator is not None and not indicator.failed and not indicator.lost
 
     def running(self):
         return self.active is not None and not self.active.done()
@@ -733,6 +734,9 @@ class Daemon:
                                     self.captured_by,
                                 )
                             self.notifications.show("Cancelled")
+                            # The recording never ran, so close the overlay it started.
+                            if self.indicator:
+                                self.indicator.show("hidden")
                             self.set_state("idle")
                     elif self.state == "recording":
                         self.set_state("flushing")

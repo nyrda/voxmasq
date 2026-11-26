@@ -68,8 +68,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `instructions.py` holds the prompt sections for instructions and the edge matching that removes their phrases from the text.
 - `defaults/` holds the instructions Voxmasq ships, one file each, which become the tables of a new `instructions.toml`.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
-- `indicator.py` owns the overlay process and sends it state, levels, and draft text.
-- `overlay.py` is the GTK 4 layer-shell overlay, run as `python -m voxmasq.overlay`.
+- `indicator.py` starts an overlay process for each recording and sends it state, levels, and draft text.
 - `keymasq.py` sets up push-to-talk in Keymasq: the Voxmasq superkey and profile, the inputs bound to it, and capturing a pressed input through the Keymasq session.
 - `process.py` reaps child processes and holds the single-instance lock.
 - `models.py` holds the pinned Qwen3-ASR catalog and the setups offered to users, and downloads, verifies, and removes models, and `model_cli.py` is `voxmasq model`.
@@ -77,6 +76,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `service.py` writes, removes, and reports the systemd user unit for `voxmasq service`.
 - `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
 - `native/qwen/` contains the Qwen worker and its CMake build, and `native/llama.cpp/` the llama.cpp pin and patches it builds against.
+- `native/overlay/` contains the recording overlay, a Rust program built with Cargo.
 - `packaging/systemd/` holds the user unit template, and `packaging/nix/` the Nix runtimes, NixOS and Home Manager modules, and test tools that `flake.nix` uses.
 
 The daemon and demo use the same recording function. A private single-instance
@@ -230,9 +230,9 @@ unrelated clients.
 
 ## Install layout
 
-Every packaging method builds the same two parts: the Python package from
-`pyproject.toml` with `python -m build`, and the worker with CMake from
-`native/qwen`.
+Every packaging method builds the same three parts: the Python package from
+`pyproject.toml` with `python -m build`, the worker with CMake from
+`native/qwen`, and the overlay with Cargo from `native/overlay`.
 
 `native/llama.cpp/source.json` pins llama.cpp: the archive URL, its commit,
 the archive's SHA-256, and the patches to apply, in order, from
@@ -251,6 +251,23 @@ them. Every file has the RUNPATH `$ORIGIN` and no build path, so the directory
 works from any prefix and after moving it. The Nix runtime uses the same
 layout and adds `bin/qwen-live-worker` as a link.
 
+The overlay is one Rust binary. `native/overlay/Cargo.lock` pins every crate,
+so `cargo build --release --locked` builds the same program everywhere, and a
+packager who runs `cargo fetch --locked` first can build with `--offline`.
+The binary goes to `<prefix>/lib/voxmasq/voxmasq-overlay`, beside the worker,
+as it is a helper the daemon starts and not a command for users. Its font goes
+beside it as `InterVariable.ttf`, with `LICENSE.Inter.txt`, or comes from the
+system's Inter package through fontconfig, see [overlay](#overlay). The Nix
+overlay package uses the same layout and adds `bin/voxmasq-overlay` as a link.
+
+| Packaging | The overlay's runtime needs |
+| --- | --- |
+| Nix | Nothing outside the package: Inter's file is installed beside the binary, and fontconfig's path is compiled in |
+| Arch Linux, AUR | `glibc` and `fontconfig`, with `inter-font` optional. Without it, the overlay uses fontconfig's default sans-serif font, so another font must be installed. Linking Inter as `/usr/lib/voxmasq/InterVariable.ttf` skips fontconfig until a draft has a character Inter lacks |
+| AppImage | The C library from the host, Inter's file and license bundled beside the binary, and the host's `libfontconfig.so.1` for characters Inter lacks, which is optional |
+
+The overlay needs no `libwayland-client`, `libxkbcommon`, or GPU library.
+
 Voxmasq finds its parts in this order:
 
 | Part | Lookup |
@@ -258,7 +275,7 @@ Voxmasq finds its parts in this order:
 | Qwen worker | `VOXMASQ_QWEN_WORKER`, then `lib/voxmasq/qwen-live-worker` under the Python package's prefix, `sys.prefix`, the user base `~/.local`, `/usr/local`, and `/usr`, then `PATH` |
 | Default backend | `VOXMASQ_DEFAULT_BACKEND`, then `qwen-local` when the worker is found, else `voxtral-api` |
 | Qwen models | `VOXMASQ_QWEN_MODELS`, then `$XDG_DATA_HOME/voxmasq/models`, `~/.local/share/voxmasq/models` by default |
-| Overlay | `VOXMASQ_OVERLAY`, an executable, else `python -m voxmasq.overlay` with the daemon's interpreter |
+| Overlay | `VOXMASQ_OVERLAY`, then `lib/voxmasq/voxmasq-overlay` under the same prefixes as the worker, then `PATH` |
 | Settings app | `VOXMASQ_GUI`, an executable, else `python -m voxmasq.gui` with the CLI's interpreter |
 | `voxmasq` itself, for the service and the Keymasq superkey | `VOXMASQ_EXECUTABLE`, then the script that started the command unless it is in the Nix store, then `voxmasq` on `PATH` |
 
@@ -920,34 +937,67 @@ file lists is refused.
 
 ## Overlay
 
-`indicator.py` starts the overlay on the first recording and keeps it running
-hidden between recordings. By default it runs `python -m voxmasq.overlay` with
-the daemon's own interpreter, and the Nix package points `VOXMASQ_OVERLAY` at
-its `voxmasq-overlay` wrapper instead. gtk4-layer-shell must load before
-`libwayland-client`, which GTK links, so the overlay loads
-`libgtk4-layer-shell.so.0` with ctypes before importing GTK, as upstream's
-Python example does. The Nix wrapper preloads the library from the store,
-which a lookup by name does not find. The daemon writes JSON lines to its
-stdin: state changes, microphone levels at 25 Hz, the last 4,000 characters
-of the draft, and whether a local model is still loading for this recording.
-Writes never block; updates are dropped if the overlay stalls.
+`indicator.py` starts `voxmasq-overlay` when a recording starts, or when it
+connects, at the path `locations.py` finds. The daemon writes JSON lines to its
+stdin: state changes, microphone levels at 25 Hz, the last 4,000 characters of
+the draft, and whether a local model is still loading for this recording.
+Writes never block, and updates are dropped if the overlay stalls. Once the
+recording has its outcome, or is cancelled, the daemon closes stdin. The
+overlay then fades out the outcome, or hides at once, and exits, so nothing
+runs between recordings. A new recording that starts during the fade-out
+replaces the old overlay. The daemon terminates an overlay still running 5
+seconds after its stdin closed, such as one stuck on a compositor that stopped
+answering, and any overlay still running when the daemon stops.
 
-The overlay is a GTK 4 layer surface with namespace `voxmasq`, on the overlay
+The overlay is a small Rust program in `native/overlay`. It speaks Wayland
+directly through smithay-client-toolkit's pure Rust client, draws each frame on
+the CPU with tiny-skia into shared memory, and shapes and rasterizes text with
+swash. It links only the C library, loads no GPU drivers, toolkit, or
+`libwayland-client`, and uses about 4 MB of memory while visible. It draws on
+the compositor's frame callbacks, at the output's integer or fractional scale,
+with a 100 ms timer so fades and exits still happen when the compositor sends
+no frames.
+
+Text is drawn in Inter's variable font, which the overlay maps from the first
+of these places that holds a readable font:
+
+1. the file `VOXMASQ_OVERLAY_FONT` names, for tests and development,
+2. `InterVariable.ttf` beside the program, where Nix and the AppImage install
+   it with its license, and where a distribution package can link its own copy,
+   or in `../lib/voxmasq` from the program, for one installed in `<prefix>/bin`,
+3. the `Inter Variable` or `Inter` family through fontconfig, as a
+   distribution's Inter package installs it,
+4. fontconfig's default sans-serif font.
+
+Without any of them, the overlay exits with an error and notifications take
+over. fontconfig is loaded with `dlopen` as `libfontconfig.so.1`, never
+linked, and only when the first two places hold no font or a draft has a
+character the font lacks, such as Chinese or Japanese. Those characters are
+drawn with the font fontconfig picks for them, which takes a few MB more.
+Chinese and Japanese drafts are split per character, so a revision that adds
+characters does not restart the ones already shown. The Nix build compiles in
+its own fontconfig's path through `VOXMASQ_FONTCONFIG`, as a store library is
+not on the loader's path.
+
+Its surface is a layer surface with namespace `voxmasq`, on the overlay
 layer, with keyboard mode none and an empty input region. It never takes focus
 and passes clicks through. It needs a compositor with wlr-layer-shell, such as
-Hyprland, Sway, niri, or KDE; GNOME does not support it. It shows a waveform
+Hyprland, Sway, niri, or KDE. GNOME does not support it. It shows a waveform
 and a short ticker of the latest draft words, or Loading model while a local
 model loads for the first dictation, then Correcting, then a green
 Pasted, Typed (also after live typing), Copied, or Done, followed by applied
 instructions such as · guild, send, or an amber notice such as Pasted
 uncorrected or Copied to clipboard, and fades out.
 
-`[overlay]` sets `enabled`, `style` (`pill`, `wave`, `orb`, or `caption`),
-`position` (`bottom` or `top`), and `margin` in pixels. Without
-`WAYLAND_DISPLAY`, PyGObject, or gtk4-layer-shell, or if it fails to start, the overlay stays
-off until the daemon restarts or the overlay settings change, and notifications
-take over. Overlay failures
-never affect dictation. Training does not show the overlay.
+`[overlay]` sets `enabled`, `position` (`bottom` or `top`), and `margin` in
+pixels. `style` is accepted and ignored, so older files still load. Without
+`WAYLAND_DISPLAY` or the program, or if it fails to start, exits with an
+error, or dies from a signal Voxmasq did not send, the overlay stays off until
+the daemon restarts or the overlay settings change, and notifications take
+over. An overlay that exits on its own before its recording ends, as when the
+compositor closes its surface because its output went away, hands over to
+notifications for the rest of that recording only. Overlay failures never
+affect dictation. Training does not show the overlay.
 
 ## Notifications
 

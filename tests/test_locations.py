@@ -4,25 +4,29 @@ import pytest
 
 from voxmasq import locations
 
+LOOKUPS = {
+    "qwen-live-worker": ("VOXMASQ_QWEN_WORKER", locations.qwen_worker),
+    "voxmasq-overlay": ("VOXMASQ_OVERLAY", locations.overlay),
+}
 
+
+@pytest.mark.parametrize("program", LOOKUPS)
 @pytest.mark.parametrize(
-    ("env", "private", "path", "found", "backend"),
+    ("env", "private", "path", "found"),
     [
         # The override wins, then the private directory, then PATH.
-        (True, True, True, "override", "qwen-local"),
-        (False, True, True, "private", "qwen-local"),
-        (False, False, True, "path", "qwen-local"),
-        # Without a worker, a fresh configuration starts on a hosted backend.
-        (False, False, False, None, "voxtral-api"),
+        (True, True, True, "override"),
+        (False, True, True, "private"),
+        (False, False, True, "path"),
+        (False, False, False, None),
     ],
 )
-def test_worker_lookup_and_default_backend(
-    env, private, path, found, backend, tmp_path, monkeypatch
-):
+def test_program_lookup(program, env, private, path, found, tmp_path, monkeypatch):
+    variable, lookup = LOOKUPS[program]
     places = {
-        "override": tmp_path / "override/qwen-live-worker",
-        "private": tmp_path / "prefix/lib/voxmasq/qwen-live-worker",
-        "path": tmp_path / "bin/qwen-live-worker",
+        "override": tmp_path / "override" / program,
+        "private": tmp_path / "prefix/lib/voxmasq" / program,
+        "path": tmp_path / "bin" / program,
     }
     for name, present in (("override", env), ("private", private), ("path", path)):
         if present:
@@ -31,10 +35,24 @@ def test_worker_lookup_and_default_backend(
             places[name].chmod(0o755)
     monkeypatch.setattr(locations, "prefixes", lambda: [tmp_path / "prefix"])
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
-    monkeypatch.delenv("VOXMASQ_DEFAULT_BACKEND")
+    for other in ("VOXMASQ_QWEN_WORKER", "VOXMASQ_OVERLAY"):
+        monkeypatch.delenv(other, raising=False)
     if env:
-        monkeypatch.setenv("VOXMASQ_QWEN_WORKER", str(places["override"]))
-    assert locations.qwen_worker() == (str(places[found]) if found else None)
+        monkeypatch.setenv(variable, str(places["override"]))
+    assert lookup() == (str(places[found]) if found else None)
+
+
+@pytest.mark.parametrize(("installed", "backend"), [(True, "qwen-local"), (False, "voxtral-api")])
+def test_default_backend_follows_the_worker(installed, backend, tmp_path, monkeypatch):
+    # Without a worker, a fresh configuration starts on a hosted backend.
+    worker = tmp_path / "prefix/lib/voxmasq/qwen-live-worker"
+    if installed:
+        worker.parent.mkdir(parents=True)
+        worker.write_text("#!/bin/sh\n")
+        worker.chmod(0o755)
+    monkeypatch.setattr(locations, "prefixes", lambda: [tmp_path / "prefix"])
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    monkeypatch.delenv("VOXMASQ_DEFAULT_BACKEND")
     assert locations.default_backend() == backend
 
 

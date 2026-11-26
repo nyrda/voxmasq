@@ -28,10 +28,15 @@ scripts/check-arch.sh
 ```
 
 `scripts/check-arch.sh` builds without Nix in a plain Arch Linux container
-with podman: the worker with CMake from the pinned llama.cpp and the wheel
-with `python -m build`, both installed into `/usr`. It checks the CLI, that
+with podman: the worker with CMake from the pinned llama.cpp, the overlay with
+Cargo offline after `cargo fetch --locked`, and the wheel with
+`python -m build`, all installed into `/usr`. It runs the overlay's Rust tests,
+and checks the CLI, that
 the worker and its libraries stay in `/usr/lib/voxmasq` with RUNPATH `$ORIGIN`,
-that Python finds the worker and picks `qwen-local`, that `--check-gpu` loads
+that Python finds the worker and the overlay there and picks `qwen-local`,
+that the overlay links only the C library, finds Inter through fontconfig or
+beside itself without loading fontconfig, and fails with a message without a
+font or a Wayland display, that `--check-gpu` loads
 the CPU backend from the installed and a moved directory and fails cleanly
 without a GPU, and runs the pytest suite against the installed package.
 `scripts/check-arch.sh --overlay` then shows the overlay from the container on
@@ -130,12 +135,16 @@ voxmasq demo --seconds 10 --no-correction
 text on stdout; with `--no-correction` it prints text live. Stop the service
 first; the demo shares its lock.
 
-For the overlay, run `voxmasq overlay` and each `--style` on the target
-compositor. Check that it appears at the configured edge, animates, never takes
+For the overlay, run `voxmasq overlay` on the target compositor, also at a
+fractional scale. Check that it appears at the configured edge, animates, never takes
 focus, and lets clicks through to the window below. Then dictate through the
 service: the overlay should show levels and draft words, then Correcting, then
 Pasted, and fade out. With the engine command renamed or logged out, it should
 end with an amber Pasted uncorrected. Cancel should hide it without pasting.
+Between recordings, no `voxmasq-overlay` process should be running. To check
+the overlay's handover, point `VOXMASQ_OVERLAY_FONT` at a missing file for the
+service: dictation should continue with notifications, and the log should say
+`Voxmasq: overlay failed; notifications take over`.
 
 For pasting, dictate into a dedicated focused text field, a terminal, and a
 terminal-based editor. Check that the pasted text matches the final text, that

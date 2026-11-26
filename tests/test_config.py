@@ -145,7 +145,6 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(correction={"speed": "ludicrous"}),
         Config(correction={"timeout_seconds": 0}),
         Config(correction={"batch_seconds": -1}),
-        Config(overlay={"style": "banner"}),
         Config(overlay={"position": "left"}),
         # An instruction does something, at the start or the end.
         Config(instructions={"guild": {"say": ["guild chat"], "at": "start"}}),
@@ -585,7 +584,7 @@ model = "gpt-6.1-terra"
 
 # How the overlay looks.
 [overlay]
-style = "wave"
+position = "top"
 """
 
 
@@ -616,7 +615,7 @@ timeout_seconds = 30
 
 # How the overlay looks.
 [overlay]
-style = "wave"
+position = "top"
 """
     )
 
@@ -629,7 +628,7 @@ style = "wave"
         # Tables of one parent may be written apart from each other.
         (
             (
-                '[backends.voxtral-api]\nregion = "eu"\n\n[overlay]\nstyle = "wave"\n\n'
+                '[backends.voxtral-api]\nregion = "eu"\n\n[overlay]\nposition = "top"\n\n'
                 "[backends.muse-api]\nchunk_ms = 160\n"
             ),
             {
@@ -638,7 +637,7 @@ style = "wave"
                     "muse-api": {"chunk_ms": 160},
                     "vercel-api": {"chunk_ms": 160},
                 },
-                "overlay": {"style": "wave"},
+                "overlay": {"position": "top"},
             },
         ),
         # Comments that head the file stay above what is added.

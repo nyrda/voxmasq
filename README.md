@@ -166,7 +166,7 @@ AUR, or Flatpak packages yet.
 ### With Nix
 
 Nix pins the Python environment, builds the llama.cpp inference worker, and
-provides PipeWire tools, `wl-clipboard`, `notify-send`, the GTK 4 overlay, and the
+provides PipeWire tools, `wl-clipboard`, `notify-send`, the native overlay, and the
 systemd unit. If you do not have
 Nix, install it from the [Nix download page](https://nixos.org/download/) and
 add `experimental-features = nix-command flakes` to `~/.config/nix/nix.conf`.
@@ -198,16 +198,17 @@ To try Voxmasq without installing, run
 
 ### From source
 
-Voxmasq is a Python package and, for `qwen-local`, a C++ worker built with
-CMake. Install the dependencies, shown with their Arch Linux package names:
+Voxmasq is a Python package, a C++ worker for `qwen-local` built with CMake,
+and the recording overlay, a Rust program built with Cargo. Install the
+dependencies, shown with their Arch Linux package names:
 
 | For | Needs |
 | --- | --- |
 | Running | Python 3.13 or newer, `python-websockets`, `python-tomlkit`, `pipewire` for `pw-record` and `pw-dump`, `wl-clipboard`, `libnotify` |
-| The overlay | `python-gobject`, `python-cairo`, `gtk4`, `gtk4-layer-shell` |
+| The overlay | `fontconfig`, and optionally `inter-font`. It links only `glibc`, and loads `libfontconfig.so.1` when needed. It needs no GTK, `libwayland-client`, or `libxkbcommon` |
 | The settings app | `python-gobject`, `gtk4`, `libadwaita` |
 | `qwen-local` | `vulkan-icd-loader` and your GPU's Vulkan driver, such as `vulkan-radeon` |
-| Building | `base-devel`, `cmake`, `ninja`, `shaderc`, `spirv-headers`, `vulkan-headers`, `python-build`, `python-installer`, `python-setuptools`, `python-wheel` |
+| Building | `base-devel`, `cmake`, `ninja`, `shaderc`, `spirv-headers`, `vulkan-headers`, `rust` 1.88 or newer with `cargo`, `python-build`, `python-installer`, `python-setuptools`, `python-wheel` |
 
 Build and install the worker, which downloads the pinned llama.cpp and checks
 its hash, then the app:
@@ -217,14 +218,27 @@ cmake -S native/qwen -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr \
   -DGGML_NATIVE=OFF -DGGML_VULKAN=ON
 cmake --build build
 sudo cmake --install build --component worker
+cargo build --release --locked --manifest-path native/overlay/Cargo.toml
+sudo install -Dm755 native/overlay/target/release/voxmasq-overlay -t /usr/lib/voxmasq
 python -m build --wheel --no-isolation
 sudo python -m installer dist/voxmasq-*.whl
 ```
 
-The worker, its llama.cpp libraries, and the ggml backends go to
+The worker, its llama.cpp libraries, the ggml backends, and the overlay go to
 `/usr/lib/voxmasq`, apart from any llama.cpp your distribution installs.
 Skip the worker for hosted backends only. A venv or `--prefix ~/.local` works
 the same way, see [install layout](docs/architecture.md#install-layout).
+Packagers can run `cargo fetch --locked` first and build with `--offline`,
+since `native/overlay/Cargo.lock` pins every crate.
+
+The overlay takes Inter from `InterVariable.ttf` beside it, then from
+fontconfig. What it needs at runtime depends on the packaging method:
+
+| Packaging | The overlay's runtime needs |
+| --- | --- |
+| Nix | Nothing outside the package: Inter's file is installed beside the binary, and fontconfig's path is compiled in |
+| Arch Linux, AUR | `glibc` and `fontconfig`, with `inter-font` optional. Without it, the overlay uses fontconfig's default sans-serif font, so another font such as `ttf-dejavu` must be installed. Linking Inter as `/usr/lib/voxmasq/InterVariable.ttf` skips fontconfig until a draft has a character Inter lacks |
+| AppImage | The host's C library. The AppImage bundles `InterVariable.ttf` and its OFL license, `LICENSE.Inter.txt`, beside the binary, and uses the host's `libfontconfig.so.1`, if present, for characters Inter lacks |
 
 ### First run
 
@@ -370,7 +384,7 @@ voxmasq microphone set
 voxmasq correction set --engine codex
 ```
 
-See [configuration](docs/configuration.md) for the overlay style, unloading
+See [configuration](docs/configuration.md) for the overlay, unloading
 the model while idle, notifications, and credentials, and the
 [example configuration](examples/config.toml) for every key.
 

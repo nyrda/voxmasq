@@ -115,10 +115,22 @@ async def test_repeated_start_and_stop_no_surprise_recording(app, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_stop_before_start_task_runs_is_safe(app):
+    shown = []
+
+    class Overlay:
+        failed = False
+        lost = False
+
+        def show(self, state, message=""):
+            shown.append(state)
+
+    app.indicator = Overlay()
     await app.command({"command": "start"})
     response = await app.command({"command": "stop"})
     assert response["state"] == "idle"
     assert app.active.done()
+    # The overlay that showed Starting closes too.
+    assert shown == ["connecting", "hidden"]
 
 
 @pytest.mark.asyncio
@@ -208,6 +220,7 @@ async def test_overlay_replaces_notifications_and_reports_outcome(
 
     class Overlay:
         failed = False
+        lost = False
 
         def show(self, state, message=""):
             shown.append((state, message))

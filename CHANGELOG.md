@@ -35,10 +35,28 @@
   longer from the working directory.
 - Voxmasq finds the worker in that directory or on `PATH`, picks `qwen-local`
   as the default backend when the worker is installed and `voxtral-api`
-  otherwise, and runs the overlay with its own Python. `VOXMASQ_QWEN_WORKER`,
+  otherwise, and finds the overlay the same way. `VOXMASQ_QWEN_WORKER`,
   `VOXMASQ_DEFAULT_BACKEND`, `VOXMASQ_OVERLAY`, and `VOXMASQ_EXECUTABLE`
-  override them. The overlay loads gtk4-layer-shell itself before GTK, so it
-  needs no `LD_PRELOAD` outside Nix.
+  override them.
+- The recording overlay is a small Rust program in `native/overlay` instead of
+  a resident Python and GTK 4 process. It draws on the CPU into shared memory,
+  uses about 4 MB while visible instead of 57 to 81 MB plus 15 MB of GPU
+  memory, and runs only from the start of a recording until its result fades
+  out. An overlay that exits with an error, crashes, or closes before its
+  recording ends hands over to notifications, and one still running 5 seconds
+  after its recording is terminated.
+- The overlay draws with Inter's variable font, from `InterVariable.ttf`
+  beside it, or the system's Inter through fontconfig. Characters Inter lacks,
+  such as Chinese or Japanese, use the font fontconfig picks for them.
+  fontconfig is loaded only when needed. It builds with `cargo build --release
+  --locked` and installs into `<prefix>/lib/voxmasq` beside the worker.
+  The overlay needs no PyGObject, GTK, or gtk4-layer-shell, and the `overlay`
+  extra is gone. PyGObject, GTK 4, and libadwaita remain for the settings app
+  only.
+- Only the pill style remains. `overlay.style` is accepted and ignored, so
+  older files still load, and `voxmasq overlay` no longer takes `--style`. It
+  previews at the configured position and margin, and `--state done` or
+  `error` holds the outcome on screen.
 - `voxmasq service install`, `uninstall`, and `status` write, remove, and show
   a systemd user unit for the `voxmasq` that runs them. Setup points there,
   and without an installed `voxmasq` the Keymasq superkey runs `voxmasq` from

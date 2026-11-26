@@ -10,6 +10,7 @@ Voxmasq's own code is MIT-licensed. Dependencies retain their upstream licenses.
 | Q8_0 and bf16 GGUF conversion | [ggml-org revision 36a678687ba7d07a74ca70ccb0e36902e005fb80](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/tree/36a678687ba7d07a74ca70ccb0e36902e005fb80) | Converted derivative of the model above |
 | Qwen3-ASR 0.6B | [Qwen model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) | [Apache 2.0](native/LICENSE.model) |
 | Q8_0 and bf16 GGUF conversion | [ggml-org revision 928ab958557df9aa2ef1c93e0e83c7ad0933fae2](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/tree/928ab958557df9aa2ef1c93e0e83c7ad0933fae2) | Converted derivative of the model above |
+| Inter variable font, installed with the overlay | [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1), from nixpkgs or the distribution | [SIL Open Font License 1.1](https://github.com/rsms/inter/blob/master/LICENSE.txt), copyright the Inter Project Authors |
 | Qwen3-TTS 1.7B Base (`#tts` test tool only) | [Qwen model card](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Apache 2.0 |
 | Q8_0 GGUF conversion (`#tts` test tool only) | [ggml-org revision ca27d74bc954b73dadab5b71ca265d87fc861a7c](https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF/tree/ca27d74bc954b73dadab5b71ca265d87fc861a7c) | Converted derivative of the model above |
 
@@ -41,6 +42,16 @@ cuBLAS dynamically, so the worker binary contains no NVIDIA code.
 Those libraries are unfree software under NVIDIA's license, packaged by
 nixpkgs and served by the nix-community cache, or fetched from NVIDIA when
 built locally.
+
+The overlay in `native/overlay/` is Voxmasq's own code. Its Rust crates, such
+as smithay-client-toolkit, tiny-skia, and swash, are pinned in
+`native/overlay/Cargo.lock` and keep their own licenses: MIT, Apache 2.0,
+BSD-2-Clause, BSD-3-Clause for tiny-skia, ISC for libloading, and Zlib. They
+are linked statically into the one binary, so a package of it ships their
+license files too. The Nix overlay package installs them under
+`share/doc/voxmasq-overlay/crates`, one folder per crate, and other packages
+can collect them from `cargo vendor`. Every package that ships Inter's font
+file ships its license beside it as `LICENSE.Inter.txt`.
 
 In the Nix packages, Python, PipeWire, Mesa's Vulkan drivers, the Vulkan
 loader, and their dependencies are supplied by the pinned nixpkgs input. A

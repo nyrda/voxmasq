@@ -19,7 +19,6 @@ from .client import control
 from .config import (
     DEFAULT_INSTRUCTIONS,
     ENGINES,
-    OVERLAY_STYLES,
     SPEEDS,
     atomic_write,
     config_path,
@@ -203,7 +202,6 @@ def parser():
     )
     s.add_argument("--json", action="store_true", help="Print the whole result as JSON")
     s = sub.add_parser("overlay", help="Preview the recording overlay with synthetic speech")
-    s.add_argument("--style", choices=OVERLAY_STYLES)
     s.add_argument("--state", choices=("recording", "correcting", "done", "error"))
     return p
 
@@ -780,8 +778,7 @@ async def demo(config, args):
                 await asyncio.gather(current, return_exceptions=True)
             await backend.close()
             if indicator:
-                await asyncio.sleep(1.4)  # let the confirmation fade out
-                await indicator.close()
+                await indicator.close(fade=True)
     return 0
 
 
@@ -1051,17 +1048,17 @@ async def dispatch(args):
         )
         return 1
     if args.command == "overlay":
-        from .locations import overlay_command, overlay_installed
+        from .locations import overlay
 
-        if not overlay_installed():
-            raise RuntimeError(
-                "The overlay needs PyGObject, GTK 4, and gtk4-layer-shell, which are not installed"
-            )
-        style = args.style or (config.indicator() or {}).get("style", "pill")
-        argv = [*overlay_command(), "--demo", "--style", style]
+        path = overlay()
+        if not path:
+            raise RuntimeError("voxmasq-overlay is not installed")
+        # The preview uses the configured placement even while the overlay is off.
+        argv = [path, "--demo", "--position", config.value("overlay", "position")]
+        argv += ["--margin", str(config.value("overlay", "margin"))]
         if args.state:
             argv += ["--demo-state", args.state]
-        os.execvp(argv[0], argv)
+        os.execvp(path, argv)
     if args.command == "correct":
         return await correct(config, args.config, args.text, args.chosen, args.json)
     if args.command == "push-to-talk":
@@ -1212,9 +1209,10 @@ async def dispatch(args):
             # Only the paste path uses the clipboard; live typing does not.
             checks["wl-copy"] = shutil.which("wl-copy") is not None
         if config.indicator():
-            from .locations import overlay_installed
+            from .locations import overlay
 
-            checks["overlay"] = overlay_installed()
+            path = overlay()
+            checks["overlay"] = bool(path and shutil.which(path))
         # Clipboard-only delivery works without a Keymasq session.
         if health.keymasq_needed(config):
             keymasq = await health.keymasq(config)
