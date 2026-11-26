@@ -180,7 +180,7 @@ step "The test suite against the installed package"
 # As a user: some tests check behaviour under file permissions, which root ignores.
 useradd --create-home tester
 mkdir -p /tmp/suite/packaging /tmp/suite/native/llama.cpp
-cp -r "$build/tests" "$build/pyproject.toml" "$build/CHANGELOG.md" /tmp/suite/
+cp -r "$build/tests" "$build/docs" "$build/pyproject.toml" "$build/CHANGELOG.md" /tmp/suite/
 cp -r "$build/packaging/systemd" "$build/packaging/aur" /tmp/suite/packaging/
 cp "$build/native/llama.cpp/source.json" /tmp/suite/native/llama.cpp/
 chown -R tester /tmp/suite

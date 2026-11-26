@@ -242,6 +242,8 @@
                 cp -r ${clean ./tests} tests
                 cp ${./pyproject.toml} pyproject.toml
                 cp ${./CHANGELOG.md} CHANGELOG.md
+                # The settings app's links into the docs are checked against them.
+                cp -r ${./docs} docs
                 mkdir -p packaging native/llama.cpp
                 cp -r ${./packaging/systemd} packaging/systemd
                 cp -r ${./packaging/aur} packaging/aur

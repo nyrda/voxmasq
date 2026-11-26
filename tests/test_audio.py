@@ -1,5 +1,6 @@
 import asyncio
 import json
+import sys
 import wave
 from pathlib import Path
 
@@ -158,7 +159,7 @@ def pw_record(tmp_path, monkeypatch):
     folder.mkdir()
     script = folder / "pw-record"
     script.write_text(
-        "#!/usr/bin/env python3\n"
+        f"#!{sys.executable}\n"
         "import os, struct, sys, time\n"
         f"open({str(tmp_path / 'call')!r}, 'w').write(' '.join([str(os.getpid())] + sys.argv[1:]))\n"
         "frames = int(os.environ.get('FRAMES', '-1'))\n"
