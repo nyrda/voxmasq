@@ -1,9 +1,11 @@
 import asyncio
+import json
 import wave
+from pathlib import Path
 
 import pytest
 
-from voxmasq.audio import frames
+from voxmasq.audio import frames, sources
 
 
 def sample(path, seconds):
@@ -93,3 +95,36 @@ def test_pcm_conversion_preserves_samples_and_clamps_invalid_values():
     assert float_to_pcm16(values) == struct.pack("<5h", -32768, 32767, 0, 0, 0)
     with pytest.raises(ValueError, match="Invalid float PCM"):
         float_to_pcm16(b"123")
+
+
+# Sources from a captured `pw-dump`: two virtual ones, a USB microphone, and the
+# built-in input, the virtual filter being the default, and a sink to leave out.
+PW_DUMP = Path(__file__).with_name("data") / "pw-dump.json"
+
+
+def test_microphones_are_described_from_pw_dump():
+    dump = json.loads(PW_DUMP.read_text())
+    assert [(s["description"], s["detail"], s["default"]) for s in sources(dump)] == [
+        ("Echo-Cancel Source", "Virtual source · echo cancellation", False),
+        ("Filtered Microphone", "Virtual source · filter chain", True),
+        ("Yeti Stereo Microphone Analog Stereo", "USB microphone · Blue Microphones", False),
+        (
+            "Starship/Matisse HD Audio Controller Analog Stereo",
+            "Built-in audio input · ALC1220 Analog",
+            False,
+        ),
+    ]
+
+
+def test_microphones_with_equal_descriptions_show_their_names():
+    dump = json.loads(PW_DUMP.read_text())
+    yeti = next(
+        item for item in dump if "Yeti" in json.dumps(item) and "node.name" in json.dumps(item)
+    )
+    twin = json.loads(json.dumps(yeti))
+    twin["info"]["props"]["node.name"] = "alsa_input.usb-second-yeti"
+    found = sources([*dump, twin])
+    assert [s["detail"] for s in found if s["description"].startswith("Yeti")] == [
+        f"USB microphone · Blue Microphones · {yeti['info']['props']['node.name']}",
+        "USB microphone · Blue Microphones · alsa_input.usb-second-yeti",
+    ]

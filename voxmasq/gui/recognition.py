@@ -17,6 +17,7 @@ from ..backends import BACKENDS
 from ..locations import qwen_worker
 from . import aio, strings, widgets
 from .keydialog import KeyDialog
+from .picker import Item, Loaded, PickerDialog, PickerRow
 
 # The order providers are listed in.
 PROVIDERS = ("vercel-api", "openai-api", "muse-api", "inworld-api", "voxtral-api")
@@ -77,6 +78,46 @@ def shown_on(model, current, store):
     return users[0]
 
 
+def microphone_items(sources, current):
+    """The picker's items: the system default first, with a configured source that
+    PipeWire does not list now, then the sources; `sources` is None before PipeWire
+    answers."""
+    listed, sources = sources is not None, sources or []
+    default = next((s["description"] for s in sources if s["default"]), None)
+    fixed = [
+        Item(
+            "auto",
+            strings.MICROPHONE_DEFAULT,
+            strings.MICROPHONE_DEFAULT_ITEM.format(name=default)
+            if default
+            else strings.MICROPHONE_DEFAULT_DETAIL,
+        )
+    ]
+    if current != "auto" and all(s["name"] != current for s in sources):
+        fixed.append(Item(current, current, strings.MICROPHONE_UNLISTED if listed else ""))
+    items = [
+        Item(
+            s["name"],
+            s["description"],
+            s["detail"],
+            tag=strings.MICROPHONE_TAG_DEFAULT if s["default"] else "",
+        )
+        for s in sources
+    ]
+    return fixed, items
+
+
+def microphone_text(sources, current):
+    """The configured microphone as its row shows it."""
+    sources = sources or []
+    if current == "auto":
+        default = next((s["description"] for s in sources if s["default"]), None)
+        if default:
+            return strings.MICROPHONE_DEFAULT_NOW.format(name=default)
+        return strings.MICROPHONE_DEFAULT
+    return next((s["description"] for s in sources if s["name"] == current), current)
+
+
 class RecognitionPage(Adw.PreferencesPage):
     def __init__(self, window, store):
         super().__init__()
@@ -112,12 +153,9 @@ class RecognitionPage(Adw.PreferencesPage):
 
         microphone = Adw.PreferencesGroup()
         self.add(microphone)
-        self.sources = ["auto"]
-        self.microphone = Adw.ComboRow(
-            title=strings.MICROPHONE_DEFAULT, model=Gtk.StringList.new([strings.MICROPHONE_DEFAULT])
-        )
-        self.microphone.set_title(strings.MICROPHONE_GROUP)
-        self.microphone.connect("notify::selected", self._pick_microphone)
+        # PipeWire's sources, read when the page shows and when the picker opens.
+        self.sources = None
+        self.microphone = PickerRow(strings.MICROPHONE_GROUP, self._open_microphones)
         microphone.add(self.microphone)
 
         self.connect("map", lambda *_: aio.spawn(self._load_microphones()))
@@ -213,33 +251,47 @@ class RecognitionPage(Adw.PreferencesPage):
     # Microphone
 
     async def _load_microphones(self):
+        """Read the sources and return why they cannot be read, else None. Then there
+        are none, and the configured one is still shown."""
+        error = None
         try:
-            sources = await microphones()
-        except (OSError, RuntimeError, ValueError):
-            sources = []
-        current = self.store.config.microphone if self.store.config else "auto"
-        names = ["auto", *(s["name"] for s in sources)]
-        labels = [strings.MICROPHONE_DEFAULT, *(s["description"] for s in sources)]
-        if current not in names:
-            names.append(current)
-            labels.append(current)
-        self.updating = True
-        try:
-            self.sources = names
-            self.microphone.set_model(Gtk.StringList.new(labels))
-            self.microphone.set_selected(names.index(current))
-        finally:
-            self.updating = False
+            self.sources = await microphones()
+        except (OSError, RuntimeError, ValueError) as failure:
+            self.sources, error = [], aio.message(failure)
+        self.update(self.store)
+        return error
 
-    def _pick_microphone(self, *_):
-        if self.updating or self.store.config is None:
+    def _open_microphones(self):
+        if self.store.config is None:
             return
-        index = self.microphone.get_selected()
-        if index >= len(self.sources) or self.sources[index] == self.store.config.microphone:
+        current = self.store.config.microphone
+        sources = self.sources
+
+        async def load():
+            note = None
+            if error := await self._load_microphones():
+                note = strings.MICROPHONE_FAILED.format(error=error)
+            fixed, items = microphone_items(self.sources, current)
+            if not self.sources and note is None:
+                note = strings.MICROPHONE_NONE
+            return Loaded(items, note, fixed)
+
+        fixed, _ = microphone_items(sources, current)
+        PickerDialog(
+            strings.MICROPHONE_GROUP,
+            fixed=fixed,
+            load=load,
+            current=current,
+            on_pick=self._pick_microphone,
+            loading=strings.MICROPHONE_LOADING,
+        ).present(self.window)
+
+    def _pick_microphone(self, name):
+        if self.store.config is None or name == self.store.config.microphone:
             return
 
         async def run():
-            await self.store.set_microphone(self.sources[index])
+            await self.store.set_microphone(name)
             self.window.toast(strings.MICROPHONE_SAVED)
 
         aio.spawn(run(), on_error=self._failed)
@@ -332,5 +384,5 @@ class RecognitionPage(Adw.PreferencesPage):
                             strings.KEY_ADD, lambda n=name: self._ask_key(n, select=True)
                         )
                     )
-        if store.config is not None and store.config.microphone in self.sources:
-            self.microphone.set_selected(self.sources.index(store.config.microphone))
+        if store.config is not None:
+            self.microphone.show(microphone_text(self.sources, store.config.microphone))

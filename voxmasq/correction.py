@@ -365,7 +365,12 @@ class ClaudeSession(Session):
                 continue
             if event.get("type") == "result":
                 if event.get("is_error"):
-                    raise RuntimeError("Claude Code request failed")
+                    # Claude Code's message, such as a missing login, is the result, or
+                    # a list of errors when the request failed while it ran.
+                    errors = "; ".join(str(e) for e in event.get("errors") or [])
+                    raise RuntimeError(
+                        str(event.get("result") or errors or "Claude Code request failed")
+                    )
                 return event.get("result") or ""
         raise RuntimeError("claude exited")
 
@@ -499,6 +504,8 @@ class CodexServer:
         # Each session's notifications, by thread ID.
         self.threads = {}
         self.tiers = None
+        # What `model/list` reported when the server started.
+        self.models = []
         self.active = 0
         self.served = 0
         self.noted = False
@@ -521,15 +528,20 @@ class CodexServer:
         self.reader = asyncio.create_task(self._read(self.process))
         await self.request("initialize", {"clientInfo": {"name": "voxmasq", "version": "1"}})
         self._send({"method": "initialized"})
-        cursor = None
+        self.models = await self.list_models()
+        for model in self.models:
+            if self.key[1] in (model.get("model"), model.get("id")):
+                self.tiers = model.get("serviceTiers") or []
+
+    async def list_models(self):
+        """Every model `model/list` reports, hidden ones included, page by page."""
+        models, cursor = [], None
         while True:
             page = await self.request("model/list", {"cursor": cursor, "includeHidden": True})
-            for model in page.get("data", []):
-                if self.key[1] in (model.get("model"), model.get("id")):
-                    self.tiers = model.get("serviceTiers") or []
+            models += page.get("data") or []
             cursor = page.get("nextCursor")
-            if self.tiers is not None or not cursor:
-                break
+            if not cursor:
+                return models
 
     def failed(self):
         if self.ready is None or not self.ready.done():

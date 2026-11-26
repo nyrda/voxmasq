@@ -131,6 +131,35 @@ running service, and `voxmasq correction show` prints what is in use. The
 service must find the engine on its `PATH`. If it does not, give it the path
 with `voxmasq correction set --command /absolute/path/to/pi`.
 
+`voxmasq correction models` lists the models the engine offers, and the
+settings app's model picker shows the same list with search. Each list comes
+from the engine itself, so it follows its updates and your login:
+
+- Codex reports the models your plan offers, with their names and service
+  tiers. The Speed setting offers only the tiers the model has.
+- pi lists the models of every provider it can use: one you logged into or
+  saved a key for in pi, one whose API key is in the environment, or one in
+  `~/.pi/agent/models.json`. The picker groups them by provider.
+- Claude Code reports the models your account may use when it starts, without
+  asking a model. Its aliases, such as `sonnet`, always mean the newest model of
+  a family. The model each one means now, such as `claude-sonnet-5-5`, keeps
+  that version.
+
+A model ID typed by hand works with every engine, also one that no list has,
+and a configured model stays selected when its engine cannot list. Add a
+search term to narrow the list, and `--engine` for another engine than the
+configured one:
+
+```sh
+voxmasq correction models terra
+voxmasq correction models --engine claude
+```
+
+In the settings app, **Check Correction** corrects a short sentence with the
+chosen engine and model, as `voxmasq correction check` does, and says how long
+it took. When it fails, it shows the engine's error and what to do, such as
+logging in to the engine.
+
 ### ChatGPT subscription, the default
 
 Install pi, run `pi`, and log in with the `openai-codex` provider. Nothing

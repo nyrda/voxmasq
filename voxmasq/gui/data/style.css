@@ -67,3 +67,15 @@
 /* A segmented choice in a row: its height and padding as an action row's. */
 .toggle-row { min-height: 50px; }
 .toggle-row.narrow { padding: 8px 0; }
+
+/* The model and microphone picker: the search below its header bar, and a mark
+   such as "Default" after a choice. */
+.picker-search { padding: 0 12px 6px; }
+.tag {
+  font-size: 0.8em;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 99px;
+  color: var(--accent-color);
+  background: color-mix(in srgb, var(--accent-bg-color) 15%, transparent);
+}
