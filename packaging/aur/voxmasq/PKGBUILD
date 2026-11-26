@@ -123,10 +123,20 @@ package() {
 
   local licenses="$pkgdir/usr/share/licenses/$pkgname"
   install -Dm644 LICENSE THIRD_PARTY.md native/LICENSE.qwen-asr native/LICENSE.model -t "$licenses"
-  # llama.cpp's license, and those of the code it vendors.
-  (cd "$srcdir/worker/_deps/llama_cpp-src" \
-    && find LICENSE licenses vendor -type f -iname 'LICENSE*' \
-      -exec install -Dm644 {} "$licenses/llama.cpp/{}" \;)
+  # llama.cpp's license, and those of the code it vendors. miniaudio, stb_image,
+  # and subprocess.h, which libmtmd compiles in, carry theirs in the header.
+  local llama="$srcdir/worker/_deps/llama_cpp-src" header
+  (cd "$llama" && find LICENSE licenses vendor -type f -iname 'LICENSE*' \
+    -exec install -Dm644 {} "$licenses/llama.cpp/{}" \;)
+  for header in miniaudio/miniaudio.h stb/stb_image.h; do
+    sed -n '/^This software is available/,$p' "$llama/vendor/$header" \
+      | install -Dm644 /dev/stdin "$licenses/llama.cpp/vendor/${header%%/*}/LICENSE"
+  done
+  sed -n '1,/unlicense\.org/p' "$llama/vendor/sheredom/subprocess.h" \
+    | install -Dm644 /dev/stdin "$licenses/llama.cpp/vendor/sheredom/LICENSE"
+  for header in miniaudio stb sheredom; do
+    [[ -s $licenses/llama.cpp/vendor/$header/LICENSE ]] || return 1
+  done
   # The crates linked into the overlay.
   (cd native/overlay && _cargo metadata --format-version 1 --frozen \
     --filter-platform "$(rustc -vV | sed -n 's/^host: //p')") \

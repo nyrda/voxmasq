@@ -60,8 +60,7 @@ jobs:
             --volume "$PWD:/src:ro" --volume "$PWD/dist/aur:/out" \
             --env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
             docker.io/library/archlinux:base-devel \
-            bash -c 'bash /src/packaging/aur/aur.sh container build /src /out; status=$?
-                     chown -R "$(stat -c %u:%g /src)" /out; exit $status'
+            bash /src/packaging/aur/aur.sh container build /src /out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aur-release-assets
@@ -134,8 +133,7 @@ jobs:
           docker run --rm \
             --volume "$PWD:/src:ro" --volume "$PWD/dist/aur-tree:/out" \
             docker.io/library/archlinux:base-devel \
-            bash -c 'bash /src/packaging/aur/aur.sh container tree /src /out; status=$?
-                     chown -R "$(stat -c %u:%g /src)" /out; exit $status'
+            bash /src/packaging/aur/aur.sh container tree /src /out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.key.outputs.publish == 'true'
         with:

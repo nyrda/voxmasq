@@ -45,7 +45,8 @@ def test_packages_follow_the_project_version():
         package = pkgbuild(name)
         assert package["pkgname"] == name
         assert package["pkgver"] == version
-        assert package["pkgrel"] == "1"
+        # A packaging fix between releases raises it, see packaging/aur/README.md.
+        assert int(package["pkgrel"]) >= 1
 
 
 def test_source_package_builds_the_pinned_llama_cpp():

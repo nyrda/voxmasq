@@ -19,9 +19,11 @@
 #   aur.sh tree OUT [LOCAL]       the files to publish, OUT/PKG/PKGBUILD and .SRCINFO,
 #                                 with the checksums of the release's downloads, or of
 #                                 the files of the same name in LOCAL. OUT/push lists
-#                                 the packages whose AUR version is older
+#                                 the packages whose AUR version is older, with the
+#                                 AUR commit it saw
 #   aur.sh push OUT               commit and push each package OUT/push lists, over
-#                                 SSH, skipping one the AUR has already
+#                                 SSH, unless the AUR has moved on from that commit,
+#                                 skipping one the AUR has already
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -123,27 +125,39 @@ build() {
 }
 
 # Root's part in an Arch container: a user that makepkg runs as, with its own
-# copy of these scripts and the version.
+# copy of these scripts and the version, and its own scratch folder. The
+# mounted OUT keeps its owner, so a rootless Podman user can still use it.
 builder() {
-  local src=$1 out=$2
+  local src=$1
   id builder >/dev/null 2>&1 || useradd --create-home builder
-  mkdir -p "$out"
-  chown builder "$out"
-  rm -rf /home/builder/src
-  mkdir -p /home/builder/src/packaging
+  rm -rf /home/builder/src /home/builder/out
+  mkdir -p /home/builder/src/packaging /home/builder/out
   cp -r "$src/packaging/aur" /home/builder/src/packaging/
   cp "$src/pyproject.toml" /home/builder/src/
-  chown -R builder /home/builder/src
+  chown -R builder /home/builder/src /home/builder/out
+}
+
+# Copy files to the mounted OUT, owned as OUT is.
+export_to() {
+  local out=$1 owner file
+  shift
+  owner=$(stat -c %u:%g "$out")
+  for file; do
+    cp -a "$file" "$out/"
+    chown -R "$owner" "$out/$(basename "$file")"
+  done
 }
 
 container() {
-  local mode=$1 src=$2 out=$3 ver deps
+  local mode=$1 src=$2 out=$3 ver deps scratch=/home/builder/out
   ver=$(version)
+  mkdir -p "$out"
   if [[ $mode == tree ]]; then
     pacman -Syu --noconfirm --needed base-devel git pacman-contrib >/dev/null
-    builder "$src" "$out"
+    builder "$src"
     shift 3
-    runuser -u builder -- bash /home/builder/src/packaging/aur/aur.sh tree "$out" "$@"
+    runuser -u builder -- bash /home/builder/src/packaging/aur/aur.sh tree "$scratch" "$@"
+    export_to "$out" "$scratch"/voxmasq "$scratch"/voxmasq-bin "$scratch"/push
     return
   fi
 
@@ -156,15 +170,17 @@ container() {
   done | sed 's/[<>=].*//' | grep -vx keymasq | sort -u)
   # shellcheck disable=SC2086
   pacman -Syu --noconfirm --needed base-devel git namcap pacman-contrib zstd $deps >/dev/null
-  builder "$src" "$out"
+  builder "$src"
   [[ -f $out/voxmasq-$ver.tar.gz ]] || die "no $out/voxmasq-$ver.tar.gz, make it with: aur.sh tarball OUT"
+  install -o builder -m 644 "$out/voxmasq-$ver.tar.gz" "$scratch/"
   runuser -u builder -- bash /home/builder/src/packaging/aur/aur.sh build \
-    "$out/voxmasq-$ver.tar.gz" "$out" --nodeps
+    "$scratch/voxmasq-$ver.tar.gz" "$scratch" --nodeps
+  export_to "$out" "$scratch"/*.whl "$scratch"/*.tar.zst "$scratch"/namcap-*.txt
 
   local package output
   for package in "${packages[@]}"; do
     step "Install and try $package"
-    pacman -U --noconfirm --nodeps --nodeps "$out/$package-$ver"-*-x86_64.pkg.tar.zst >/dev/null
+    pacman -U --noconfirm --nodeps --nodeps "$scratch/$package-$ver"-*-x86_64.pkg.tar.zst >/dev/null
     voxmasq --version
     voxmasq service --help >/dev/null
     grep -qx 'ExecStart=/usr/bin/voxmasq daemon' /usr/lib/systemd/user/voxmasq.service
@@ -202,18 +218,29 @@ tree() {
         if [[ -f $assets/$name ]]; then cp "$assets/$name" "$out/$package/"; fi
       done < <(field "$out/$package/PKGBUILD" source && field "$out/$package/PKGBUILD" source_x86_64)
     fi
+    local pinned filled i
+    mapfile -t pinned < <(field "$out/$package/PKGBUILD" sha256sums \
+      && field "$out/$package/PKGBUILD" sha256sums_x86_64)
     (cd "$out/$package" && updpkgsums && makepkg --printsrcinfo >.SRCINFO)
+    # Only the checksums left out are filled in. A pinned one must still hold.
+    mapfile -t filled < <(field "$out/$package/PKGBUILD" sha256sums \
+      && field "$out/$package/PKGBUILD" sha256sums_x86_64)
+    for i in "${!pinned[@]}"; do
+      [[ ${pinned[i]} == SKIP || ${pinned[i]} == "${filled[i]}" ]] \
+        || die "$package: a download does not match its pinned checksum ${pinned[i]}"
+    done
     # Only the files the AUR gets.
     find "$out/$package" -mindepth 1 ! -name PKGBUILD ! -name .SRCINFO -delete
     grep -q "SKIP" "$out/$package/.SRCINFO" && die "$package has a checksum left out"
     cat "$out/$package/.SRCINFO"
 
-    # The AUR's current version, if the package exists there.
-    local current=""
+    # The AUR's current version and commit, if the package exists there.
+    local current="" commit
     rm -rf "$out/current-$package"
     # A package the AUR does not have clones as an empty repository.
     git -c init.defaultBranch=master clone --quiet --depth 1 "$aur_read/$package.git" "$out/current-$package" \
       || die "cannot read $package from $aur_read"
+    commit=$(git -C "$out/current-$package" rev-parse -q --verify HEAD || echo none)
     if [[ -f $out/current-$package/.SRCINFO ]]; then
       current=$(sed -n 's/^\tpkgver = //p' "$out/current-$package/.SRCINFO")-$(
         sed -n 's/^\tpkgrel = //p' "$out/current-$package/.SRCINFO")
@@ -223,7 +250,8 @@ tree() {
     ours=$ver-$(field "$out/$package/PKGBUILD" pkgrel)
     if [[ -z $current ]] || (($(vercmp "$ours" "$current") > 0)); then
       echo "$package: publish $ours over ${current:-nothing}"
-      echo "$package" >>"$out/push"
+      # push refuses if the AUR has moved on from this commit since.
+      echo "$package $commit" >>"$out/push"
     else
       echo "$package: the AUR has $current, keep it"
     fi
@@ -232,14 +260,18 @@ tree() {
 }
 
 push() {
-  local out package work
+  local out package commit work
   out=$(realpath "$1")
   work=$(mktemp -d)
   trap 'rm -rf "$work"' RETURN
-  while read -r package; do
+  local seen
+  while read -r package commit; do
     [[ -n $package ]] || continue
     step "Push $package"
     git -c init.defaultBranch=master clone --quiet "$aur/$package.git" "$work/$package"
+    seen=$(git -C "$work/$package" rev-parse -q --verify HEAD || echo none)
+    [[ $seen == "$commit" ]] \
+      || die "$package changed on the AUR since aur.sh tree saw it at $commit, run tree again"
     cp "$out/$package/PKGBUILD" "$out/$package/.SRCINFO" "$work/$package/"
     (
       cd "$work/$package"

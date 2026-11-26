@@ -60,7 +60,8 @@ then holds the assets and both packages for `sudo pacman -U`, one at a time,
 since they conflict.
 
 Without Arch, run the same build in a container, as the workflow does. It
-installs both packages in turn and tries them:
+installs both packages in turn and tries them, and copies the assets, both
+packages, and namcap's reports to `/tmp/aur` with that folder's owner:
 
 ```sh
 packaging/aur/aur.sh tarball /tmp/aur
@@ -71,7 +72,9 @@ podman run --rm --volume "$PWD:/src:ro" --volume /tmp/aur:/out \
 
 `aur.sh tree /tmp/aur-tree /tmp/aur` writes the files that would be
 published, with the checksums of the local tarball and assets in `/tmp/aur`,
-and lists in `/tmp/aur-tree/push` the packages whose AUR version is older.
+and lists in `/tmp/aur-tree/push` the packages whose AUR version is older,
+with the AUR commit it saw. It fills in only the `SKIP` checksums and stops
+when a download does not match a pinned one, such as llama.cpp's.
 `AUR_READ_URL` and `AUR_URL` replace the AUR's HTTPS and SSH addresses, so
 pointing both at a folder of bare repositories, such as
 `file:///tmp/fake-aur` with `voxmasq.git` and `voxmasq-bin.git`, tries
@@ -86,8 +89,9 @@ A pushed `v*` tag runs the workflow:
 2. `release` attaches the two assets to the tag's release with
    `scripts/release-attach.sh`. The first release job of any workflow creates
    the release, with generated notes and the title `Voxmasq VERSION`, and
-   every other one uploads to it. An asset the release has already is kept,
-   so a rerun never replaces what the published checksums cover.
+   every other one uploads to it once it is no longer a draft. An asset the
+   release has already is kept, so a rerun never replaces what the published
+   checksums cover, and an upload that did not finish is replaced.
 3. `aur` writes each PKGBUILD with the checksums of the tag's source archive
    and the release's assets as downloaded, generates `.SRCINFO` with
    `makepkg --printsrcinfo`, and pushes both to the AUR over SSH. A package
@@ -131,4 +135,5 @@ packaging/aur/aur.sh push /tmp/aur-tree
 ```
 
 `tree` downloads the released files, and `push` sends only packages whose
-version is newer than the AUR's.
+version is newer than the AUR's. `push` stops when the AUR has a commit that
+`tree` did not see, so run `tree` again then.
