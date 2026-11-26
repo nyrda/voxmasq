@@ -729,7 +729,7 @@ async def test_output_command_writes_only_what_was_chosen(tmp_path, capsys):
     )
     config = load(path)
     assert config.keymasq == {"insert": "type"}
-    assert config.overlay == {"style": "wave", "position": "top"}
+    assert config.overlay == {"position": "top"}
     assert config.notifications == {"enabled": False}
     assert 'position = "top" # default' not in capsys.readouterr().out
     # Keymasq reads a shortcut in any case.
