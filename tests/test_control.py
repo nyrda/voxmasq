@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from voxmasq import client, daemon, recording
+from voxmasq import client, daemon, models, recording
 from voxmasq.backends import BackendSpec, Transcript
 from voxmasq.config import Config, save
 
@@ -141,6 +141,14 @@ async def test_health_reports_what_the_settings_app_shows(tmp_path, monkeypatch)
         assert not report["keymasq"]["reachable"] and report["keymasq"]["error"]
         assert report["reload"]["ok"] and not report["capture"]
         assert report["config_path"] == str(app.path)
+        # qwen-local has no model to load until one is downloaded.
+        assert report["backend"]["model_installed"] is False
+        assert not any(model["installed"] for model in report["backend"]["models"])
+        models.path("0.6b").mkdir(parents=True)
+        report = await client.request("health")
+        assert report["backend"]["model_installed"] is True
+        [small] = [model for model in report["backend"]["models"] if model["name"] == "0.6b"]
+        assert small["installed"] and small["in_use"]
         server = await asyncio.start_unix_server(keymasq, path=str(tmp_path / "keymasq.sock"))
         async with server:
             report = await client.request("health")

@@ -44,11 +44,12 @@
   other clients, with `voxmasq/client.py` as its asyncio client. Every
   response carries the protocol version and errors carry a code, so a client
   tells a missing daemon, another version, and a refused command apart.
-  `health` reports the backend and whether it is loaded, the correction
-  engine and whether its command is found, the Keymasq session, the
-  push-to-talk superkey, and the last reload of the configuration folder,
-  naming a file that failed to load, including `vocabulary.toml`. `voxmasq
-  status` shows it, and `doctor` uses the same checks.
+  `health` reports the backend, whether it is loaded, and the Qwen models
+  installed, the correction engine and whether its command is found, the
+  Keymasq session, the push-to-talk superkey, and the last reload of the
+  configuration folder, naming a file that failed to load, including
+  `vocabulary.toml`. `voxmasq status` shows it, and `doctor` uses the same
+  checks.
 - `voxmasq events` prints the daemon's event stream: states, drafts, results
   with the final text, the instructions heard and their slot values, and how
   the text was delivered, backend changes, and reloads. A subscriber that

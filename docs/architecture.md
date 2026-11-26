@@ -443,7 +443,7 @@ daemon's `code` for everything else. `NotRunning` and `ProtocolMismatch` are
 | Command | Fields | Response |
 | --- | --- | --- |
 | `status` | | The status object |
-| `health` | | The status object with `correction`, `keymasq`, `superkey`, `config_path`, and `backend.models` |
+| `health` | | The status object with `correction`, `keymasq`, `superkey`, `config_path`, and the Qwen models in `backend` |
 | `start` | `with`, `correction`, `wait`, `timeout` | The status object once accepted, or with `wait` once capture is ready |
 | `stop`, `cancel` | `wait`, `timeout` | The status object, with `wait` once the dictation ended |
 | `toggle` | `with`, `correction` | As `start` or `stop` |
@@ -485,7 +485,11 @@ since the epoch, null before the first read.
 
 ```json
 {
-  "backend": {"name": "qwen-local", "status": "ready", "ready": true, "error": null, "models": null},
+  "backend": {"name": "qwen-local", "status": "ready", "ready": true, "error": null,
+              "model_installed": true,
+              "models": [{"name": "1.7b", "label": "Qwen3-ASR 1.7B", "size": 2810000000,
+                          "installed": true, "downloaded": 2810000000, "in_use": true,
+                          "path": "/home/user/.local/share/voxmasq/models/1.7b"}]},
   "correction": {"enabled": true, "engine": "pi", "model": "openai-codex/gpt-6.1-terra",
                  "command": "pi", "found": true, "path": "/usr/bin/pi", "error": null},
   "keymasq": {"needed": true, "socket": "/run/user/1000/keymasq/session.sock",
@@ -495,8 +499,12 @@ since the epoch, null before the first read.
 }
 ```
 
-`backend.models` is reserved for the availability of local models and null
-until model management lands. `correction` describes the configured engine
+`backend.models` lists every Qwen model as `voxmasq model list --json` does:
+whether it is `installed`, the bytes `downloaded` of a partial download, and
+whether the settings may load it (`in_use`). `backend.model_installed` says
+whether `qwen-local` has a model it may load, and is null for a hosted
+backend. Downloads themselves run in the settings app through
+`voxmasq/models.py`, not over the socket. `correction` describes the configured engine
 also while the pass is off, with `found` telling whether its command is on the
 daemon's `PATH`. `keymasq` asks the Keymasq session for its status, within 2
 seconds, and reads only whether keymasqd is connected and its `version` when
@@ -558,6 +566,7 @@ streams events:
 | `result` | `recording_id`, `status`, `error`, `captured`, `text`, `draft`, `instructions`, `delivery`, `metrics` |
 | `backend` | The status object's `backend`, when it changes |
 | `reload` | The status object's `reload`, after each read of the configuration folder |
+| `models` | `installed`, the names of the installed Qwen models, when a download or removal changed them |
 | `capture` | `armed`, when any client arms or disarms capture, and in reply to this client's own requests |
 | `error` | `code`, `message`, in reply to a refused request on the stream |
 | `closed` | `reason`, `shutdown` or `dropped`, and `message`, the last line before the daemon closes the stream |
