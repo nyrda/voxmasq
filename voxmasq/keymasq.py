@@ -1,19 +1,17 @@
 import os
 import shlex
-import shutil
 from pathlib import Path
 
 import tomlkit
 
-
-def executable():
-    return Path(shutil.which("voxmasq") or Path.home() / ".nix-profile/bin/voxmasq").absolute()
+from .locations import executable
 
 
 def install_superkey():
     directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     path = directory / "keymasq/superkeys/voxmasq.toml"
-    command = shlex.quote(str(executable()))
+    # Without an installed voxmasq, such as under `nix run`, Keymasq looks it up on PATH.
+    command = shlex.quote(str(executable() or "voxmasq"))
     definition = tomlkit.dumps(
         {
             "name": "Voxmasq",

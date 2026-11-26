@@ -323,12 +323,9 @@ async def test_doctor_reports_the_local_device_and_model(
     worker.chmod(0o755)
     for model in installed:
         (tmp_path / "models" / model).mkdir(parents=True)
-    monkeypatch.setenv("PATH", f"{worker.parent}:{os.environ['PATH']}")
+    monkeypatch.setenv("VOXMASQ_QWEN_WORKER", str(worker))
     monkeypatch.setenv("VOXMASQ_QWEN_MODELS", str(tmp_path / "models"))
-    which = shutil.which
-    monkeypatch.setattr(
-        "shutil.which", lambda name: which(name) if name == worker.name else "/tool/" + name
-    )
+    monkeypatch.setattr("shutil.which", lambda name: "/tool/" + name)
     path = tmp_path / "config.toml"
     save(Config(backend="qwen-local", output="stdout", backends={"qwen-local": options}), path)
     assert await dispatch(Namespace(command="doctor", config=path)) == code

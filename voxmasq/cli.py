@@ -130,6 +130,14 @@ def parser():
     v.add_parser("test").add_argument("text")
     v.add_parser("teach").add_argument("phrase")
     sub.add_parser("doctor", help="Check tools, backend configuration, and Keymasq")
+    s = sub.add_parser(
+        "service", help="Install or remove the systemd user service for this voxmasq"
+    ).add_subparsers(dest="action", required=True)
+    s.add_parser(
+        "install", help="Write the user unit for this voxmasq, then enable and start it"
+    ).add_argument("--force", action="store_true", help="Replace a unit Voxmasq did not write")
+    s.add_parser("uninstall", help="Stop, disable, and remove the unit Voxmasq wrote")
+    s.add_parser("status", help="Show the user unit, the command it runs, and its state")
     s = sub.add_parser("correct", help="Run the correction pass on a draft and print the result")
     s.add_argument("text")
     s = sub.add_parser("overlay", help="Preview the recording overlay with synthetic speech")
@@ -565,6 +573,18 @@ async def dispatch(args):
         if getattr(args, "correction", None) is not None:
             request["correction"] = args.correction
         return result(await control(request), args.json)
+    if args.command == "service":
+        from . import service
+
+        if args.action == "install":
+            await service.install(args.force)
+        elif args.action == "uninstall":
+            await service.uninstall()
+        else:
+            report, reached = await service.status()
+            print(json.dumps(report, indent=2))
+            return 0 if reached else 1
+        return 0
     if args.command == "vocabulary":
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
@@ -590,16 +610,17 @@ async def dispatch(args):
         )
         return 1
     if args.command == "overlay":
-        from .indicator import executable
+        from .locations import overlay_command, overlay_installed
 
-        path = executable()
-        if not path:
-            raise RuntimeError("voxmasq-overlay is not installed")
+        if not overlay_installed():
+            raise RuntimeError(
+                "The overlay needs PyGObject, GTK 4, and gtk4-layer-shell, which are not installed"
+            )
         style = args.style or (config.indicator() or {}).get("style", "pill")
-        argv = [path, "--demo", "--style", style]
+        argv = [*overlay_command(), "--demo", "--style", style]
         if args.state:
             argv += ["--demo-state", args.state]
-        os.execv(path, argv)
+        os.execvp(argv[0], argv)
     if args.command == "correct":
         return await correct(config, args.config, args.text)
     if args.command == "settings":
@@ -692,17 +713,18 @@ async def dispatch(args):
             set_correction(config, engine=engine, enabled=True)
         code = await apply_config(config, args.config, credentials=credentials, restart=True)
         if code == 0:
-            from .keymasq import executable, install_superkey
+            from .keymasq import install_superkey
+            from .locations import executable
 
             path, created = await asyncio.to_thread(install_superkey)
             print(f"{'Installed' if created else 'Kept existing superkey at'} {path}")
-            if created and not executable().exists():
+            if created and executable() is None:
                 note(
-                    f"The superkey runs {executable()}, which is not installed yet; "
+                    "The superkey runs voxmasq from PATH, where it is not installed yet; "
                     "`nix run` installs nothing. Install Voxmasq before using the hotkey."
                 )
             print("In Keymasq, map a key or button to the Voxmasq superkey for push-to-talk.")
-            print("Start the service with `systemctl --user enable --now voxmasq.service`.")
+            print("Start the service with `voxmasq service install`.")
         return code
     if args.command == "doctor":
         checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}
@@ -741,9 +763,9 @@ async def dispatch(args):
             # Only the paste path uses the clipboard; live typing does not.
             checks["wl-copy"] = shutil.which("wl-copy") is not None
         if config.indicator():
-            from .indicator import executable
+            from .locations import overlay_installed
 
-            checks["overlay"] = executable() is not None
+            checks["overlay"] = overlay_installed()
         # Clipboard-only delivery works without a Keymasq session.
         if config.output == "keymasq" and not (settings and config.insert == "clipboard"):
             from .output import Session

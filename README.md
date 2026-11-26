@@ -149,7 +149,7 @@ and for access, pricing, languages, and privacy.
 | You need | Notes |
 | --- | --- |
 | x86_64 Linux with PipeWire and Wayland | No aarch64 package |
-| Nix with flakes | The installer; see below |
+| Nix with flakes, or a build from source | See [install](#install) |
 | For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested |
 | For `qwen-local` without a GPU: the `#qwen-small` package | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
 | For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental, untested on NVIDIA hardware |
@@ -157,14 +157,19 @@ and for access, pricing, languages, and privacy.
 | pi, Claude Code, or Codex, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
 | A compositor with wlr-layer-shell | Optional, for the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it |
 
+## Install
+
+Install with Nix, or build from source on any distribution. There are no deb,
+AUR, or Flatpak packages yet.
+
+### With Nix
+
 Nix pins the Python environment, builds the llama.cpp inference worker,
 fetches the model with a fixed checksum, and provides
 PipeWire tools, `wl-clipboard`, `notify-send`, the GTK 4 overlay, and the
-systemd unit. There are no deb, AUR, or Flatpak packages. If you do not have
+systemd unit. If you do not have
 Nix, install it from the [Nix download page](https://nixos.org/download/) and
 add `experimental-features = nix-command flakes` to `~/.config/nix/nix.conf`.
-
-## Install
 
 Pick the package for your GPU:
 
@@ -189,6 +194,46 @@ On NixOS or Home Manager, import the flake's module and set
 `services.voxmasq.enable = true` instead. See
 [NixOS and Home Manager](docs/cli.md#nixos-and-home-manager).
 
+To try Voxmasq without installing, run
+`nix run github:nyrda/voxmasq -- demo`.
+
+### From source
+
+Voxmasq is a Python package and, for `qwen-local`, a C++ worker built with
+CMake. Install the dependencies, shown with their Arch Linux package names:
+
+| For | Needs |
+| --- | --- |
+| Running | Python 3.13 or newer, `python-websockets`, `python-tomlkit`, `pipewire` for `pw-record` and `pw-dump`, `wl-clipboard`, `libnotify` |
+| The overlay | `python-gobject`, `python-cairo`, `gtk4`, `gtk4-layer-shell` |
+| `qwen-local` | `vulkan-icd-loader` and your GPU's Vulkan driver, such as `vulkan-radeon` |
+| Building | `base-devel`, `cmake`, `ninja`, `shaderc`, `spirv-headers`, `vulkan-headers`, `python-build`, `python-installer`, `python-setuptools`, `python-wheel` |
+
+Build and install the worker, which downloads the pinned llama.cpp and checks
+its hash, then the app:
+
+```sh
+cmake -S native/qwen -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr \
+  -DGGML_NATIVE=OFF -DGGML_VULKAN=ON
+cmake --build build
+sudo cmake --install build --component worker
+python -m build --wheel --no-isolation
+sudo python -m installer dist/voxmasq-*.whl
+```
+
+The worker, its llama.cpp libraries, and the ggml backends go to
+`/usr/lib/voxmasq`, apart from any llama.cpp your distribution installs.
+Skip the worker for hosted backends only. A venv or `--prefix ~/.local` works
+the same way, see [install layout](docs/architecture.md#install-layout).
+`qwen-local` needs the model files for now. Download a decoder and its
+`mmproj-*` encoder GGUF from
+[ggml-org/Qwen3-ASR-1.7B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)
+into `~/.local/share/voxmasq/models/1.7b`, and point `VOXMASQ_QWEN_MODELS`
+at `~/.local/share/voxmasq/models` in the service's environment, see
+[Qwen models](docs/configuration.md#qwen-models).
+
+### First run
+
 Choose your backend and microphone, check the setup, then try dictation in the
 terminal:
 
@@ -204,9 +249,6 @@ loading the model, and prints a JSON report; a nonzero exit means a check
 failed. The demo loads the model first, then Enter starts and stops recording
 and `q` quits. It prints the uncorrected draft on stderr and the final text on
 stdout.
-
-To try Voxmasq without installing, run
-`nix run github:nyrda/voxmasq -- demo`.
 
 ## Choose a correction model
 
@@ -248,15 +290,14 @@ Install and start [Keymasq 0.20.0 or newer](https://github.com/nyrda/keymasq),
 then install and start the Voxmasq service:
 
 ```sh
-install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service
-systemctl --user daemon-reload
-systemctl --user enable --now voxmasq.service
+voxmasq service install
 ```
 
-The unit runs `~/.nix-profile/bin/voxmasq`, so it keeps working across profile
-upgrades. After upgrading, rerun the `install` command and `daemon-reload` in
-case the unit changed, then `systemctl --user restart voxmasq.service`. The
-NixOS and Home Manager modules set up and update the service for you.
+It writes `~/.config/systemd/user/voxmasq.service` for the `voxmasq` you ran,
+such as `~/.nix-profile/bin/voxmasq` or `/usr/bin/voxmasq`, then enables and
+starts it. After upgrading, run `systemctl --user restart voxmasq.service`.
+The NixOS and Home Manager modules set up and update the service for you. See
+[service](docs/cli.md#service).
 
 `voxmasq setup` installs a Voxmasq superkey in Keymasq. In your Keymasq
 profile, pick a key or button, choose Super Keys in the action picker, and

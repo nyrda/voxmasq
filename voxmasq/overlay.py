@@ -5,6 +5,7 @@ lines to stdin: state changes, 25 Hz microphone levels, and the live transcript 
 """
 
 import argparse
+import ctypes
 import json
 import math
 import os
@@ -12,6 +13,21 @@ import random
 import sys
 import time
 from collections import deque
+
+
+def load_layer_shell():
+    """gtk4-layer-shell must load before libwayland-client, which GTK links, or it
+    cannot hook GTK's Wayland surfaces. Loading it before gi imports GTK does that,
+    as upstream's Python example shows; the Nix package preloads it instead."""
+    for name in ("libgtk4-layer-shell.so.0", "libgtk4-layer-shell.so"):
+        try:
+            ctypes.CDLL(name)
+            return
+        except OSError:
+            pass
+
+
+load_layer_shell()
 
 import gi
 

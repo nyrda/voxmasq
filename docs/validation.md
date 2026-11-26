@@ -24,7 +24,18 @@ correction pass is in [benchmarks](benchmarks.md).
 ```sh
 nix flake check
 nix build . .#api .#qwen-cuda
+scripts/check-arch.sh
 ```
+
+`scripts/check-arch.sh` builds without Nix in a plain Arch Linux container
+with podman: the worker with CMake from the pinned llama.cpp and the wheel
+with `python -m build`, both installed into `/usr`. It checks the CLI, that
+the worker and its libraries stay in `/usr/lib/voxmasq` with RUNPATH `$ORIGIN`,
+that Python finds the worker and picks `qwen-local`, that `--check-gpu` loads
+the CPU backend from the installed and a moved directory and fails cleanly
+without a GPU, and runs the pytest suite against the installed package.
+`scripts/check-arch.sh --overlay` then shows the overlay from the container on
+the host's Wayland desktop for 20 seconds.
 
 The automated tests cover configuration, private credentials, API streaming,
 clipboard copy with tracked Keymasq paste or typing, live typing with Backspace
@@ -32,7 +43,7 @@ revisions, literal text, disconnect without replay, recording controls, backend 
 limits, and notifications. They also cover lazy startup, idle eviction,
 buffering or cancelling audio during model loading, correction patches, batching,
 and fallback to the draft. Tests use fake inference and socket peers, and stub
-`pi`, `claude`, `wl-copy`, and `voxmasq-overlay` with commands that fail; no API
+`pi`, `claude`, `wl-copy`, and the overlay with commands that fail; no API
 key, model, GPU, microphone, engine login, or desktop session is required.
 
 ## Host checks

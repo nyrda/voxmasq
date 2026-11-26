@@ -15,6 +15,7 @@ from tomlkit.items import Comment, Table, Whitespace
 
 from .backends import BACKENDS
 from .instructions import SLOT, pattern, words
+from .locations import default_backend
 
 
 def config_dir():
@@ -275,9 +276,7 @@ def load_files(folder):
 
 @dataclass
 class Config:
-    backend: str = field(
-        default_factory=lambda: os.environ.get("VOXMASQ_DEFAULT_BACKEND", "qwen-local")
-    )
+    backend: str = field(default_factory=default_backend)
     microphone: str = "auto"
     output: str = "keymasq"
     backends: dict = field(default_factory=dict)

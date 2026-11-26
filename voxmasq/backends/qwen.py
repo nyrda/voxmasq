@@ -3,10 +3,10 @@
 import asyncio
 import contextlib
 import os
-import shutil
 import struct
 import sys
 
+from ..locations import qwen_worker
 from ..process import terminate
 from . import Transcript
 
@@ -36,10 +36,13 @@ async def check_gpu(worker):
 
 
 class Backend:
-    worker = "qwen-live-worker"
     models_env = "VOXMASQ_QWEN_MODELS"
     protocol = b"qwen-1"
-    missing = "Qwen inference is not installed; install the default Voxmasq package"
+    missing = (
+        "The Qwen worker is not installed; install the default Voxmasq package, "
+        "or build native/qwen as described in the README"
+    )
+    no_models = f"No Qwen3-ASR model is installed; {ADD_MODEL}"
 
     def __init__(self, options):
         self.options = options
@@ -53,15 +56,19 @@ class Backend:
         # The device and model the worker runs, once resolved from the settings, and
         # the GPU check's result, kept even when resolving fails so retries skip it.
         self.device = self.model = self.gpu = None
+        self.worker = None
 
     def installed(self):
         root = os.environ.get(self.models_env, "")
         return [m for m in MODELS if root and os.path.isdir(os.path.join(root, m))]
 
     def validate(self):
-        installed = self.installed()
-        if not shutil.which(self.worker) or not installed:
+        self.worker = qwen_worker()
+        if not self.worker:
             raise RuntimeError(self.missing)
+        installed = self.installed()
+        if not installed:
+            raise RuntimeError(self.no_models)
         model = self.options.get("model", "auto")
         if model != "auto" and model not in installed:
             have = ", ".join(MODELS[m] for m in installed)

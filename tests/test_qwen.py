@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import sys
 import wave
 
@@ -52,7 +51,7 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
     )
     worker.chmod(0o755)
     (tmp_path / "models" / "0.6b").mkdir(parents=True)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.setenv("VOXMASQ_QWEN_WORKER", str(worker))
     monkeypatch.setenv("VOXMASQ_QWEN_MODELS", str(tmp_path / "models"))
     sample = tmp_path / "sample.wav"
     with wave.open(str(sample), "wb") as output:

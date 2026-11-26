@@ -24,19 +24,18 @@ first recording.
 
 Symptoms: `Failed to enable unit: Unit file voxmasq.service does not exist.`
 
-The user manager does not search the Nix profile. Copy the unit, reload, then
-enable:
+No unit is installed where the user manager looks, as after a Nix profile or
+source install. Write one for the `voxmasq` you run, which also enables and
+starts it:
 
 ```sh
-install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service
-systemctl --user daemon-reload
-systemctl --user enable --now voxmasq.service
+voxmasq service install
+voxmasq service status
 ```
 
 `systemctl --user link` fails with `Refusing to operate on linked unit file`
-because the profile's unit is a symlink into the Nix store; copy it instead.
-Custom Nix profiles need an `ExecStart` override pointing at their `voxmasq`
-binary; see [service](cli.md#service).
+for the Nix profile's unit, because it is a symlink into the Nix store. See
+[service](cli.md#service).
 
 ## Doctor reports a configuration error
 
@@ -49,7 +48,8 @@ binary; see [service](cli.md#service).
   `voxmasq backend configure BACKEND --set FIELD VALUE` and
   `voxmasq correction set` validate each change.
 - Wrong backend selected: `qwen-local` needs the default or `#qwen-cuda`
-  package; the `#api` package only supports hosted backends.
+  package, or a worker built from `native/qwen`. The `#api` package only
+  supports hosted backends.
 
 A saved `config.toml` or `instructions.toml` applies without a restart.
 An invalid one shows a notification and keeps what was in use until it is
@@ -58,10 +58,11 @@ fixed. CLI configuration commands apply to an idle daemon immediately.
 
 ## Missing PipeWire tools
 
-`checks."pw-record"` or `checks."pw-dump"` is null. Those tools come with the
-Nix package on `PATH`. If you ran `voxmasq` outside the profile (custom
+`checks."pw-record"` or `checks."pw-dump"` is null. The Nix package puts those
+tools on its `PATH`. If you ran `voxmasq` outside the profile (custom
 `ExecStart`, `nix run` without the wrapper, minimal `PATH` in bindings), use
-the installed profile binary, usually `~/.nix-profile/bin/voxmasq`.
+the installed profile binary, usually `~/.nix-profile/bin/voxmasq`. Other
+installs need PipeWire's tools from the distribution, `pipewire` on Arch.
 
 ## No supported GPU for qwen-local
 
@@ -170,8 +171,14 @@ Finishing instead.
   `systemctl --user import-environment WAYLAND_DISPLAY`, or have your
   compositor run `dbus-update-activation-environment --systemd WAYLAND_DISPLAY`
   at login, then restart the service.
-- `checks.overlay` is false: `voxmasq-overlay` is missing. Use the packaged
-  `voxmasq`, which sets `VOXMASQ_OVERLAY`.
+- `checks.overlay` is false: PyGObject or gtk4-layer-shell is missing for the
+  Python that runs `voxmasq`, or `VOXMASQ_OVERLAY` names a missing program.
+  Install them, `python-gobject` and `gtk4-layer-shell` on Arch, or use the
+  Nix package, which brings its own.
+- The overlay appears as an ordinary window: gtk4-layer-shell loaded after
+  `libwayland-client`. The overlay loads it first by name,
+  `libgtk4-layer-shell.so.0`, so check that the library is on the loader's
+  path.
 - `enabled = false` under `[overlay]`.
 
 When the overlay fails to start once, the daemon stops trying until it restarts.
