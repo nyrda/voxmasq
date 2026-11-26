@@ -94,7 +94,20 @@ def parser():
     )
     s.add_argument("--json", action="store_true", help="Print the events as JSON lines")
     s.add_argument("--timeout", type=float, default=300, help="Seconds to wait for a dictation")
-    sub.add_parser("setup", help="Configure Voxmasq and install its Keymasq push-to-talk superkey")
+    sub.add_parser(
+        "setup", help="Configure Voxmasq in the terminal, then push-to-talk and the service"
+    )
+    s = sub.add_parser("gui", help="Open the settings app")
+    s.add_argument("--setup", action="store_true", help="Open its first run")
+    k = sub.add_parser(
+        "push-to-talk", help="Show or choose the key held to dictate, through Keymasq"
+    ).add_subparsers(dest="action", required=True)
+    k.add_parser(
+        "show", help="Show the inputs bound to the Voxmasq superkey in Keymasq"
+    ).add_argument("--json", action="store_true")
+    k.add_parser(
+        "set", help="Press a key or button to bind it in the Voxmasq profile of Keymasq"
+    ).add_argument("--timeout", type=float, default=60, help="Seconds to wait for the press")
     q = sub.add_parser(
         "model", help="List, download, check, and remove Qwen3-ASR models for qwen-local"
     ).add_subparsers(dest="action", required=True)
@@ -172,6 +185,10 @@ def parser():
     s.add_parser(
         "install", help="Write the user unit for this voxmasq, then enable and start it"
     ).add_argument("--force", action="store_true", help="Replace a unit Voxmasq did not write")
+    s.add_parser(
+        "start",
+        help="Start the service, enabling the unit systemd has or installing this one",
+    ).add_argument("--restart", action="store_true", help="Restart it if it runs")
     s.add_parser("uninstall", help="Stop, disable, and remove the unit Voxmasq wrote")
     s.add_parser("status", help="Show the user unit, the command it runs, and its state")
     s = sub.add_parser("correct", help="Run the correction pass on a draft and print the result")
@@ -414,11 +431,16 @@ def configure_fields(config, name, assignments=()):
     return credentials
 
 
-async def check_online(config, name):
-    """Free provider checks before saving, such as a model catalog lookup.
-
-    A rejected setting fails; an unreachable service only warns.
+async def check_online(config, name, credentials=None):
+    """Provider checks before saving: a new key opens a session without audio, which
+    fails when the provider refuses it, and free lookups such as a model catalog,
+    where a rejected setting fails and an unreachable service only warns.
     """
+    if key := (credentials or {}).get(name):
+        from .configure import check_key
+
+        print(f"Checking the key with {BACKENDS[name].provider}...")
+        await check_key(config, name, key)
     check = getattr(BACKENDS[name].create(config), "check", None)
     if check:
         try:
@@ -429,17 +451,11 @@ async def check_online(config, name):
 
 async def choose_setup(config):
     """Ask which qwen-local setup to use, suggesting one for this computer."""
-    from .backends.qwen import check_gpu
-    from .locations import qwen_worker
+    from .firstrun import suggested_choice
 
     current = models.choice_for(config.options("qwen-local"))
     if current is None:
-        worker = qwen_worker()
-        try:
-            gpu = worker is not None and (await check_gpu(worker))[0]
-        except OSError:
-            gpu = False
-        current = models.CHOICES[0] if gpu else models.CHOICES[-1]
+        current = await suggested_choice() or models.CHOICES[-1]
     have = models.installed()
     print("qwen-local runs Qwen3-ASR on this computer:")
     for choice in models.CHOICES:
@@ -829,6 +845,142 @@ async def check_correction(config, path, as_json=False):
     return 1 if result["error"] else 0
 
 
+def open_gui(args):
+    """Replace this process with the settings app, which runs single-instance."""
+    from .locations import executable, gui_command, gui_installed
+
+    if not gui_installed():
+        raise RuntimeError(
+            "The settings app needs PyGObject, GTK 4, and libadwaita, which are not installed"
+        )
+    # The app runs with another interpreter under Nix; it installs the service and
+    # the superkey for this voxmasq.
+    if "VOXMASQ_EXECUTABLE" not in os.environ and (program := executable()):
+        os.environ["VOXMASQ_EXECUTABLE"] = str(program)
+    argv = [*gui_command(), "--config", str(args.config)]
+    if args.setup:
+        argv.append("--setup")
+    os.execvp(argv[0], argv)
+
+
+def show_push_to_talk(as_json):
+    from . import keymasq
+
+    found = keymasq.bindings()
+    if as_json:
+        print(
+            json.dumps(
+                {
+                    "superkey": str(keymasq.superkey_path()),
+                    "superkey_name": keymasq.superkey_name(),
+                    "profile": str(keymasq.find_profile()),
+                    "bindings": [
+                        {
+                            "profile": b.profile,
+                            "path": b.path,
+                            "hardware_id": b.input.hardware_id,
+                            "button": b.input.button,
+                            "label": b.input.title,
+                            "enabled": b.enabled,
+                            "every_app": b.permanent,
+                            "managed": b.ours,
+                        }
+                        for b in found
+                    ],
+                }
+            )
+        )
+        return 0
+    if not found:
+        print("No key is bound to the Voxmasq superkey; run `voxmasq push-to-talk set`")
+        return 1
+    for binding in found:
+        where = "every app" if binding.permanent else "some apps"
+        state = "" if binding.enabled else ", turned off"
+        print(f"Hold {binding.input.title}: profile {binding.profile} ({where}{state})")
+    return 0
+
+
+async def set_push_to_talk(config, timeout):
+    """Wait for a key press through Keymasq and bind it in the Voxmasq profile."""
+    from . import keymasq
+
+    note(
+        "Press the key, mouse button, or controller button to hold while you speak. "
+        "Only devices set up in Keymasq can be used. Ctrl+C cancels."
+    )
+    socket = config.keymasq_socket()
+    try:
+        async with asyncio.timeout(timeout):
+            while True:
+                try:
+                    target = await keymasq.capture(socket)
+                    break
+                except keymasq.NotConfigured as error:
+                    note(f"{error}. Add it in Keymasq first, or press another.")
+    except TimeoutError:
+        raise RuntimeError(f"No key was pressed within {timeout:g} seconds") from None
+    path = await asyncio.to_thread(keymasq.set_push_to_talk, target)
+    print(f"Hold {target.title} to dictate; bound in {path}")
+    return 0
+
+
+async def setup_push_to_talk(config):
+    """Install the superkey, then bind a key unless one is bound or Keymasq is missing."""
+    from . import health, keymasq
+    from .locations import executable
+
+    path, created = await asyncio.to_thread(keymasq.install_superkey)
+    print(f"{'Installed' if created else 'Kept existing superkey at'} {path}")
+    if created and executable() is None:
+        note(
+            "The superkey runs voxmasq from PATH, where it is not installed yet; "
+            "`nix run` installs nothing. Install Voxmasq before using the hotkey."
+        )
+    bound = await asyncio.to_thread(keymasq.bindings)
+    report = await health.keymasq(config)
+    if not report["reachable"]:
+        note(
+            "Keymasq is not running, and Voxmasq needs it to paste, type, and run the "
+            "push-to-talk key. Get it from https://github.com/nyrda/keymasq"
+            + ("." if bound else ", then run `voxmasq push-to-talk set`.")
+        )
+    elif not report["connected"]:
+        note(f"{report['error']}; start keymasqd, the service Keymasq installs.")
+    if bound:
+        print(f"Push-to-talk: hold {bound[0].input.title} (profile {bound[0].profile})")
+        return
+    if not report["reachable"]:
+        return
+    try:
+        await set_push_to_talk(config, 60)
+    except (keymasq.Error, RuntimeError) as error:
+        note(f"{error}. Run `voxmasq push-to-talk set` to try again.")
+
+
+async def setup_service():
+    """Start the service when it does not run, as the settings app's first run does."""
+    from . import firstrun, service
+
+    try:
+        await control({"command": "status"})
+        return
+    except client.ProtocolMismatch:
+        daemon = "mismatch"
+    except client.Error:
+        daemon = "not_running"
+    report, reached = await service.status()
+    decision = firstrun.service(daemon, report, reached)
+    if decision.state == "starting":
+        return
+    if decision.action == "install":
+        await service.install()
+    elif decision.action:
+        await service.start(restart=decision.action == "restart")
+    else:
+        note("Start Voxmasq with `voxmasq service start`, or `voxmasq daemon` in a terminal.")
+
+
 async def dispatch(args):
     # Controls work even if the startup config has become invalid.
     if args.command == "events":
@@ -852,6 +1004,8 @@ async def dispatch(args):
 
         if args.action == "install":
             await service.install(args.force)
+        elif args.action == "start":
+            await service.start(restart=args.restart)
         elif args.action == "uninstall":
             await service.uninstall()
         else:
@@ -859,6 +1013,10 @@ async def dispatch(args):
             print(json.dumps(report, indent=2))
             return 0 if reached else 1
         return 0
+    if args.command == "gui":
+        return open_gui(args)
+    if args.command == "push-to-talk" and args.action == "show":
+        return show_push_to_talk(args.json)
     if args.command == "vocabulary":
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
@@ -906,6 +1064,8 @@ async def dispatch(args):
         os.execvp(argv[0], argv)
     if args.command == "correct":
         return await correct(config, args.config, args.text, args.chosen, args.json)
+    if args.command == "push-to-talk":
+        return await set_push_to_talk(config, args.timeout)
     if args.command == "settings":
         show_settings(config, args.config)
         return 0
@@ -963,7 +1123,9 @@ async def dispatch(args):
             config.backend = args.name
         else:
             credentials = configure_fields(config, args.name, args.set)
-            await check_online(config, args.name)
+            if not credentials and not args.set and BACKENDS[args.name].key_url:
+                print(f"Get a key at {BACKENDS[args.name].key_url}")
+            await check_online(config, args.name, credentials)
             return await apply_config(
                 config, args.config, backend_name=args.name, credentials=credentials
             )
@@ -988,8 +1150,10 @@ async def dispatch(args):
             await use_setup(config, await choose_setup(config))
             credentials = {}
         else:
+            if BACKENDS[config.backend].key_url:
+                print(f"Get a key at {BACKENDS[config.backend].key_url}")
             credentials = configure_fields(config, config.backend)
-            await check_online(config, config.backend)
+            await check_online(config, config.backend, credentials)
         await pick_microphone(config)
         installed = [name for name in ENGINES if shutil.which(name)]
         print(
@@ -1006,18 +1170,8 @@ async def dispatch(args):
             set_correction(config, engine=engine, enabled=True)
         code = await apply_config(config, args.config, credentials=credentials, restart=True)
         if code == 0:
-            from .keymasq import install_superkey
-            from .locations import executable
-
-            path, created = await asyncio.to_thread(install_superkey)
-            print(f"{'Installed' if created else 'Kept existing superkey at'} {path}")
-            if created and executable() is None:
-                note(
-                    "The superkey runs voxmasq from PATH, where it is not installed yet; "
-                    "`nix run` installs nothing. Install Voxmasq before using the hotkey."
-                )
-            print("In Keymasq, map a key or button to the Voxmasq superkey for push-to-talk.")
-            print("Start the service with `voxmasq service install`.")
+            await setup_push_to_talk(config)
+            await setup_service()
         return code
     if args.command == "doctor":
         checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}

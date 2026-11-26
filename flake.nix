@@ -49,6 +49,7 @@
                 ./pyproject.toml
                 ./README.md
                 ./LICENSE
+                ./packaging/desktop
                 (nixpkgs.lib.fileset.fileFilter (file: !(nixpkgs.lib.hasSuffix ".pyc" file.name)) ./voxmasq)
               ];
             };
@@ -65,6 +66,12 @@
           overlayPython = pkgs.python3.withPackages (p: [
             p.pygobject3
             p.pycairo
+          ]);
+          # So does the settings app, which also uses the package's dependencies.
+          guiPython = pkgs.python3.withPackages (p: [
+            p.pygobject3
+            p.websockets
+            p.tomlkit
           ]);
           # qwen-local, the default: the llama.cpp worker on Vulkan. Voxmasq
           # downloads the Qwen3-ASR models itself, with `voxmasq model download`.
@@ -95,8 +102,9 @@
               buildInputs = [
                 pkgs.gtk4
                 pkgs.gtk4-layer-shell
+                pkgs.libadwaita
               ];
-              # Only the overlay needs the GTK environment.
+              # Only the overlay and the settings app need the GTK environment.
               dontWrapGApps = true;
               installPhase = ''
                 mkdir -p $out/bin $out/share/doc/voxmasq $out/share/systemd/user
@@ -117,6 +125,7 @@
                 # even where another install's worker is found.
                 makeWrapper ${app}/bin/voxmasq $out/bin/voxmasq \
                   --set-default VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
+                  --set-default VOXMASQ_GUI $out/bin/voxmasq-gui \
                   ${
                     if withQwen then
                       "--set-default VOXMASQ_QWEN_WORKER ${qwen}/${qwen.worker}"
@@ -142,11 +151,23 @@
                   --add-flags '-m voxmasq.overlay' \
                   --prefix PYTHONPATH : ${app}/${pkgs.python3.sitePackages} \
                   --prefix LD_PRELOAD : ${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so
+                # `voxmasq gui` runs the settings app with Python's GTK bindings,
+                # from the environment the voxmasq wrapper set.
+                makeWrapper ${guiPython}/bin/python $out/bin/voxmasq-gui \
+                  --add-flags '-m voxmasq.gui' \
+                  --prefix PYTHONPATH : ${app}/${pkgs.python3.sitePackages}
+                # Its desktop entry, icons, and AppStream data come with the wheel.
+                mkdir -p $out/share/applications
+                cp -r ${app}/share/icons ${app}/share/metainfo $out/share/
+                substitute ${app}/share/applications/tools.keymasq.Voxmasq.desktop \
+                  $out/share/applications/tools.keymasq.Voxmasq.desktop \
+                  --replace-fail 'Exec=voxmasq gui' "Exec=$out/bin/voxmasq gui"
                 substitute ${./packaging/systemd/voxmasq.service} $out/share/systemd/user/voxmasq.service \
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
               '';
               postFixup = ''
                 wrapProgram $out/bin/voxmasq-overlay "''${gappsWrapperArgs[@]}"
+                wrapProgram $out/bin/voxmasq-gui "''${gappsWrapperArgs[@]}"
               '';
               meta = {
                 description = "Streaming dictation with local Qwen3-ASR or hosted realtime APIs";
@@ -183,10 +204,20 @@
                 p.tomlkit
                 p.pytest
                 p.pytest-asyncio
+                p.pygobject3
+                p.pycairo
               ]))
               pkgs.ruff
               pkgs.nixfmt
               pkgs.pipewire
+            ];
+            # The settings app and the overlay find GTK 4, libadwaita, and
+            # gtk4-layer-shell through their introspection data.
+            nativeBuildInputs = [ pkgs.gobject-introspection ];
+            buildInputs = [
+              pkgs.gtk4
+              pkgs.libadwaita
+              pkgs.gtk4-layer-shell
             ];
           };
         }

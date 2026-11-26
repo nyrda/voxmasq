@@ -89,8 +89,9 @@ async def run(*arguments):
         raise RuntimeError(f"systemctl --user {' '.join(arguments)} failed: {output}")
 
 
-async def install(force=False):
-    """Write the unit for this installation, then enable and (re)start it."""
+async def install(force=False, say=print):
+    """Write the unit for this installation, then enable and (re)start it. `say`
+    gets a line for each step, for the CLI to print."""
     program = executable()
     if program is None:
         raise RuntimeError(
@@ -110,13 +111,29 @@ async def install(force=False):
             f"systemd already runs {NAME} from {fragment}; enable that one with "
             f"`systemctl --user enable --now {NAME}`, or pass --force to override it"
         )
-    atomic_write(path, unit(program), mode=0o644)
-    print(f"Wrote {path}, which runs {program}")
+    # In a thread: the settings app runs this on its main loop.
+    await asyncio.to_thread(atomic_write, path, unit(program), mode=0o644)
+    say(f"Wrote {path}, which runs {program}")
     await run("daemon-reload")
     await run("enable", NAME)
     # A running service picks up a changed executable only on restart.
     await run("restart", NAME)
-    print(f"Enabled and started {NAME}")
+    say(f"Enabled and started {NAME}")
+
+
+async def start(restart=False, say=print):
+    """Make the service run, as setup and the settings app do: start the unit
+    systemd has, enabling it if it is disabled, or install this installation's
+    unit when there is none. `restart` restarts a running service."""
+    fragment = await loaded_from()
+    if not fragment:
+        await install(say=say)
+        return
+    # A unit from a package or the NixOS module, or one written before.
+    if (await systemctl("is-enabled", NAME))[1] == "disabled":
+        await run("enable", NAME)
+    await run("restart" if restart else "start", NAME)
+    say(f"{'Restarted' if restart else 'Started'} {NAME} from {fragment}")
 
 
 async def uninstall():

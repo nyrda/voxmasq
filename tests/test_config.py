@@ -1,6 +1,7 @@
 import os
 import shutil
 import tomllib
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -483,6 +484,8 @@ async def test_credentials_change_only_with_saved_configuration(tmp_path, monkey
     app.state = "idle"
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.setattr("getpass.getpass", lambda label: "new-test-key")
+    # The provider accepts the key; this test is about what is saved afterwards.
+    monkeypatch.setattr("voxmasq.configure.check_key", AsyncMock(return_value="new-test-key"))
     monkeypatch.setattr(
         cli, "prompt", lambda label, default: "999" if outcome == "invalid" else str(default)
     )

@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- The settings app, `voxmasq gui` or Voxmasq in the application menu, sets up
+  and changes Voxmasq with GTK 4 and libadwaita. Its first run checks that
+  Keymasq runs, chooses where speech is recognized, binds a push-to-talk key,
+  starts the service, and lets you try a dictation without pasting it. Home
+  shows the service, Keymasq, recognition, correction, and push-to-talk, with
+  the action that fixes each, and the Recognition page switches setups,
+  downloads and removes models, adds provider keys, and picks the
+  microphone. It works without a running daemon and says when the running one
+  is from another version.
+- Push-to-talk is set up by pressing the key: `voxmasq push-to-talk set`, the
+  settings app, and `voxmasq setup` bind the input you press, on any keyboard,
+  mouse, or controller set up in Keymasq, to the Voxmasq superkey in a new
+  Keymasq profile named Voxmasq, active in every app. A profile changed in
+  Keymasq is never replaced. `voxmasq push-to-talk show` lists the bindings.
+- `backend configure` and the settings app check a new API key with the
+  provider, opening a session without audio, before saving it, and name the
+  page where the provider issues keys.
+- `voxmasq service start` starts the unit systemd has, enabling it when
+  disabled, or installs this installation's unit. `voxmasq setup` uses it.
+- The wheel installs the desktop entry `tools.keymasq.Voxmasq`, its icons, and
+  AppStream data, and the Nix packages add `voxmasq-gui` with libadwaita.
 - Voxmasq builds and runs without Nix. `pyproject.toml` has a setuptools
   build, so `python -m build` makes a wheel with the `voxmasq` command and the
   files it reads at runtime. `native/qwen` builds the worker with CMake,

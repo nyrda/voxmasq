@@ -150,6 +150,39 @@ matches what the field consumed, that text arrives while speaking, and that the
 overlay ends with Typed. With `qwen-local`, Muse, Inworld, or Vercel, check that Backspace revisions
 leave the same text as the final transcript. The clipboard should be unchanged.
 
+For the settings app, run it and a second daemon with folders of their own, so
+neither touches your settings, models, service, or Keymasq profiles. Keep the
+Wayland display, the session bus, and PipeWire, and point Voxmasq at your
+Keymasq session:
+
+```sh
+scratch=$(mktemp -d)
+export XDG_CONFIG_HOME=$scratch/config XDG_DATA_HOME=$scratch/data
+export XDG_STATE_HOME=$scratch/state XDG_RUNTIME_DIR=$scratch/run
+export WAYLAND_DISPLAY=/run/user/$UID/wayland-1 PIPEWIRE_RUNTIME_DIR=/run/user/$UID
+mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME/voxmasq" && chmod 700 "$XDG_RUNTIME_DIR"
+printf '[keymasq]\nsession_socket = "/run/user/%s/keymasq/session.sock"\n' "$UID" \
+  > "$XDG_CONFIG_HOME/voxmasq/config.toml"
+nix run . -- daemon &
+dbus-run-session -- nix run . -- gui --setup
+```
+
+`dbus-run-session` gives the app a session bus of its own, so a settings
+window you have open does not take over the request with your real settings.
+`ADW_DEBUG_COLOR_SCHEME=prefer-light` or `prefer-dark` picks the colour scheme.
+Walk the first run, then check on Home that stopping the daemon, a Keymasq
+socket that does not answer, and an invalid `config.toml` each show their state
+and fix. On Recognition, pick a setup whose model is missing, cancel and resume
+the download, and check that the setup is selected once it is installed. A
+captured dictation in "Try it" must show the draft and the final text and paste
+nothing: dictate with its Hold to Talk button or `voxmasq start` and `stop` from
+the same environment, since your push-to-talk key runs your real Voxmasq. With
+`pw-loopback`, generated speech played into a virtual source works as the
+microphone. Push-to-talk capture listens on your real devices
+through Keymasq, so press a key there only on purpose; copy
+`~/.config/keymasq/hardware` and `profiles` into the scratch folder so the
+profile Voxmasq writes stays there.
+
 A live API check is an explicit paid operation using the configured account:
 
 ```sh

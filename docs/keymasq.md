@@ -36,8 +36,12 @@ cancellation.
 
 ## Push-to-talk
 
-`voxmasq setup` installs `~/.config/keymasq/superkeys/voxmasq.toml`, respecting
-`XDG_CONFIG_HOME`. It creates a superkey named **Voxmasq** in overload mode:
+Push-to-talk is a key you hold while you speak. Keymasq runs it; Voxmasq sets up
+two files in Keymasq's folder, `~/.config/keymasq` or under `XDG_CONFIG_HOME`,
+and nothing else.
+
+The superkey `superkeys/voxmasq.toml` is named **Voxmasq** and uses overload
+mode:
 
 - On press, run `voxmasq start`.
 - On release, run `voxmasq stop --wait`.
@@ -46,16 +50,54 @@ Overload mode fires the press action immediately, without waiting for a hold
 threshold. The release action finishes recognition, then correction and
 pasting, or the remaining live typing.
 
-In your Keymasq profile, select a key or button, choose **Super Keys** in the action
-picker, and select **Voxmasq**. Hold that key to dictate and release it to finish.
-Use a profile active across your applications for global push-to-talk.
+The profile `profiles/Voxmasq.toml` is named **Voxmasq** and is active in every
+application. It binds the input you chose to the superkey:
 
-Setup uses the absolute path of the `voxmasq` that ran it, or of `voxmasq` on
-your `PATH`, such as `~/.nix-profile/bin/voxmasq` or `/usr/bin/voxmasq`. Under
-`nix run` nothing is installed, so the superkey runs `voxmasq` from `PATH` and
-setup warns that it is not installed yet. It preserves an existing `voxmasq.toml`, including
-any edits you made in Keymasq. To change its commands later, edit the Voxmasq
-superkey in Keymasq's **Super Keys** dialog.
+```toml
+[profile]
+name = "Voxmasq"
+enabled = true
+is_permanent = true
+priority = -1
+notify_on_activation = false
+created_at = "2026-11-26T14:03:12"
+
+[devices."1532:00b4"]
+always_grab_all = false
+
+[devices."1532:00b4".mapping.extra_1]
+action = "superkey"
+superkey_name = "Voxmasq"
+```
+
+The settings app, `voxmasq setup`, and `voxmasq push-to-talk set` write both.
+You press the input instead of naming it: a keyboard key, a mouse button, or a
+controller button. Keymasq listens on all your devices at once through its
+session's combo capture, which leaves your profiles running, so a mouse button
+you press may also reach the window under the pointer. Press one input and
+release it; a combination or a scroll wheel is refused.
+
+A Keymasq profile binds a button by the id its device's hardware file gives it,
+so only devices set up in Keymasq work, and only buttons listed there. Press
+another input, or add the device or button in Keymasq first, with **Add New
+Device** or **Add Inputs**. The profile's priority, -1, puts it below your own
+profiles at their default 0, so a mapping of yours on the same input wins.
+
+Voxmasq replaces the profile only while it holds exactly what Voxmasq writes,
+which includes the same profile saved again by Keymasq's app. Once you change it
+in Keymasq, such as its priority or another mapping, Voxmasq leaves it alone and
+asks you to change the key there. `voxmasq push-to-talk show` lists every input
+bound to the Voxmasq superkey, in this profile or in your own, which also work.
+To bind it yourself, select a key or button in a Keymasq profile, choose
+**Super Keys** in the action picker, and select **Voxmasq**.
+
+The superkey uses the absolute path of the `voxmasq` that wrote it, or of
+`voxmasq` on your `PATH`, such as `~/.nix-profile/bin/voxmasq` or
+`/usr/bin/voxmasq`. Under `nix run` nothing is installed, so the superkey runs
+`voxmasq` from `PATH` and setup warns that it is not installed yet. An existing
+`voxmasq.toml` is kept, including any edits you made in Keymasq, and the
+profile binds it by the name inside it. To change its commands later, edit the
+Voxmasq superkey in Keymasq's **Super Keys** dialog.
 
 ## Other bindings
 

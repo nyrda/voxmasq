@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Placeholder icon: a microphone in sound waves. Replace with the final artwork. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b5cff"/>
+      <stop offset="1" stop-color="#4a2fd1"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+  <rect x="50" y="26" width="28" height="48" rx="14" fill="#ffffff"/>
+  <path d="M38 62a26 26 0 0 0 52 0" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M64 88v14M50 102h28" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  <path d="M24 50v24M104 50v24" fill="none" stroke="#c9bcff" stroke-width="6" stroke-linecap="round"/>
+</svg>
