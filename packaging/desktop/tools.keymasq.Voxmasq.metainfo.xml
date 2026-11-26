@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>tools.keymasq.Voxmasq</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Voxmasq</name>
+  <summary>Streaming dictation for Linux</summary>
+  <description>
+    <p>
+      Voxmasq types what you say into any application while you hold a key. Speech
+      is recognized on your computer or by a provider you choose, corrected, and
+      pasted through Keymasq.
+    </p>
+  </description>
+  <launchable type="desktop-id">tools.keymasq.Voxmasq.desktop</launchable>
+  <url type="homepage">https://github.com/nyrda/voxmasq</url>
+  <url type="bugtracker">https://github.com/nyrda/voxmasq/issues</url>
+  <developer id="tools.keymasq">
+    <name>nyrda</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <releases>
+    <release version="0.1.0" date="2026-11-26"/>
+  </releases>
+</component>

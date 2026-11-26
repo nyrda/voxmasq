@@ -9,6 +9,9 @@ from websockets.exceptions import WebSocketException
 from ..audio import float_to_pcm16
 from ..config import api_key
 
+# How long a key check waits after the session opened for the provider to refuse it.
+SETTLE_SECONDS = 1.5
+
 
 class WebSocketBackend:
     def __init__(self, options):
@@ -18,10 +21,27 @@ class WebSocketBackend:
         self.ready = False
 
     def key(self):
-        return api_key(self.options, self.name)
+        # A key being checked before it is saved comes with the options.
+        return self.options.get("api_key") or api_key(self.options, self.name)
 
     def validate(self):
         self.key()
+
+    async def check_key(self):
+        """Open a session as a dictation does and close it without sending audio, so
+        the provider checks the key. Raises RuntimeError when it refuses or cannot be
+        reached; the message never carries the provider's response."""
+        self.validate()
+        await self.begin(lambda _: None)
+        try:
+            # Some providers accept the connection and refuse the session right after.
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(asyncio.shield(self.done), SETTLE_SECONDS)
+            if self.done.done():
+                self.done.result()
+                raise RuntimeError(f"{self.label} ended the session at once")
+        finally:
+            await self.cancel()
 
     async def prepare(self):
         # Ready means configuration is valid, not that an idle session is open.

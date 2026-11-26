@@ -36,6 +36,9 @@ class BackendSpec:
     # begin() also accepts vocabulary and correction terms as recognition hints.
     term_hints: bool = False
     api_key_env: str = ""
+    # Hosted backends: who runs the model, and where to create a key.
+    provider: str = ""
+    key_url: str = ""
 
     def create(self, config):
         return import_module(self.module).Backend(config.options(self.name))
@@ -54,6 +57,8 @@ BACKENDS = {
         capture_during_begin=True,
         term_hints=True,
         api_key_env="INWORLD_API_KEY",
+        provider="Inworld",
+        key_url="https://docs.inworld.ai/administration/api-keys",
     ),
     "vercel-api": BackendSpec(
         "vercel-api",
@@ -68,6 +73,8 @@ BACKENDS = {
         flush_timeout=60,
         capture_during_begin=True,
         api_key_env="AI_GATEWAY_API_KEY",
+        provider="Vercel AI Gateway",
+        key_url="https://vercel.com/docs/ai-gateway",
     ),
     "openai-api": BackendSpec(
         "openai-api",
@@ -83,6 +90,8 @@ BACKENDS = {
         sample_rate=24000,
         term_hints=True,
         api_key_env="OPENAI_API_KEY",
+        provider="OpenAI",
+        key_url="https://platform.openai.com/api-keys",
     ),
     "qwen-local": BackendSpec(
         "qwen-local",
@@ -112,6 +121,8 @@ BACKENDS = {
         capture_during_begin=True,
         term_hints=True,
         api_key_env="MISTRAL_API_KEY",
+        provider="Mistral",
+        key_url="https://console.mistral.ai/",
     ),
     "muse-api": BackendSpec(
         "muse-api",
@@ -125,5 +136,7 @@ BACKENDS = {
         flush_timeout=60,
         capture_during_begin=True,
         api_key_env="META_API_KEY",
+        provider="Meta",
+        key_url="https://dev.meta.ai/",
     ),
 }

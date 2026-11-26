@@ -1,0 +1,128 @@
+"""Decisions of the first run and the settings app's status, shared with the CLI.
+
+What to suggest for recognition, whether recognition can run, and what the
+service needs: these read the configuration, the models, and systemd, and
+decide nothing about how they are shown.
+"""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import models
+from .backends import BACKENDS
+from .locations import qwen_worker
+
+
+def state_dir():
+    data = os.environ.get("XDG_STATE_HOME", "")
+    # The XDG specification ignores a relative path.
+    base = Path(data) if os.path.isabs(data) else Path.home() / ".local" / "state"
+    return base / "voxmasq"
+
+
+def marker_path():
+    """Exists once the first run was finished or skipped."""
+    return state_dir() / "first-run-done"
+
+
+def should_open(config_path):
+    """Whether the settings app starts with the first run: for a new user, whose
+    configuration does not exist and who has not finished or skipped it before."""
+    return not marker_path().exists() and not Path(config_path).exists()
+
+
+def mark_done():
+    path = marker_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+
+
+async def suggested_choice():
+    """The local setup that fits this computer: the large model where the worker
+    finds a GPU, the small one on the CPU otherwise, or None without the worker."""
+    from .backends.qwen import check_gpu
+
+    worker = qwen_worker()
+    if worker is None:
+        return None
+    try:
+        gpu = (await check_gpu(worker))[0]
+    except OSError:
+        gpu = False
+    return models.CHOICES[0] if gpu else models.CHOICES[-1]
+
+
+@dataclass(frozen=True)
+class Recognition:
+    """How recognition is set up: `ready` when it can run, else `problem` says why."""
+
+    backend: str
+    choice: object  # a models.Choice for qwen-local with one, else None
+    ready: bool
+    problem: str | None  # "worker", "model", or "key"
+
+
+def recognition(config):
+    """Whether the selected backend can recognize speech without asking anything:
+    qwen-local needs its worker and a model it may load, a hosted backend a key."""
+    from .configure import has_key
+
+    name = config.backend
+    if name == "qwen-local":
+        choice = models.choice_for(config.options(name))
+        if qwen_worker() is None:
+            return Recognition(name, choice, False, "worker")
+        if not models.users(config):
+            return Recognition(name, choice, False, "model")
+        return Recognition(name, choice, True, None)
+    if BACKENDS[name].provider and not has_key(config, name):
+        return Recognition(name, None, False, "key")
+    return Recognition(name, None, True, None)
+
+
+@dataclass(frozen=True)
+class Service:
+    """What the service needs. `action` is None when nothing does, else what fixes
+    it: "install" writes this installation's unit, "start" starts the unit systemd
+    has, "restart" restarts it. `state` names the situation for the message."""
+
+    state: str
+    action: str | None
+
+
+def service(daemon, report, reached):
+    """Decide from the daemon's answer and `service.status()`.
+
+    `daemon` is "running", "not_running", or "mismatch", the last for a daemon of
+    another protocol version, such as one from before an upgrade."""
+    if not reached:
+        # No systemd user manager: the daemon runs only when started by hand.
+        return Service("running" if daemon == "running" else "no_systemd", None)
+    loaded = bool(report.get("loaded_from"))
+    active = report.get("active") == "active"
+    # Our own unit that runs another installation's voxmasq, such as a moved venv.
+    stale = report.get("managed") and not report.get("current")
+    if daemon == "running":
+        if active:
+            return Service("running", None)
+        # Started by hand, such as `voxmasq daemon` in a terminal.
+        return Service("outside", None)
+    if daemon == "mismatch":
+        if stale:
+            return Service("mismatch", "install")
+        if active:
+            # Upgraded while the old daemon kept running.
+            return Service("mismatch", "restart")
+        return Service("foreign", None)
+    if not loaded:
+        return Service("missing", "install")
+    if stale:
+        return Service("stopped", "install")
+    if report.get("active") in {"activating", "reloading"}:
+        return Service("starting", None)
+    if active:
+        # Running but not answering yet, such as while it starts; a restart helps
+        # one that hangs.
+        return Service("starting", "restart")
+    return Service("failed" if report.get("active") == "failed" else "stopped", "start")

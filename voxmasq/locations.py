@@ -65,6 +65,25 @@ def overlay_installed():
     )
 
 
+def gui_command():
+    """The command that runs the settings app: the same interpreter by default."""
+    if path := os.environ.get("VOXMASQ_GUI"):
+        return [path]
+    return [sys.executable, "-m", "voxmasq.gui"]
+
+
+def gui_installed():
+    """Whether the settings app can start, without loading GTK: PyGObject with
+    GTK 4 and libadwaita."""
+    if path := os.environ.get("VOXMASQ_GUI"):
+        return shutil.which(path) is not None
+    return (
+        importlib.util.find_spec("gi") is not None
+        and ctypes.util.find_library("gtk-4") is not None
+        and ctypes.util.find_library("adwaita-1") is not None
+    )
+
+
 def executable():
     """The `voxmasq` command that runs this installation, for the service and the
     Keymasq superkey, or None when there is none, such as under `nix run`.

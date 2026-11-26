@@ -4,7 +4,10 @@
 
 Voxmasq is a Linux streaming dictation app, packaged with Nix or built from
 source with CMake and `python -m build`. It has a `voxmasq`
-CLI and a `voxmasq.service` systemd user service running `voxmasq daemon`.
+CLI, a GTK 4 and libadwaita settings app run as `voxmasq gui` with a first run,
+and a `voxmasq.service` systemd user service running `voxmasq daemon`.
+Keymasq is required: it delivers the text and runs the push-to-talk key,
+which Voxmasq binds in a Keymasq profile named Voxmasq.
 The daemon captures audio through PipeWire and shows the backend's draft in a
 layer-shell overlay. With correction on (default), nothing is typed while
 recording: pi, Claude Code, or Codex patches the draft, finished sentences while you
@@ -64,6 +67,17 @@ for lifecycle and protocol details.
 ## Code structure
 
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
+- `voxmasq/configure.py`, `voxmasq/firstrun.py`: the configuration changes the
+  settings app makes and the CLI shares, such as keys checked with the
+  provider, and the first run's and Home's decisions, such as what the service
+  needs.
+- `voxmasq/gui/`: the settings app. `state.py` is the store the pages read,
+  kept current from the files, systemd, and one daemon subscription; `aio.py`
+  runs asyncio on GLib's main loop; `strings.py` holds every text it shows;
+  one module per page, dialog, and the first run (`welcome.py`). Everything it
+  does is also a CLI command.
+- `voxmasq/keymasq.py`: push-to-talk in Keymasq, the Voxmasq superkey and
+  profile, and capturing a pressed input through the Keymasq session socket.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
   event subscribers and capture, and inotify reloading of `config.toml`,
   `instructions.toml`, and the models folder.
@@ -97,6 +111,8 @@ for lifecycle and protocol details.
   `CHANGELOG.md` in step.
 - `flake.nix`, `packaging/nix/`: Nix packages, runtime, NixOS and Home
   Manager modules, development shell, and checks.
+- `packaging/desktop/`: the settings app's desktop entry and AppStream data,
+  which the wheel installs with its icons from `voxmasq/gui/data/`.
 - `packaging/systemd/`: the systemd user unit template, with `@executable@`
   for each packaging method to fill in. `voxmasq/service.py` holds the same
   unit, and a test keeps them equal.

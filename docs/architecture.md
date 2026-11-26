@@ -1,9 +1,10 @@
 # Architecture
 
-Voxmasq has a CLI and a systemd user service. The service runs `voxmasq daemon`;
-both use the same Python package. Backend-specific inference lives behind a small
-adapter interface. Keymasq is an optional output adapter, not a configuration
-integration.
+Voxmasq has a CLI, a settings app, and a systemd user service. The service runs
+`voxmasq daemon`; all three use the same Python package. Backend-specific
+inference lives behind a small adapter interface. Keymasq delivers the text and
+runs the push-to-talk key; Voxmasq writes only its own superkey and profile
+there.
 
 ```mermaid
 flowchart LR
@@ -50,7 +51,10 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `cli.py` parses commands and provides the interactive configuration and demo.
 - `config.py` validates and atomically saves Voxmasq settings and private credentials.
 - `daemon.py` owns the control socket, selected backend, recording state, and event subscribers.
-- `client.py` is the control protocol's client, which the CLI uses and the settings app will.
+- `client.py` is the control protocol's client, which the CLI and the settings app use.
+- `configure.py` holds the configuration changes the settings app makes and the CLI shares: keys checked with the provider and saved privately, and selections.
+- `firstrun.py` decides what the first run suggests, whether recognition can run, and what the service needs.
+- `gui/` is the settings app, see [settings app](#settings-app).
 - `health.py` holds the checks `doctor` and the daemon's `health` share: Keymasq, the correction engine, and the superkey.
 - `watch.py` reads inotify events for a folder and reports changes once saves settle.
 - `recording.py` coordinates capture, backend, draft, correction, output, flush, and cancellation.
@@ -66,7 +70,7 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `python -m voxmasq.overlay`.
-- `keymasq.py` writes the Voxmasq push-to-talk superkey for Keymasq during setup.
+- `keymasq.py` sets up push-to-talk in Keymasq: the Voxmasq superkey and profile, the inputs bound to it, and capturing a pressed input through the Keymasq session.
 - `process.py` reaps child processes and holds the single-instance lock.
 - `models.py` holds the pinned Qwen3-ASR catalog and the setups offered to users, and downloads, verifies, and removes models, and `model_cli.py` is `voxmasq model`.
 - `locations.py` finds the Qwen worker, the overlay, and the installed `voxmasq` for every packaging method, and picks the default backend.
@@ -255,6 +259,7 @@ Voxmasq finds its parts in this order:
 | Default backend | `VOXMASQ_DEFAULT_BACKEND`, then `qwen-local` when the worker is found, else `voxtral-api` |
 | Qwen models | `VOXMASQ_QWEN_MODELS`, then `$XDG_DATA_HOME/voxmasq/models`, `~/.local/share/voxmasq/models` by default |
 | Overlay | `VOXMASQ_OVERLAY`, an executable, else `python -m voxmasq.overlay` with the daemon's interpreter |
+| Settings app | `VOXMASQ_GUI`, an executable, else `python -m voxmasq.gui` with the CLI's interpreter |
 | `voxmasq` itself, for the service and the Keymasq superkey | `VOXMASQ_EXECUTABLE`, then the script that started the command unless it is in the Nix store, then `voxmasq` on `PATH` |
 
 The Python package's prefix is the directory above `lib/pythonX.Y/site-packages`,
@@ -628,7 +633,8 @@ including when the daemon drops it as a stalled subscriber.
 
 ## Configuration ownership
 
-Only explicit Voxmasq configuration commands write its TOML/credential files.
+Only explicit Voxmasq configuration commands and the settings app write its
+TOML/credential files.
 Changes persist and apply to the running idle daemon. Configuration is
 strictly validated. `config.toml` and `vocabulary.toml` are written through
 tomlkit: the file is parsed, only the keys that differ are set or removed, and
@@ -845,6 +851,60 @@ skip correction.
 
 With `enabled = false`, no session starts, the `correcting` state is skipped,
 and output switches to live typing.
+
+## Settings app
+
+`voxmasq gui` replaces itself with the settings app, `python -m voxmasq.gui`
+or the `VOXMASQ_GUI` program, passing on the `voxmasq` it found as
+`VOXMASQ_EXECUTABLE` so the app installs the service and the superkey for it.
+The Nix packages run it as `voxmasq-gui`, a Python with PyGObject wrapped with
+GTK's environment, as the overlay is. The wheel installs the desktop entry,
+the icons, and the AppStream file under its prefix's `share`, and the package
+carries the stylesheet and icons it loads itself.
+
+It is an `Adw.Application` with the ID `tools.keymasq.Voxmasq`, so GApplication
+keeps one instance and a second start presents its window. PyGObject's
+`GLibEventLoopPolicy` makes GTK's main loop asyncio's loop, so signal handlers
+start tasks and the app uses `client.py` and `models.download_async` as the CLI
+does. Nothing blocks the main loop: file reads and writes run in threads, and
+`systemctl` and `pw-dump` as subprocesses.
+
+`gui/state.py` holds a `Store` that the pages read and listen to. It reads the
+configuration, the service's state from `service.status()`, the push-to-talk
+bindings, and the models, and the daemon's `health`, or runs the same Keymasq
+and correction checks itself when no daemon answers. It keeps one `subscribe`
+stream open, reconnecting every two seconds while the daemon is away, reads
+everything again on `backend`, `reload`, and `models` events, and checks
+Keymasq and systemd every ten seconds, which send no events. "Try it" arms
+capture on that stream while it is on screen. Downloads run as tasks of the
+store, so they continue while the user moves between pages and steps, and the
+setup they were started for is selected when the model is installed.
+
+The pages write the configuration through `configure.py` and `config.save`,
+keys to `credentials/BACKEND` with mode 0600, and push-to-talk through
+`keymasq.py`; the daemon notices the files. `firstrun.service` turns the
+daemon's answer and systemd's report into one of: running, running outside
+the service, starting, stopped, failed, missing, from another version, from
+another installation, or without systemd, with the fix, if any: `install`,
+`start`, or `restart`. A daemon of another protocol version is one from before
+an upgrade.
+
+### Push-to-talk capture
+
+A Keymasq profile binds a device's button by the id in the device's hardware
+file, so the input must be pressed on a device set up in Keymasq. The session's
+`capture_combo` listens on every such device at once, without grabbing devices
+that Keymasq does not grab already or stopping the user's profiles, and returns
+the inputs pressed once all are released. It needs the name of an existing
+profile, any of the user's, which it does not change. Voxmasq asks for 5
+seconds at a time and asks again, since the session waits for keymasqd no longer
+than 10 seconds, and a capture left behind keeps taking presses on grabbed
+devices until it ends. A capture that ran out reports only an error message,
+so an error that took the whole time counts as no press. The pressed
+`{hardware_id, source, evdev}` becomes the hardware file's button with that
+evdev name, preferring the one on the same source interface, as Keymasq's
+daemon matches events. A combination, a scroll wheel, or an input no hardware
+file lists is refused.
 
 ## Overlay
 

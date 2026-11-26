@@ -31,6 +31,7 @@ pacman -Syu --noconfirm --needed \
   base-devel cmake ninja shaderc spirv-headers vulkan-headers vulkan-icd-loader \
   python python-build python-installer python-setuptools python-wheel \
   python-websockets python-tomlkit python-gobject python-cairo gtk4 gtk4-layer-shell \
+  libadwaita desktop-file-utils appstream \
   pipewire libnotify wl-clipboard python-pytest python-pytest-asyncio >/dev/null
 
 build=/build
@@ -49,8 +50,14 @@ cmake --install worker --component worker
 
 step "Build and install the wheel"
 python -m build --wheel --no-isolation --outdir dist .
-python -m zipfile -l dist/voxmasq-*.whl | grep -E 'defaults/send.toml|pi_fast.ts|entry_points'
+python -m zipfile -l dist/voxmasq-*.whl | grep -E 'defaults/send.toml|pi_fast.ts|entry_points|gui/data/style.css'
 python -m installer dist/voxmasq-*.whl
+
+step "The settings app's desktop entry, icons, and AppStream data"
+desktop-file-validate /usr/share/applications/tools.keymasq.Voxmasq.desktop
+appstreamcli validate --no-net /usr/share/metainfo/tools.keymasq.Voxmasq.metainfo.xml
+ls /usr/share/icons/hicolor/scalable/apps/tools.keymasq.Voxmasq.svg \
+  /usr/share/icons/hicolor/symbolic/apps/tools.keymasq.Voxmasq-symbolic.svg
 
 step "The CLI"
 cd /
@@ -92,8 +99,12 @@ from voxmasq import locations
 assert locations.qwen_worker() == "/usr/lib/voxmasq/qwen-live-worker", locations.qwen_worker()
 assert locations.default_backend() == "qwen-local"
 assert locations.overlay_installed()
+assert locations.gui_installed()
 print("worker", locations.qwen_worker(), "| default", locations.default_backend())
 EOF
+# The settings app's widgets load with GTK 4 and libadwaita, without a display.
+python -c 'import voxmasq.gui.window'
+voxmasq gui --help >/dev/null
 
 step "The GPU check without a GPU, from the installed and a moved directory"
 for worker in "$private/qwen-live-worker" /tmp/moved/qwen-live-worker; do

@@ -186,7 +186,8 @@ downloads NVIDIA's CUDA runtime and cuBLAS, which are unfree software. When Nix 
 download the prebuilt Vulkan worker and NVIDIA's libraries instead of
 compiling them. The CUDA worker is not prebuilt: `#qwen-cuda` compiles it
 locally, which can take an hour or more. No package includes a model:
-`voxmasq setup` downloads one on first run, see [first run](#first-run).
+the settings app or `voxmasq setup` downloads one on first run, see
+[first run](#first-run).
 
 On NixOS or Home Manager, import the flake's module and set
 `services.voxmasq.enable = true` instead. See
@@ -204,6 +205,7 @@ CMake. Install the dependencies, shown with their Arch Linux package names:
 | --- | --- |
 | Running | Python 3.13 or newer, `python-websockets`, `python-tomlkit`, `pipewire` for `pw-record` and `pw-dump`, `wl-clipboard`, `libnotify` |
 | The overlay | `python-gobject`, `python-cairo`, `gtk4`, `gtk4-layer-shell` |
+| The settings app | `python-gobject`, `gtk4`, `libadwaita` |
 | `qwen-local` | `vulkan-icd-loader` and your GPU's Vulkan driver, such as `vulkan-radeon` |
 | Building | `base-devel`, `cmake`, `ninja`, `shaderc`, `spirv-headers`, `vulkan-headers`, `python-build`, `python-installer`, `python-setuptools`, `python-wheel` |
 
@@ -226,8 +228,15 @@ the same way, see [install layout](docs/architecture.md#install-layout).
 
 ### First run
 
-Choose your backend and microphone, check the setup, then try dictation in the
-terminal:
+Open the settings app, Voxmasq in your application menu or `voxmasq gui`. Its
+first run checks that Keymasq runs, asks where speech is recognized, lets you
+press the key to hold while you speak, starts the service, and lets you try a
+dictation without pasting it. Home then shows whether everything works and
+what fixes it.
+
+![The settings app's Home page](docs/images/settings-home-light.png)
+
+The same steps work in the terminal:
 
 ```sh
 voxmasq setup
@@ -235,7 +244,7 @@ voxmasq doctor
 voxmasq demo
 ```
 
-For `qwen-local`, setup offers three setups and downloads the model of the
+For `qwen-local`, both offer three setups and download the model of the
 one you pick from Hugging Face, at a pinned revision, checking its SHA-256:
 
 | Setup | Model | Download |
@@ -244,9 +253,12 @@ one you pick from Hugging Face, at a pinned revision, checking its SHA-256:
 | `small-gpu`, the small model on the GPU | Qwen3-ASR 0.6B | 1.2 GB |
 | `small-cpu`, the small model on the CPU, without a fitting GPU | Qwen3-ASR 0.6B | 1.2 GB |
 
-Ctrl+C pauses the download, and running setup again resumes it. Switch later
-with `voxmasq model use SETUP`, see [Qwen models](docs/configuration.md#qwen-models).
-Setup prompts for an API key if you choose a hosted backend. `doctor` checks
+Ctrl+C pauses the download, and running setup again resumes it. In the settings
+app the download continues while you finish setting up, and Cancel keeps what
+it fetched. Switch later on its Recognition page or with `voxmasq model use
+SETUP`, see [Qwen models](docs/configuration.md#qwen-models). For a hosted
+backend, both ask for your API key and check it with the provider before
+saving it. `doctor` checks
 the GPU, credentials, tools, correction engine, overlay, and Keymasq without
 loading the model, and prints a JSON report; a nonzero exit means a check
 failed. The demo loads the model first, then Enter starts and stops recording
@@ -302,10 +314,11 @@ starts it. After upgrading, run `systemctl --user restart voxmasq.service`.
 The NixOS and Home Manager modules set up and update the service for you. See
 [service](docs/cli.md#service).
 
-`voxmasq setup` installs a Voxmasq superkey in Keymasq. In your Keymasq
-profile, pick a key or button, choose Super Keys in the action picker, and
-select Voxmasq. Hold it to dictate and release it to finish. See
-[Keymasq setup](docs/keymasq.md) for other bindings.
+For push-to-talk, the settings app, `voxmasq setup`, or `voxmasq push-to-talk
+set` asks you to press a key, mouse button, or controller button, and creates a
+profile named Voxmasq in Keymasq that binds it, active in every app. Hold it to
+dictate and release it to finish. See [push-to-talk](docs/keymasq.md#push-to-talk)
+for the devices it works with and other bindings.
 
 | Command | Action |
 | --- | --- |

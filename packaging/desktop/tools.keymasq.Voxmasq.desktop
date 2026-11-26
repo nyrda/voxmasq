@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Voxmasq
+GenericName=Dictation
+Comment=Set up dictation and try it
+Exec=voxmasq gui
+Icon=tools.keymasq.Voxmasq
+Terminal=false
+Categories=Utility;Accessibility;
+Keywords=speech;voice;transcription;push-to-talk;
+StartupNotify=true
+StartupWMClass=tools.keymasq.Voxmasq

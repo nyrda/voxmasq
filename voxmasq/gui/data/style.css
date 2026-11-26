@@ -1,0 +1,49 @@
+/* Status dots on Home: one colour per state. */
+.status-dot { min-width: 10px; min-height: 10px; border-radius: 99px; }
+.status-dot.ok { background: var(--success-bg-color); }
+.status-dot.warning { background: var(--warning-bg-color); }
+.status-dot.error { background: var(--error-bg-color); }
+.status-dot.idle { background: alpha(currentColor, 0.25); }
+
+/* The Keymasq banner above every page. */
+.keymasq-banner { background: color-mix(in srgb, var(--error-bg-color) 18%, transparent); padding: 6px 12px; }
+.keymasq-banner label.heading { font-weight: bold; }
+
+/* The box that waits for a key, and the "Try it" box. */
+.capture-box, .try-box {
+  border: 1px dashed alpha(currentColor, 0.3);
+  border-radius: 12px;
+  padding: 18px;
+  background: var(--card-bg-color);
+}
+.key-label {
+  font-size: 1.15em;
+  font-weight: bold;
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 1px solid alpha(currentColor, 0.25);
+  background: var(--window-bg-color);
+}
+.key-inline { font-family: monospace; padding: 0 5px; border-radius: 4px; border: 1px solid alpha(currentColor, 0.25); }
+
+/* The draft while recording, like the overlay's pill. */
+.draft-pill {
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(20, 20, 24, 0.85);
+  color: white;
+}
+.draft-pill .rec { color: #e01b24; }
+.final-text { font-weight: bold; }
+
+/* First-run steps. */
+.step-number {
+  min-width: 22px; min-height: 22px; border-radius: 99px;
+  background: alpha(currentColor, 0.1); font-size: 0.85em; font-weight: bold;
+}
+.step.current .step-number { background: var(--accent-bg-color); color: var(--accent-fg-color); }
+.step.done .step-number { background: var(--success-bg-color); color: var(--success-fg-color); }
+.step { opacity: 0.6; }
+.step.current, .step.done { opacity: 1; }
+.step.current label.step-name { font-weight: bold; }
+.choice-card { padding: 12px; }

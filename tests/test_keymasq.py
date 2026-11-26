@@ -59,6 +59,7 @@ async def test_setup_installs_only_after_configuration_succeeds(
     monkeypatch.setattr(cli, "use_setup", AsyncMock())
     monkeypatch.setattr(cli, "choose_microphone", AsyncMock())
     monkeypatch.setattr(cli, "apply_config", AsyncMock(return_value=config_result))
+    monkeypatch.setattr(cli, "setup_service", AsyncMock())
     assert await cli.dispatch(cli.parser().parse_args(["setup"])) == config_result
     assert (tmp_path / "keymasq/superkeys/voxmasq.toml").exists() == (config_result == 0)
 
@@ -78,5 +79,6 @@ async def test_setup_warns_when_superkey_target_is_missing(
     monkeypatch.setattr(cli, "use_setup", AsyncMock())
     monkeypatch.setattr(cli, "choose_microphone", AsyncMock())
     monkeypatch.setattr(cli, "apply_config", AsyncMock(return_value=0))
+    monkeypatch.setattr(cli, "setup_service", AsyncMock())
     assert await cli.dispatch(cli.parser().parse_args(["setup"])) == 0
     assert ("not installed yet" in capsys.readouterr().err) == (not installed)

@@ -12,6 +12,7 @@ lock. A systemd user unit runs it:
 
 ```sh
 voxmasq service install     # write the unit for this voxmasq, enable and start it
+voxmasq service start       # start the unit systemd has, or install this one
 voxmasq service status      # the unit, the command it runs, and its state, as JSON
 voxmasq service uninstall   # stop, disable, and remove the unit
 journalctl --user -u voxmasq.service
@@ -26,8 +27,11 @@ profile upgrades. `VOXMASQ_EXECUTABLE` names another one. The command marks
 the file it writes and refuses to replace or remove a unit it did not write,
 such as one Home Manager links. It also refuses to shadow a unit systemd
 already loads from elsewhere, such as a distribution's or the NixOS module's.
-`install --force` overrides both. `status` reports which file systemd loads
-the unit from and exits nonzero when it cannot reach the user manager.
+`install --force` overrides both. `start` starts the unit systemd loads,
+enabling it first when it is disabled, and runs `install` when systemd has none;
+`--restart` restarts a running service. The settings app and `setup` start the
+service the same way. `status` reports which file systemd loads the unit from
+and exits nonzero when it cannot reach the user manager.
 
 Packages may ship the unit instead, from `packaging/systemd/voxmasq.service`
 with their own executable path:
@@ -213,13 +217,60 @@ Exit status is 0 for success, 1 for an operational error, 2 for invalid CLI or
 configuration, 3 for a wait timeout, and 130 for an interrupted CLI. Interrupting
 a waiting control client leaves the daemon recording; use `cancel` explicitly.
 
+## Settings app
+
+`voxmasq gui` opens the settings app, which the desktop entry
+`tools.keymasq.Voxmasq` starts too. It runs once per user: starting it again
+shows the open window. `--setup` opens its first run, which it also opens by
+itself for a new user, one without `config.toml` who has not finished or
+skipped it. It needs PyGObject, GTK 4, and libadwaita 1.6 or newer.
+
+The app is a front end to the commands on this page. It writes the same files,
+which a running daemon picks up by itself, downloads models in-process like
+`voxmasq model`, and talks to the daemon only through the
+[control protocol](architecture.md#control-protocol), so it works whether or
+not the daemon runs:
+
+| In the app | From the CLI |
+| --- | --- |
+| Home: service state, Start, Restart, Install | `voxmasq service status`, `start`, `install` |
+| Home: Keymasq, recognition, and correction state | `voxmasq status`, `voxmasq doctor` |
+| Home and first run: Try it | `voxmasq try` |
+| Recognition: a setup on this computer, download, cancel, remove | `voxmasq model use SETUP`, `model download`, Ctrl+C, `model remove` |
+| Recognition: a provider, Add Key, region | `voxmasq backend configure NAME`, `backend set NAME` |
+| Recognition: microphone | `voxmasq microphone set NAME` |
+| Push-to-talk: press the key | `voxmasq push-to-talk set`, `push-to-talk show` |
+
+Picking a setup whose model is not installed downloads it first and selects
+it once installed, as `model use` does, while the download continues in the
+background. Closing the app stops a download, which resumes from where it
+stopped next time. Add Key checks the key with the provider before it saves it,
+as `backend configure` does.
+
+## Push-to-talk commands
+
+```sh
+voxmasq push-to-talk set    # press the key, mouse button, or controller button
+voxmasq push-to-talk show   # what is bound to the Voxmasq superkey, and where
+```
+
+`push-to-talk set` waits until you press and release one input on a device set
+up in Keymasq, then binds it in the Voxmasq profile of Keymasq, creating the
+Voxmasq superkey first when it is missing. `--timeout` sets how long it waits,
+60 seconds by default. `show` lists every input bound to the Voxmasq superkey,
+in the Voxmasq profile or your own, and `--json` prints them with their
+profile, device, and button. See [push-to-talk](keymasq.md#push-to-talk).
+
 ## Configuration commands
 
 `setup` asks for backend, backend-specific settings, microphone, and the
 correction engine, then installs
-the [Voxmasq push-to-talk superkey](keymasq.md#push-to-talk) in Keymasq. It preserves
-an existing superkey file. You map the superkey to a key or button and enable the
-Voxmasq service yourself. Configuration commands save settings and
+the [Voxmasq push-to-talk superkey](keymasq.md#push-to-talk) in Keymasq, preserving
+an existing superkey file. Unless an input is bound to it already, it asks you
+to press one, as `push-to-talk set` does, and then starts the service as
+`service start` does. A hosted backend's key is checked with the provider
+before anything is saved: `backend configure` opens a session without sending
+audio and refuses a key the provider rejects. Configuration commands save settings and
 apply them to an idle daemon. During a recording they report busy.
 Configuring an inactive backend validates and saves that backend independently;
 the selected backend can remain unconfigured or in an error state. Select the
