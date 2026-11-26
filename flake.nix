@@ -66,23 +66,9 @@
             p.pygobject3
             p.pycairo
           ]);
-          # qwen-local, the default: the llama.cpp worker on Vulkan and the
-          # Qwen3-ASR GGUF weights, 1.7B by default and 0.6B for the CPU.
+          # qwen-local, the default: the llama.cpp worker on Vulkan. Voxmasq
+          # downloads the Qwen3-ASR models itself, with `voxmasq model download`.
           qwenRuntime = pkgs.callPackage ./packaging/nix/qwen.nix { };
-          qwenModels = pkgs.callPackage ./packaging/nix/qwen-model.nix { };
-          # VOXMASQ_QWEN_MODELS: one folder per installed model, named as the
-          # qwen-local `model` setting.
-          qwenModelFolder =
-            names:
-            assert pkgs.lib.assertMsg (
-              names != [ ] && pkgs.lib.all (name: qwenModels ? ${name}) names
-            ) "Qwen models must be a non-empty list of ${toString (builtins.attrNames qwenModels)}";
-            pkgs.linkFarm "qwen3-asr-models" (
-              map (name: {
-                inherit name;
-                path = qwenModels.${name};
-              }) names
-            );
           # The same worker on CUDA for NVIDIA. The CUDA toolkit and cuBLAS are
           # unfree, so only this runtime uses a nixpkgs that allows them.
           qwenCudaRuntime = pkgs.callPackage ./packaging/nix/qwen.nix {
@@ -96,7 +82,6 @@
             {
               withQwen ? true,
               qwen ? qwenRuntime,
-              models ? [ "1.7b" ],
             }:
             pkgs.stdenvNoCC.mkDerivation {
               pname = "voxmasq";
@@ -126,15 +111,15 @@
                 ''}
                 cp -r ${./docs} $out/share/doc/voxmasq/docs
                 cp -r ${./examples} $out/share/doc/voxmasq/examples
-                # The worker and models live in their own store paths, outside the
-                # layout Voxmasq searches, so the wrapper names them, as defaults
-                # that the environment can override. The API package stays on
-                # voxtral-api even where another install's worker is found.
+                # The worker lives in its own store path, outside the layout
+                # Voxmasq searches, so the wrapper names it, as a default that the
+                # environment can override. The API package stays on voxtral-api
+                # even where another install's worker is found.
                 makeWrapper ${app}/bin/voxmasq $out/bin/voxmasq \
                   --set-default VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
                   ${
                     if withQwen then
-                      "--set-default VOXMASQ_QWEN_WORKER ${qwen}/${qwen.worker} --set VOXMASQ_QWEN_MODELS ${qwenModelFolder models}"
+                      "--set-default VOXMASQ_QWEN_WORKER ${qwen}/${qwen.worker}"
                     else
                       "--set-default VOXMASQ_DEFAULT_BACKEND voxtral-api"
                   } \
@@ -163,10 +148,6 @@
               postFixup = ''
                 wrapProgram $out/bin/voxmasq-overlay "''${gappsWrapperArgs[@]}"
               '';
-              # The same package with other Qwen models, such as [ "1.7b" "0.6b" ].
-              passthru = pkgs.lib.optionalAttrs withQwen {
-                withModels = models: package { inherit withQwen qwen models; };
-              };
               meta = {
                 description = "Streaming dictation with local Qwen3-ASR or hosted realtime APIs";
                 mainProgram = "voxmasq";
@@ -179,14 +160,9 @@
           default = package { };
           voxmasq = package { };
           qwen-cuda = package { qwen = qwenCudaRuntime; };
-          # Qwen3-ASR 0.6B instead of 1.7B, for machines without a fitting GPU:
-          # qwen-local runs it on the CPU.
-          qwen-small = package { models = [ "0.6b" ]; };
           api = package { withQwen = false; };
           qwen-runtime = qwenRuntime;
           qwen-cuda-runtime = qwenCudaRuntime;
-          qwen-model = qwenModels."1.7b";
-          qwen-model-small = qwenModels."0.6b";
           sample = pkgs.callPackage ./packaging/nix/sample.nix { };
           # Test speech for agents and validation, not part of the app.
           tts = pkgs.callPackage ./packaging/nix/tts.nix {
@@ -246,48 +222,46 @@
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out
               '';
-          # Evaluates the NixOS module without building or fetching the package,
-          # with the package's own models and with qwenModels.
-          nixos-module =
+          # Evaluates the NixOS and Home Manager modules without building the
+          # package: each runs the default package's voxmasq as the user service.
+          modules =
             let
-              command =
-                settings:
-                let
-                  machine = nixpkgs.lib.nixosSystem {
-                    inherit system;
-                    modules = [
-                      self.nixosModules.default
-                      {
-                        services.voxmasq = {
-                          enable = true;
-                        }
-                        // settings;
-                        boot.loader.grub.enable = false;
-                        fileSystems."/".device = "none";
-                        system.stateVersion = "26.05";
-                      }
-                    ];
-                  };
-                in
-                builtins.unsafeDiscardStringContext machine.config.systemd.user.services.voxmasq.serviceConfig.ExecStart;
-              default = command { };
-              both = command {
-                qwenModels = [
-                  "1.7b"
-                  "0.6b"
-                ];
+              module = {
+                enable = true;
               };
+              expected = "${nixpkgs.lib.getExe self.packages.${system}.default} daemon";
+              nixos =
+                (nixpkgs.lib.nixosSystem {
+                  inherit system;
+                  modules = [
+                    self.nixosModules.default
+                    {
+                      services.voxmasq = module;
+                      boot.loader.grub.enable = false;
+                      fileSystems."/".device = "none";
+                      system.stateVersion = "26.05";
+                    }
+                  ];
+                }).config.systemd.user.services.voxmasq.serviceConfig.ExecStart;
+              # Only the options and config the module reads, without Home Manager.
+              home =
+                (nixpkgs.lib.evalModules {
+                  specialArgs = { inherit pkgs; };
+                  modules = [
+                    self.homeManagerModules.default
+                    {
+                      options = {
+                        home.packages = nixpkgs.lib.mkOption { default = [ ]; };
+                        systemd.user.services = nixpkgs.lib.mkOption { default = { }; };
+                      };
+                      config.services.voxmasq = module;
+                    }
+                  ];
+                }).config.systemd.user.services.voxmasq.Service.ExecStart;
             in
-            pkgs.runCommand "voxmasq-nixos-module" { } ''
-              for command in ${nixpkgs.lib.escapeShellArg default} ${nixpkgs.lib.escapeShellArg both}; do
-                case $command in
-                  */bin/voxmasq\ daemon) ;;
-                  *) exit 1 ;;
-                esac
-              done
-              [ ${nixpkgs.lib.escapeShellArg default} != ${nixpkgs.lib.escapeShellArg both} ]
-              touch $out
-            '';
+            assert nixos == expected;
+            assert home == expected;
+            pkgs.runCommand "voxmasq-modules" { } "touch $out";
         }
       );
     };

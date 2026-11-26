@@ -66,11 +66,12 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `overlay.py` is the GTK 4 layer-shell overlay, run as `python -m voxmasq.overlay`.
 - `keymasq.py` writes the Voxmasq push-to-talk superkey for Keymasq during setup.
 - `process.py` reaps child processes and holds the single-instance lock.
+- `models.py` holds the pinned Qwen3-ASR catalog and the setups offered to users, and downloads, verifies, and removes models, and `model_cli.py` is `voxmasq model`.
 - `locations.py` finds the Qwen worker, the overlay, and the installed `voxmasq` for every packaging method, and picks the default backend.
 - `service.py` writes, removes, and reports the systemd user unit for `voxmasq service`.
 - `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
 - `native/qwen/` contains the Qwen worker and its CMake build, and `native/llama.cpp/` the llama.cpp pin and patches it builds against.
-- `packaging/systemd/` holds the user unit template, and `packaging/nix/` the Nix runtimes, models, NixOS and Home Manager modules, and test tools that `flake.nix` uses.
+- `packaging/systemd/` holds the user unit template, and `packaging/nix/` the Nix runtimes, NixOS and Home Manager modules, and test tools that `flake.nix` uses.
 
 The daemon and demo use the same recording function. A private single-instance
 lock prevents duplicate daemons or a concurrent demo loading a second model.
@@ -109,10 +110,51 @@ libllama the decoder. The default package builds llama.cpp's Vulkan backend,
 and `#qwen-cuda` its CUDA backend. ggml loads the GPU backend and one of its
 CPU backends as shared libraries at startup, from the worker's own directory
 only. The build makes two CPU backends, one for AVX2 and FMA and a baseline
-for processors without, and ggml picks the one the processor supports. The
-Nix packages fetch the pinned Q8_0 decoder and bf16 encoder GGUF files and
-check their hashes. `VOXMASQ_QWEN_MODELS` names a folder with one subfolder
-per installed model, `1.7b` or `0.6b`.
+for processors without, and ggml picks the one the processor supports.
+
+### Models
+
+`models.py` holds the catalog: for `1.7b` and `0.6b`, the Hugging Face
+repository and pinned revision, and each file's name, size, and SHA-256, the
+Q8_0 decoder GGUF and the bf16 `mmproj-*` encoder GGUF. It also lists the
+three setups offered to users, `large-gpu`, `small-gpu`, and `small-cpu`, as
+`model` and `device` settings, and finds the models `auto` may pick. The CLI
+calls it in-process, and so will the settings app, whether or not the daemon
+runs.
+
+Models live in `$XDG_DATA_HOME/voxmasq/models`, one folder per model named as
+the `model` setting. `VOXMASQ_QWEN_MODELS` replaces that folder for
+development and tests. A model counts as installed when its folder exists,
+and only complete, verified folders are ever given that name:
+
+1. A download takes the lock `.NAME.lock` with `flock`, so a second download,
+   check, or removal of the same model fails with `Busy`, also from another
+   process.
+2. It checks the free space for the bytes still missing plus 100 MB.
+3. Each file streams into `.NAME.download/FILE.part` through `urllib`, which
+   follows Hugging Face's redirect and honors proxy variables. An existing
+   part is hashed first and resumed with a `Range` request. A server that
+   answers with the whole file restarts the part.
+4. A file whose SHA-256 differs is deleted and the download fails. A matching
+   one is synced and renamed to `FILE`, so a later run skips it.
+5. Once every file matched, `.NAME.download` is renamed to `NAME`.
+
+Cancelling through a `threading.Event`, or by cancelling `download_async`'s
+task, stops at the next read and keeps the part. Progress events carry the
+phase, the file, and the bytes done and in total over the whole model, at
+most ten a second. `remove` renames the model's folder to a hidden name
+before deleting it, and refuses a model the configuration may load unless
+forced.
+
+The daemon watches the models folder with inotify, ignoring hidden names, so
+it sees only the renames into and out of place. When the installed models
+differ from what the backend last validated, it recreates qwen-local once
+idle: a missing model that arrived ends the error state, `auto` picks again,
+and a removed model in use sets the error state at once. The backend also
+picks again before loading the worker when its chosen model's folder is
+gone.
+
+### The worker
 
 The worker takes `--device gpu` or `--device cpu`, `--threads N`, and the
 model folder. On the GPU it picks the first discrete GPU, or else an
@@ -209,6 +251,7 @@ Voxmasq finds its parts in this order:
 | --- | --- |
 | Qwen worker | `VOXMASQ_QWEN_WORKER`, then `lib/voxmasq/qwen-live-worker` under the Python package's prefix, `sys.prefix`, the user base `~/.local`, `/usr/local`, and `/usr`, then `PATH` |
 | Default backend | `VOXMASQ_DEFAULT_BACKEND`, then `qwen-local` when the worker is found, else `voxtral-api` |
+| Qwen models | `VOXMASQ_QWEN_MODELS`, then `$XDG_DATA_HOME/voxmasq/models`, `~/.local/share/voxmasq/models` by default |
 | Overlay | `VOXMASQ_OVERLAY`, an executable, else `python -m voxmasq.overlay` with the daemon's interpreter |
 | `voxmasq` itself, for the service and the Keymasq superkey | `VOXMASQ_EXECUTABLE`, then the script that started the command unless it is in the Nix store, then `voxmasq` on `PATH` |
 
@@ -218,8 +261,7 @@ or `~/.local`, find each other. The default backend depends on the worker only,
 not on installed models, which the user can add later.
 
 The Nix wrapper defaults `VOXMASQ_QWEN_WORKER` and `VOXMASQ_OVERLAY` to store
-paths, which the environment can override, sets `VOXMASQ_QWEN_MODELS`, keeps
-the API package on `voxtral-api` by default, adds Mesa's drivers through
+paths, which the environment can override, keeps the API package on `voxtral-api` by default, adds Mesa's drivers through
 `VK_ADD_DRIVER_FILES`, and puts PipeWire's tools, `notify-send`, and `wl-copy`
 on `PATH`. Other packages depend on those tools instead.
 

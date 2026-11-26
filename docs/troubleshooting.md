@@ -56,6 +56,29 @@ An invalid one shows a notification and keeps what was in use until it is
 fixed. CLI configuration commands apply to an idle daemon immediately.
 `voxmasq settings` prints every setting in use.
 
+## No Qwen3-ASR model installed
+
+`voxmasq status` or `doctor` reports No Qwen3-ASR model is installed, or that
+a model is not installed. Download one, which `voxmasq setup` also offers:
+
+```sh
+voxmasq model list
+voxmasq model use large-gpu   # or small-gpu, or small-cpu without a fitting GPU
+```
+
+The running service picks the model up once the download completes, without
+a restart. A download that stopped resumes when run again. Other failures:
+
+- Not enough free space: the error names the folder and how much it needs.
+  Free space there, or set `XDG_DATA_HOME` for the service and the command to
+  put models elsewhere.
+- Busy: another `voxmasq model` command or the settings app is downloading or
+  removing the same model. Wait for it to finish.
+- Checksum mismatch: the damaged file was deleted. Run the download again.
+- `voxmasq model verify NAME` exits 1: download it again with
+  `voxmasq model remove NAME --force` and `voxmasq model download NAME`.
+  `--force` is needed while the settings use the model.
+
 ## Missing PipeWire tools
 
 `checks."pw-record"` or `checks."pw-dump"` is null. The Nix package puts those
@@ -80,8 +103,8 @@ VK_LOADER_DEBUG=error voxmasq doctor
 On NVIDIA, the experimental `#qwen-cuda` package uses CUDA instead and needs
 the NVIDIA driver and a Turing or newer GPU (compute capability 7.5).
 
-Without a GPU, `qwen-local` runs Qwen3-ASR 0.6B on the CPU. The default
-package has only 1.7B, so install `#qwen-small` or add 0.6B as in
+Without a GPU, `qwen-local` runs Qwen3-ASR 0.6B on the CPU. Switch to it with
+`voxmasq model use small-cpu`, which downloads 0.6B if needed, see
 [Qwen models](configuration.md#qwen-models). Hosted backends need no GPU:
 
 ```sh

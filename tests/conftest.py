@@ -21,6 +21,10 @@ def offline_tools(tmp_path_factory, monkeypatch):
     monkeypatch.delenv("VOXMASQ_QWEN_WORKER", raising=False)
     monkeypatch.delenv("VOXMASQ_EXECUTABLE", raising=False)
     monkeypatch.setattr("voxmasq.locations.prefixes", list)
+    # Models the user downloaded stay out of the tests, and no test reaches Hugging Face.
+    monkeypatch.delenv("VOXMASQ_QWEN_MODELS", raising=False)
+    monkeypatch.setenv("XDG_DATA_HOME", str(directory / "data"))
+    monkeypatch.setenv("HF_ENDPOINT", "http://127.0.0.1:9")
     # Tests without an explicit backend use the local backend.
     monkeypatch.setenv("VOXMASQ_DEFAULT_BACKEND", "qwen-local")
     # Codex's settings and model cache, and the catalog Voxmasq writes, stay per test.

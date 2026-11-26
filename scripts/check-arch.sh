@@ -57,6 +57,14 @@ cd /
 voxmasq --version
 voxmasq --help >/dev/null
 voxmasq service --help >/dev/null
+# Models go to the user's data folder, with no Nix model folder involved.
+voxmasq model list --json | python -c '
+import json, os, sys
+report = json.load(sys.stdin)
+assert report["root"] == os.path.expanduser("~/.local/share/voxmasq/models"), report["root"]
+assert [m["name"] for m in report["models"]] == ["1.7b", "0.6b"]
+assert not any(m["installed"] for m in report["models"])
+'
 
 step "The worker's private directory"
 private=/usr/lib/voxmasq

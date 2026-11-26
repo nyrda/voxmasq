@@ -55,6 +55,8 @@ async def test_setup_installs_only_after_configuration_succeeds(
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.setattr(cli, "prompt", lambda label, default: default)
     monkeypatch.setattr(cli, "configure_fields", lambda *args: None)
+    monkeypatch.setattr(cli, "choose_setup", AsyncMock())
+    monkeypatch.setattr(cli, "use_setup", AsyncMock())
     monkeypatch.setattr(cli, "choose_microphone", AsyncMock())
     monkeypatch.setattr(cli, "apply_config", AsyncMock(return_value=config_result))
     assert await cli.dispatch(cli.parser().parse_args(["setup"])) == config_result
@@ -72,6 +74,8 @@ async def test_setup_warns_when_superkey_target_is_missing(
     monkeypatch.setattr("voxmasq.locations.shutil.which", lambda name: target)
     monkeypatch.setattr(cli, "prompt", lambda label, default: default)
     monkeypatch.setattr(cli, "configure_fields", lambda *args: None)
+    monkeypatch.setattr(cli, "choose_setup", AsyncMock())
+    monkeypatch.setattr(cli, "use_setup", AsyncMock())
     monkeypatch.setattr(cli, "choose_microphone", AsyncMock())
     monkeypatch.setattr(cli, "apply_config", AsyncMock(return_value=0))
     assert await cli.dispatch(cli.parser().parse_args(["setup"])) == 0

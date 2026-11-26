@@ -2,10 +2,10 @@
 
 import asyncio
 import contextlib
-import os
 import struct
 import sys
 
+from .. import models
 from ..locations import qwen_worker
 from ..process import terminate
 from . import Transcript
@@ -13,9 +13,6 @@ from . import Transcript
 # One bulleted hint per line: a comma list makes the model recite it when speech
 # starts with the first hint, and an English sentence makes it translate German.
 HEADER = "Preserve spelling:"
-# Model folders under VOXMASQ_QWEN_MODELS, each with a decoder and an mmproj-* GGUF.
-MODELS = {"1.7b": "Qwen3-ASR 1.7B", "0.6b": "Qwen3-ASR 0.6B"}
-ADD_MODEL = "see Qwen models in docs/configuration.md to add it"
 
 
 async def check_gpu(worker):
@@ -35,14 +32,16 @@ async def check_gpu(worker):
     return process.returncode == 0, stderr.decode(errors="replace").strip()
 
 
+def label(name):
+    return models.MODELS[name].label
+
+
 class Backend:
-    models_env = "VOXMASQ_QWEN_MODELS"
     protocol = b"qwen-1"
     missing = (
         "The Qwen worker is not installed; install the default Voxmasq package, "
         "or build native/qwen as described in the README"
     )
-    no_models = f"No Qwen3-ASR model is installed; {ADD_MODEL}"
 
     def __init__(self, options):
         self.options = options
@@ -57,28 +56,47 @@ class Backend:
         # the GPU check's result, kept even when resolving fails so retries skip it.
         self.device = self.model = self.gpu = None
         self.worker = None
-
-    def installed(self):
-        root = os.environ.get(self.models_env, "")
-        return [m for m in MODELS if root and os.path.isdir(os.path.join(root, m))]
+        # The installed models when last validated, which the daemon compares to
+        # reload the backend when models are downloaded or removed.
+        self.seen = None
+        self.loaded = None
 
     def validate(self):
+        installed = self.seen = models.installed()
         self.worker = qwen_worker()
         if not self.worker:
             raise RuntimeError(self.missing)
-        installed = self.installed()
-        if not installed:
-            raise RuntimeError(self.no_models)
         model = self.options.get("model", "auto")
+        if not installed:
+            # The model the settings ask for, or the one auto prefers on their device.
+            if model == "auto":
+                model = "0.6b" if self.options.get("device") == "cpu" else "1.7b"
+            raise RuntimeError(
+                f"No Qwen3-ASR model is installed; {models.download_hint(model)}, "
+                "or `voxmasq setup` to choose one"
+            )
         if model != "auto" and model not in installed:
-            have = ", ".join(MODELS[m] for m in installed)
-            raise RuntimeError(f"{MODELS[model]} is not installed, only {have}; {ADD_MODEL}")
+            have = ", ".join(label(m) for m in installed)
+            raise RuntimeError(
+                f"{label(model)} is not installed, only {have}; {models.download_hint(model)}"
+            )
+        if model == "auto" and self.options.get("device") == "cpu" and "0.6b" not in installed:
+            raise RuntimeError(self.cpu_missing("The"))
+
+    def cpu_missing(self, cause):
+        return (
+            f"{cause} CPU needs Qwen3-ASR 0.6B, which is not installed; "
+            f"{models.download_hint('0.6b')}, set model to 1.7b to run 1.7B on the CPU "
+            "with seconds of delay, or use a hosted backend"
+        )
 
     async def resolve(self):
         """Pick the device and model: auto takes a GPU when there is one, then 1.7B
         on a GPU and 0.6B on the CPU, where 1.7B lags seconds behind speech."""
-        if self.device:
+        if self.device and models.path(self.model).is_dir():
             return {"device": self.device, "model": self.model}
+        # The chosen model was removed: choose again, or report what is missing.
+        self.device = self.model = None
         self.validate()
         device = self.options.get("device", "auto")
         if device != "cpu":
@@ -97,18 +115,9 @@ class Backend:
             device = "gpu" if found else "cpu"
         model = self.options.get("model", "auto")
         if model == "auto":
-            installed = self.installed()
-            if device == "gpu":
-                model = "1.7b" if "1.7b" in installed else installed[0]
-            elif "0.6b" in installed:
-                model = "0.6b"
-            else:
-                cause = "No GPU found, and the" if self.options.get("device") != "cpu" else "The"
-                raise RuntimeError(
-                    f"{cause} CPU needs Qwen3-ASR 0.6B, which is not installed; {ADD_MODEL}, "
-                    "set model to 1.7b to run 1.7B on the CPU with seconds of delay, or use a "
-                    "hosted backend"
-                )
+            model = models.preferred(device, self.seen)
+            if model is None:
+                raise RuntimeError(self.cpu_missing("No GPU found, and the"))
         self.device, self.model = device, model
         return {"device": device, "model": model}
 
@@ -117,7 +126,7 @@ class Backend:
 
     async def prepare(self):
         await self.resolve()
-        if self.ready and self.process.returncode is None:
+        if self.ready and self.process.returncode is None and self.loaded == self.model:
             return
         await self.close()
         self.events = asyncio.Queue()
@@ -128,7 +137,7 @@ class Backend:
             "--device",
             self.device,
             *(["--threads", str(threads)] if threads else []),
-            os.path.join(os.environ[self.models_env], self.model),
+            str(models.path(self.model)),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
         )
@@ -140,11 +149,12 @@ class Backend:
                 await self._expect("L")
                 self.startup_seconds = float(await self._expect("R"))
                 self.ready = True
+                self.loaded = self.model
         except BaseException:
             await self.close()
             raise
         print(
-            f"Voxmasq: {MODELS[self.model]} loaded on the {self.device.upper()} "
+            f"Voxmasq: {label(self.model)} loaded on the {self.device.upper()} "
             f"in {self.startup_seconds:.1f}s",
             file=sys.stderr,
             flush=True,

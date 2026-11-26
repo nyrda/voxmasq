@@ -64,10 +64,9 @@ an input and enable the service:
 
 To run `qwen-local` through CUDA on NVIDIA, set
 `services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.qwen-cuda;`
-(experimental), `.qwen-small` for Qwen3-ASR 0.6B on the CPU, or `.api` for
-hosted backends only. `services.voxmasq.qwenModels` sets the installed Qwen
-models, such as `[ "1.7b" "0.6b" ]` for both. See
-[Qwen models](configuration.md#qwen-models).
+(experimental), or `.api` for hosted backends only. The modules install no
+Qwen3-ASR model: `voxmasq setup` or `voxmasq model download` fetches one into
+your home folder, see [model commands](#model-commands).
 The NixOS module defines the user service for every user; the Home Manager
 module covers one. Configuration and credentials stay in `~/.config/voxmasq`
 and are managed with `voxmasq setup` and the configuration commands, not by
@@ -303,6 +302,72 @@ Select a backend again to retry. Cancelling local inference reaps its worker;
 the next recording captures and buffers audio while reloading. Stop during reload
 finishes captured speech once inference is ready; cancel discards it. An unloaded
 backend reports `idle` with `ready: false`, and accepts recording commands normally.
+
+## Model commands
+
+`qwen-local` needs a Qwen3-ASR model, which Voxmasq downloads from Hugging
+Face at a pinned revision and checks against pinned SHA-256 hashes. See
+[Qwen models](configuration.md#qwen-models) for the models, the setups, and
+where they are stored.
+
+```sh
+voxmasq model list
+voxmasq model download 1.7b
+voxmasq model use large-gpu
+voxmasq model verify 1.7b
+voxmasq model remove 0.6b
+```
+
+| Command | What it does |
+| --- | --- |
+| `model list` | Shows each model's size and whether it is installed, partly downloaded, or in use, and the setups with the one selected |
+| `model download NAME` | Downloads `1.7b` or `0.6b`, resuming a partial download, and installs it once every file matched its checksum. An installed model is left as it is |
+| `model use SETUP` | Downloads the model of `large-gpu`, `small-gpu`, or `small-cpu` if needed, then selects `qwen-local` with that setup's `model` and `device` |
+| `model verify NAME` | Hashes an installed model's files again, and exits 1 when one is missing or differs |
+| `model remove NAME` | Deletes the model and any partial download of it. It refuses the model the settings use, unless `--force` |
+
+A download shows its progress on stderr. Ctrl+C stops it and keeps what
+arrived, and exits with status 130. Running the same command again resumes
+it. Another download, check, or removal of the same model fails while one
+runs, also from another process. The service picks up a downloaded or
+removed model without a restart.
+
+`list --json` prints one object with `root`, the models folder, `models`, and
+`choices`, the setups:
+
+```json
+{
+  "root": "/home/me/.local/share/voxmasq/models",
+  "models": [
+    {"name": "1.7b", "label": "Qwen3-ASR 1.7B", "size": 2806808928, "installed": false,
+     "downloaded": 0, "in_use": false, "path": "/home/me/.local/share/voxmasq/models/1.7b"}
+  ],
+  "choices": [
+    {"id": "large-gpu", "label": "Large model on the GPU", "description": "…",
+     "model": "1.7b", "device": "gpu", "size": 2806808928, "installed": false,
+     "selected": false}
+  ]
+}
+```
+
+`downloaded` counts the bytes a previous download left. `download`, `verify`,
+and `remove` take `--json` too, and print one JSON object per line on stdout:
+progress events while they run, then the result, or an error with exit
+status 1:
+
+```json
+{"event": "progress", "model": "0.6b", "phase": "downloading", "file": "Qwen3-ASR-0.6B-Q8_0.gguf", "done": 52428800, "total": 1183324768}
+{"event": "installed", "model": "0.6b", "path": "/home/me/.local/share/voxmasq/models/0.6b"}
+{"event": "verified", "model": "0.6b", "ok": true, "bad": []}
+{"event": "removed", "model": "0.6b", "removed": true}
+{"event": "error", "model": "0.6b", "code": "space", "message": "…"}
+```
+
+`phase` is `checking` while a partial or installed file is hashed and
+`downloading` while bytes arrive. `done` and `total` count the bytes of all
+of the model's files, at most ten events a second. `code` is `busy`,
+`cancelled`, `checksum`, `space`, `network`, `in-use`, `not-installed`, or
+`error`.
 
 ## Terminal testing
 

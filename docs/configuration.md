@@ -80,28 +80,46 @@ default, uses half the hardware threads. `doctor` prints the `device` and
 [models and devices](backends.md#models-and-devices) for the speed and
 accuracy of each.
 
-The default package installs 1.7B and `#qwen-small` 0.6B. To install both,
-set `services.voxmasq.qwenModels = [ "1.7b" "0.6b" ];` in the NixOS or Home
-Manager module, or use the package function:
-
-```nix
-inputs.voxmasq.packages.x86_64-linux.default.withModels [ "1.7b" "0.6b" ]
-```
-
-A build from source installs no models yet. Put each model in a folder named
-as the `model` setting, with its decoder GGUF and its `mmproj-*` encoder GGUF,
-such as `Qwen3-ASR-1.7B-Q8_0.gguf` and `mmproj-Qwen3-ASR-1.7B-bf16.gguf` from
+Voxmasq downloads the models itself, from
 [ggml-org/Qwen3-ASR-1.7B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)
-in `1.7b`, or the 0.6B files from
-[ggml-org/Qwen3-ASR-0.6B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF)
-in `0.6b`. Point `VOXMASQ_QWEN_MODELS` at the folder above them in the
-service's environment, for example with
-`systemctl --user edit voxmasq.service`:
+and [ggml-org/Qwen3-ASR-0.6B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF)
+at pinned revisions, and checks each file's SHA-256 before the model counts as
+installed. Every package and a build from source work the same way.
 
-```ini
-[Service]
-Environment=VOXMASQ_QWEN_MODELS=%h/.local/share/voxmasq/models
+```sh
+voxmasq model list              # models, setups, and what qwen-local uses
+voxmasq model download 0.6b     # 1.2 GB, run again to resume
+voxmasq model download 1.7b     # 2.8 GB
+voxmasq model use small-cpu     # select qwen-local with a setup, downloading as needed
+voxmasq model verify 1.7b       # hash the installed files again
+voxmasq model remove 0.6b
 ```
+
+The three setups that `voxmasq setup` and `voxmasq model use` offer set
+`model` and `device`:
+
+| Setup | `model` | `device` | Download |
+| --- | --- | --- | --- |
+| `large-gpu` | `1.7b` | `gpu` | 2.8 GB |
+| `small-gpu` | `0.6b` | `gpu` | 1.2 GB |
+| `small-cpu` | `0.6b` | `cpu` | 1.2 GB |
+
+Models go to `~/.local/share/voxmasq/models`, or under `XDG_DATA_HOME` when
+set, one folder per model named as the `model` setting. A download first
+checks the free space, then fetches into a hidden folder beside them and
+renames it into place once every file matched its checksum. Ctrl+C, a lost
+connection, or a crash keeps what arrived, and the next download resumes it.
+Only one process downloads or removes a model at a time. `HF_ENDPOINT` names a
+Hugging Face mirror, and the usual `https_proxy` and `no_proxy` variables
+apply.
+
+The service notices a model that was downloaded or removed without a
+restart: a missing model it was waiting for loads, `auto` takes 1.7B once it
+arrives on a GPU, and removing the model in use reports an error. `remove`
+refuses the model that the settings use, unless `--force`. With `model` on
+`auto`, that is every model `auto` may pick on the configured `device`.
+
+`VOXMASQ_QWEN_MODELS` replaces the models folder, for development and tests.
 
 ## Credentials
 
