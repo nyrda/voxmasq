@@ -18,7 +18,8 @@ chooses paste, typing, or clipboard only, and one with a `prompt`, such as
 its file applies it to every dictation, and `--correction` or `--no-correction`
 overrides the correction pass, for one recording. With correction off, text is typed live through Keymasq or
 printed to stdout as it is recognized. CLI recording
-controls use a private Unix socket. The terminal demo shares the daemon's
+controls use a private Unix socket, whose versioned protocol also streams
+events and captures dictations for trying them without delivery. The terminal demo shares the daemon's
 recording pipeline.
 
 ## Backends
@@ -64,8 +65,11 @@ for lifecycle and protocol details.
 
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
-  and inotify reloading of `config.toml`, `instructions.toml`, and the models
-  folder.
+  event subscribers and capture, and inotify reloading of `config.toml`,
+  `instructions.toml`, and the models folder.
+- `voxmasq/client.py`, `voxmasq/health.py`: the control protocol's asyncio
+  client, which the CLI and the settings app share, and the checks `doctor`
+  and the daemon's `health` share.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
 - `voxmasq/backends/`: backend registry and inference adapters; `qwen.py`
   drives the local worker over its private pipe protocol.

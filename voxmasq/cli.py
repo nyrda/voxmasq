@@ -12,9 +12,10 @@ from pathlib import Path
 
 import tomlkit
 
-from . import __version__, models
+from . import __version__, client, models
 from .audio import microphones
 from .backends import BACKENDS
+from .client import control
 from .config import (
     DEFAULT_INSTRUCTIONS,
     ENGINES,
@@ -28,9 +29,12 @@ from .config import (
     restore_instructions,
     save,
 )
-from .daemon import Daemon, control
+from .daemon import Daemon
 from .process import instance_lock
-from .recording import record
+from .recording import correct_text, record
+
+# What `correction check` corrects: a short draft with a mistake to fix.
+CHECK_TEXT = "this is a short check of the correction pass, it's fixes the grammar"
 
 
 def parser():
@@ -57,7 +61,7 @@ def parser():
         "stop": "Stop recording and finish recognition and typing",
         "toggle": "Start or stop recording",
         "cancel": "Discard pending dictation",
-        "status": "Show the current state",
+        "status": "Show the state, the backend, correction, Keymasq, and the last reload",
         "shutdown": "Cancel recording and exit the daemon",
     }.items():
         s = sub.add_parser(name, help=help_text)
@@ -80,6 +84,16 @@ def parser():
                 action=argparse.BooleanOptionalAction,
                 help="Turn the correction pass on or off for this dictation",
             )
+    sub.add_parser(
+        "events", help="Print the daemon's events: states, drafts, results, and reloads"
+    ).add_argument("--json", action="store_true", help="One JSON object per line")
+    s = sub.add_parser(
+        "try",
+        help="Capture the next dictation and print its draft and result instead of "
+        "pasting or typing it",
+    )
+    s.add_argument("--json", action="store_true", help="Print the events as JSON lines")
+    s.add_argument("--timeout", type=float, default=300, help="Seconds to wait for a dictation")
     sub.add_parser("setup", help="Configure Voxmasq and install its Keymasq push-to-talk superkey")
     q = sub.add_parser(
         "model", help="List, download, check, and remove Qwen3-ASR models for qwen-local"
@@ -119,6 +133,9 @@ def parser():
     c.add_parser("show", help="Show the correction settings in use")
     c.add_parser("on", help="Correct dictations before they are delivered")
     c.add_parser("off", help="Type text live while you speak instead")
+    c.add_parser("check", help="Run the configured engine once on a short draft").add_argument(
+        "--json", action="store_true"
+    )
     s = c.add_parser(
         "set", help="Change the engine, model, or other settings; `default` resets one"
     )
@@ -159,6 +176,15 @@ def parser():
     s.add_parser("status", help="Show the user unit, the command it runs, and its state")
     s = sub.add_parser("correct", help="Run the correction pass on a draft and print the result")
     s.add_argument("text")
+    s.add_argument(
+        "--with",
+        dest="chosen",
+        action="append",
+        default=[],
+        metavar="NAME[:SLOT=VALUE]",
+        help="Apply an instruction as if said first, as with `start --with`",
+    )
+    s.add_argument("--json", action="store_true", help="Print the whole result as JSON")
     s = sub.add_parser("overlay", help="Preview the recording overlay with synthetic speech")
     s.add_argument("--style", choices=OVERLAY_STYLES)
     s.add_argument("--state", choices=("recording", "correcting", "done", "error"))
@@ -175,11 +201,173 @@ def result(response, as_json=False):
         return 3 if response.get("status") == "timeout" else 1
     if as_json:
         print(json.dumps(response))
-    else:
-        print(f"{response['state']} | {response['backend']} | output={response['output']}")
-        if response.get("error"):
-            note(response["error"])
+        return 0
+    backend = response["backend"]
+    print(
+        f"{response['state']} | {backend['name']} {backend['status']} | output={response['output']}"
+    )
+    if response.get("error"):
+        note(response["error"])
+    if "correction" in response:
+        print("\n".join(health_lines(response)))
     return 0
+
+
+def health_lines(report):
+    """The rest of `status`: correction, Keymasq, the superkey, and the last reload."""
+    lines = []
+    correction = report["correction"]
+    if correction["enabled"]:
+        found = "found" if correction["found"] else "not found"
+        lines.append(
+            f"correction: {correction['engine']}, {correction['model']}, "
+            f"{correction['command']} {found}"
+        )
+    else:
+        lines.append("correction: off")
+    keymasq = report["keymasq"]
+    if keymasq["connected"]:
+        state = "connected"
+    else:
+        state = keymasq["error"] or "not connected"
+    lines.append(f"keymasq: {state}" + ("" if keymasq["needed"] else " (not needed)"))
+    lines.append(f"superkey: {'installed' if report['superkey']['installed'] else 'not installed'}")
+    reload = report["reload"]
+    if not reload["ok"]:
+        lines.append(f"configuration: {reload['file']} not loaded: {reload['error']}")
+    if report.get("capture"):
+        lines.append("capture: armed; dictations go to the capturing client")
+    return lines
+
+
+def describe_event(event):
+    """One line for an event of `voxmasq events`."""
+    kind = event.get("event")
+    if kind == "subscribed":
+        return (
+            f"subscribed: {event['state']}, {event['backend']['name']} {event['backend']['status']}"
+        )
+    if kind == "state":
+        return f"state: {event['state']}" + (f" ({event['error']})" if event.get("error") else "")
+    if kind == "draft":
+        return f"draft: {event['text']}"
+    if kind == "result":
+        text = f"result: {event['status']}"
+        if event.get("error"):
+            text += f" ({event['error']})"
+        if event.get("captured"):
+            text += ", captured"
+        if event.get("text") is not None:
+            text += f": {event['text']}"
+        return text
+    if kind == "backend":
+        return f"backend: {event['name']} {event['status']}" + (
+            f" ({event['error']})" if event.get("error") else ""
+        )
+    if kind == "reload":
+        if event["ok"]:
+            return "reload: ok" + (
+                f", {' and '.join(event['changed'])}" if event.get("changed") else ""
+            )
+        return f"reload: {event['file']} not loaded: {event['error']}"
+    if kind == "capture":
+        return f"capture: {'armed' if event['armed'] else 'released'}"
+    if kind == "closed":
+        return f"closed: {event['reason']}" + (
+            f" ({event['message']})" if event.get("message") else ""
+        )
+    return json.dumps(event)
+
+
+async def events(as_json):
+    async with await client.subscribe() as subscription:
+        print(json.dumps(subscription.hello) if as_json else describe_event(subscription.hello))
+        async for event in subscription:
+            print(json.dumps(event) if as_json else describe_event(event), flush=True)
+    return 0
+
+
+def describe_instructions(found):
+    parts = []
+    for entry in found:
+        text = entry["name"]
+        if entry["source"] == "spoken":
+            text += f" (said {json.dumps(entry['phrase'], ensure_ascii=False)})"
+        else:
+            text += f" ({entry['source']})"
+        text += "".join(f", {key}={value}" for key, value in entry["slots"].items())
+        parts.append(text)
+    return "; ".join(parts)
+
+
+def describe_delivery(delivery):
+    if delivery is None:
+        return "nothing delivered"
+    words = {
+        "paste": "paste",
+        "type": "type",
+        "clipboard": "copy to the clipboard",
+        "stdout": "print",
+        "controls": "send only controls",
+        "none": "send nothing",
+    }
+    text = words.get(delivery["mode"], delivery["mode"])
+    if delivery.get("live"):
+        text += " live"
+    controls = [f"{key} {delivery[key]!r}" for key in ("before", "after") if delivery.get(key)]
+    if controls:
+        text += " with " + " and ".join(controls)
+    return text
+
+
+async def try_dictation(as_json, timeout):
+    """Capture the next dictation, however it starts, and print it."""
+    async with await client.subscribe(capture=True) as subscription:
+        note(
+            "Capturing the next dictation: hold your push-to-talk key, or run "
+            "`voxmasq start` and `voxmasq stop`. Nothing is pasted, typed, or printed by "
+            "the service."
+        )
+        live = sys.stderr.isatty() and not as_json
+        try:
+            async with asyncio.timeout(timeout):
+                return await show_capture(subscription, as_json, live)
+        except TimeoutError:
+            raise RuntimeError(f"No dictation within {timeout:g} seconds") from None
+
+
+async def show_capture(subscription, as_json, live):
+    """Print the captured dictation's draft while it runs, then its result."""
+    async for event in subscription:
+        if as_json:
+            print(json.dumps(event), flush=True)
+        kind = event.get("event")
+        if kind == "draft" and event.get("captured") and live:
+            tail = " ".join(event["text"].split())[-(shutil.get_terminal_size().columns - 8) :]
+            print(f"\r\033[KDraft: {tail}", end="", file=sys.stderr, flush=True)
+        elif kind == "closed":
+            raise RuntimeError(event.get("message") or "The daemon closed the stream")
+        elif kind == "result" and event.get("captured"):
+            if live:
+                print(file=sys.stderr)
+            if as_json:
+                return 0 if event["status"] == "completed" else 1
+            if event["status"] != "completed":
+                note(
+                    f"Dictation {event['status']}"
+                    + (f": {event['error']}" if event.get("error") else "")
+                )
+                return 1
+            if event.get("draft") is not None:
+                note(f"Draft: {event['draft']}")
+            if event["instructions"]:
+                note(f"Instructions: {describe_instructions(event['instructions'])}")
+            note(f"Would {describe_delivery(event['delivery'])}")
+            if (event.get("metrics") or {}).get("correction_error"):
+                note(f"Correction failed: {event['metrics']['correction_error']}")
+            print(event["text"] or "", flush=True)
+            return 0
+    raise RuntimeError("The daemon closed the stream")
 
 
 def prompt(label, default):
@@ -580,45 +768,76 @@ async def demo(config, args):
     return 0
 
 
-async def correct(config, path, text):
-    settings = config.corrector()
-    if settings is None:
-        raise ValueError("Correction is off; turn it on with `voxmasq correction on`")
-    from .correction import Corrector, retire
+async def run_correction(config, path, text, names=()):
+    """Correct text in the running daemon, with its warm Codex server and settings, or
+    here when no daemon runs or it uses another configuration file."""
+    request = {
+        "command": "correct",
+        "text": text,
+        "with": list(names),
+        "config_path": str(path.resolve()),
+    }
+    response = await control(request, optional=True)
+    if response is not None and response.get("code") != "config_path":
+        if response.get("status") != "ok":
+            message = response.get("message", "Correction failed")
+            raise (
+                ValueError(message) if response.get("code") == "invalid" else RuntimeError(message)
+            )
+        return response
+    from .correction import retire
     from .vocabulary import load as load_vocabulary
-    from .vocabulary import path_for, replace
+    from .vocabulary import path_for
 
     mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(path))
-    # Like a recording's draft, the text gets replacements before correction.
-    text = replace(text, mappings)
-    corrector = Corrector(settings, terms=[*mappings.values(), *terms])
-    started = time.monotonic()
-    corrector.start()
     try:
-        await asyncio.wait_for(asyncio.shield(corrector.starting), settings["timeout_seconds"])
-        warm = time.monotonic() - started
-        result = await corrector.finish(text)
+        return await correct_text(config, text, names=names, mappings=mappings, terms=terms)
     finally:
-        await corrector.close()
         await retire()
-    result, spoken = corrector.split(result)
-    print(result)
+
+
+async def correct(config, path, text, names=(), as_json=False):
+    result = await run_correction(config, path, text, names)
+    if as_json:
+        print(json.dumps({key: value for key, value in result.items() if key != "protocol"}))
+        return 1 if result["error"] else 0
+    print(result["text"])
     report = {
-        "engine": settings["engine"],
-        "model": settings["model"],
-        "warm_seconds": round(warm, 3),
+        "engine": result["engine"],
+        "model": result["model"],
+        "warm_seconds": result["warm_seconds"],
+        **result["metrics"],
+        "instructions": result["instructions"],
+        "delivery": result["delivery"],
     }
-    if spoken:
-        report["instructions"] = spoken
-    note(json.dumps({**report, **corrector.metrics}))
-    return 1 if corrector.error else 0
+    note(json.dumps(report))
+    return 1 if result["error"] else 0
+
+
+async def check_correction(config, path, as_json=False):
+    started = time.monotonic()
+    result = await run_correction(config, path, CHECK_TEXT)
+    seconds = round(time.monotonic() - started, 3)
+    if as_json:
+        print(json.dumps({"ok": not result["error"], "seconds": seconds, **result}))
+    elif result["error"]:
+        note(f"{result['engine']} {result['model']}: {result['error']}")
+    else:
+        print(f"{result['engine']} {result['model']}: corrected in {seconds:.1f} s")
+        print(f"  {CHECK_TEXT}\n  {result['text']}")
+    return 1 if result["error"] else 0
 
 
 async def dispatch(args):
     # Controls work even if the startup config has become invalid.
+    if args.command == "events":
+        return await events(args.json)
+    if args.command == "try":
+        return await try_dictation(args.json, args.timeout)
     if args.command in {"start", "stop", "toggle", "cancel", "status", "shutdown"}:
         request = {
-            "command": args.command,
+            # Status reports the daemon's health, which the settings app shows too.
+            "command": "health" if args.command == "status" else args.command,
             "wait": getattr(args, "wait", False),
             "timeout": getattr(args, "timeout", 30),
         }
@@ -685,7 +904,7 @@ async def dispatch(args):
             argv += ["--demo-state", args.state]
         os.execvp(argv[0], argv)
     if args.command == "correct":
-        return await correct(config, args.config, args.text)
+        return await correct(config, args.config, args.text, args.chosen, args.json)
     if args.command == "settings":
         show_settings(config, args.config)
         return 0
@@ -696,6 +915,8 @@ async def dispatch(args):
         if args.action == "show":
             show_correction(config, args.config)
             return 0
+        if args.action == "check":
+            return await check_correction(config, args.config, args.json)
         if args.action == "set":
             timeout = args.timeout
             if timeout not in (None, "default"):
@@ -825,11 +1046,13 @@ async def dispatch(args):
                 checks["model"] = False
                 error = str(exc)
                 note(error)
+        from . import health
+
         settings = config.corrector()
         if settings:
-            checks["correction"] = shutil.which(settings["command"]) is not None
-            if not checks["correction"]:
-                error = error or f"Correction engine {settings['command']!r} is not on PATH"
+            engine = health.correction(config)
+            checks["correction"] = engine["found"]
+            error = error or engine["error"]
         if settings and config.output == "keymasq":
             # Only the paste path uses the clipboard; live typing does not.
             checks["wl-copy"] = shutil.which("wl-copy") is not None
@@ -838,23 +1061,12 @@ async def dispatch(args):
 
             checks["overlay"] = overlay_installed()
         # Clipboard-only delivery works without a Keymasq session.
-        if config.output == "keymasq" and not (settings and config.insert == "clipboard"):
-            from .output import Session
-
-            try:
-                session = await Session().connect(config.keymasq_socket())
-                try:
-                    response = await session.request({"command": "get_status"})
-                    checks["keymasq"] = response.get(
-                        "keymasqd_connected",
-                        response.get("daemon_connected", response.get("connected", False)),
-                    )
-                finally:
-                    await session.close()
-            except Exception as exc:
-                checks["keymasq"] = False
-                error = error or str(exc)
-                note(str(exc))
+        if health.keymasq_needed(config):
+            keymasq = await health.keymasq(config)
+            checks["keymasq"] = keymasq["connected"]
+            if keymasq["error"]:
+                error = error or keymasq["error"]
+                note(keymasq["error"])
         report = {"backend": config.backend, **details, "checks": checks}
         if error:
             report["error"] = error

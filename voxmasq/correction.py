@@ -794,6 +794,8 @@ class Corrector:
         self.discarded = 0
         self.error = None
         self.metrics = {}
+        # The `(name, phrase)` of each instruction `split` removed, in spoken order.
+        self.phrases = []
 
     def start(self):
         self.starting = asyncio.create_task(self.session.start())
@@ -979,7 +981,8 @@ class Corrector:
             return text, []
         first = self.chunks[0].spoken if self.chunks else None
         last = self.chunks[-1].spoken if self.chunks else None
-        text, spoken = instructions.resolve(text, self.catalog, first, last)
+        self.phrases = []
+        text, spoken = instructions.resolve(text, self.catalog, first, last, self.phrases)
         if self.missed(spoken) and not self.error:
             self.error = self.metrics["correction_error"] = (
                 "A spoken instruction was not applied to the text"

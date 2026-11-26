@@ -7,9 +7,13 @@ import tomlkit
 from .locations import executable
 
 
-def install_superkey():
+def superkey_path():
     directory = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    path = directory / "keymasq/superkeys/voxmasq.toml"
+    return directory / "keymasq/superkeys/voxmasq.toml"
+
+
+def install_superkey():
+    path = superkey_path()
     # Without an installed voxmasq, such as under `nix run`, Keymasq looks it up on PATH.
     command = shlex.quote(str(executable() or "voxmasq"))
     definition = tomlkit.dumps(

@@ -274,6 +274,26 @@ def load_files(folder):
     return table
 
 
+def choices(names):
+    """Instructions chosen as `NAME` or `NAME:SLOT=VALUE`, as {name: {slot: value}}."""
+    values = {}
+    for choice in names:
+        name, _, slot = choice.partition(":")
+        values.setdefault(name, {})
+        if slot:
+            key, sep, value = slot.partition("=")
+            if not sep or not re.fullmatch(r"\w+", key):
+                raise ValueError(f"Write a value as NAME:SLOT=VALUE: {choice}")
+            if (
+                not value.strip()
+                or len(value) > 100
+                or any(unicodedata.category(c).startswith("C") for c in value)
+            ):
+                raise ValueError(f"{choice}: the value must be one short line")
+            values[name][key] = value.strip()
+    return values
+
+
 @dataclass
 class Config:
     backend: str = field(default_factory=default_backend)
@@ -359,21 +379,7 @@ class Config:
         chosen ones and those that always apply. A chosen prompt applies as if always
         on, and `correction` turns the correction pass on or off. A prompt with slots
         needs a value for each, given as `NAME:SLOT=VALUE`."""
-        values = {}
-        for choice in names:
-            name, _, slot = choice.partition(":")
-            values.setdefault(name, {})
-            if slot:
-                key, sep, value = slot.partition("=")
-                if not sep or not re.fullmatch(r"\w+", key):
-                    raise ValueError(f"Write a value as NAME:SLOT=VALUE: {choice}")
-                if (
-                    not value.strip()
-                    or len(value) > 100
-                    or any(unicodedata.category(c).startswith("C") for c in value)
-                ):
-                    raise ValueError(f"{choice}: the value must be one short line")
-                values[name][key] = value.strip()
+        values = choices(names)
         names = list(values)
         table = self.catalog()
         if unknown := [name for name in names if name not in table]:

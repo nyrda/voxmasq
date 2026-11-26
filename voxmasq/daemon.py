@@ -1,4 +1,5 @@
 import asyncio
+import collections
 import contextlib
 import copy
 import dataclasses
@@ -9,18 +10,99 @@ import sys
 import time
 import uuid
 
-from . import models
+from . import __version__, health, models
 from .backends import BACKENDS
-from .config import load, runtime_dir, save
+from .client import PROTOCOL, socket_path
+from .config import Config, choices, load, load_instructions, save
 from .indicator import Indicator
 from .notifications import Notifications
 from .process import instance_lock
-from .recording import record
+from .recording import applied, correct_text, record
 from .vocabulary import load as load_vocabulary
 from .vocabulary import path_for
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
+# Requests hold at most 16,384 characters of text to correct.
+REQUEST_LIMIT = 256 * 1024
+RUNNING = {"connecting", "recording", "flushing", "correcting", "draining"}
+
+
+class CommandError(RuntimeError):
+    """A refused command, with the error code its response carries."""
+
+    def __init__(self, message, code="failed"):
+        super().__init__(message)
+        self.code = code
+
+
+def line(message):
+    return (json.dumps(message) + "\n").encode()
+
+
+class Subscriber:
+    """One event stream. Publishing only queues, so a subscriber that reads slowly or
+    not at all never delays recording or delivery: once its queue is full, or a write
+    to it stalls, it is dropped."""
+
+    LIMIT = 256
+    WRITE_SECONDS = 5
+
+    def __init__(self):
+        self.events = collections.deque()
+        self.wake = asyncio.Event()
+        self.closed = None
+        # The task writing to the client, stopped when the subscriber is dropped.
+        self.pumping = None
+
+    def push(self, event):
+        if self.closed:
+            return
+        last = self.events[-1] if self.events else None
+        if (
+            event["event"] == "draft"
+            and last
+            and last["event"] == "draft"
+            and last["recording_id"] == event["recording_id"]
+        ):
+            # A draft replaces the whole previous one, so a pending one is outdated.
+            self.events[-1] = event
+        elif len(self.events) >= self.LIMIT:
+            self.close("dropped", "The subscriber did not read its events")
+            return
+        else:
+            self.events.append(event)
+        self.wake.set()
+
+    def close(self, reason, message=""):
+        if self.closed:
+            return
+        self.closed = reason
+        if reason == "dropped":
+            self.events.clear()
+            if self.pumping and not self.pumping.done():
+                # Its writes stall, so its connection just ends.
+                self.pumping.cancel()
+                return
+        self.events.append({"event": "closed", "reason": reason, "message": message})
+        self.wake.set()
+
+    async def pump(self, writer):
+        """Write queued events until the subscriber closes or stalls."""
+        while True:
+            await self.wake.wait()
+            self.wake.clear()
+            while self.events:
+                writer.write(line(self.events.popleft()))
+            if self.closed:
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(writer.drain(), 0.5)
+                return
+            try:
+                await asyncio.wait_for(writer.drain(), self.WRITE_SECONDS)
+            except TimeoutError:
+                self.closed = "dropped"
+                return
 
 
 def providers(config, correction=True):
@@ -73,22 +155,99 @@ class Daemon:
         self.notifications = Notifications(config.value("notifications", "enabled"))
         self.indicator = Indicator(config.indicator()) if config.indicator() else None
         self.preparing = None
+        self.subscribers = set()
+        # The subscriber that receives dictations instead of Keymasq or stdout.
+        self.capture = None
+        self.correcting = False
+        # The last time config.toml, instructions.toml, or vocabulary.toml was read.
+        self.reloaded = {"ok": True, "file": None, "error": None, "at": None}
+        self.backend_seen = None
+        # The installed Qwen models last published.
+        self.models_seen = None
+        # The last dictation whose result was published, and the capture it started with.
+        self.reported = None
+        self.captured_by = None
 
     def overlay_active(self):
         return self.indicator is not None and not self.indicator.failed
 
+    def running(self):
+        return self.active is not None and not self.active.done()
+
+    def backend_status(self):
+        """The selected backend: `ready`, `loading`, `unloaded` until the first dictation
+        loads it, or `error` with the message."""
+        if self.state == "error":
+            status = "error"
+        elif self.state in {"starting", "switching"} or (self.running() and not self.backend.ready):
+            status = "loading"
+        else:
+            status = "ready" if self.backend.ready else "unloaded"
+        return {
+            "name": self.config.backend,
+            "status": status,
+            "ready": self.backend.ready,
+            "error": self.error if status == "error" else None,
+        }
+
     def snapshot(self):
         return {
             "status": "ok",
+            "protocol": PROTOCOL,
+            "version": __version__,
             "state": self.state,
-            "backend": self.config.backend,
-            "ready": self.backend.ready,
+            "error": self.error,
+            "backend": self.backend_status(),
             "output": self.config.output,
             "training": self.training,
             "recording_id": self.recording_id,
             "last_result": self.last_result,
-            "error": self.error,
+            "capture": self.capture is not None,
+            "reload": self.reloaded,
         }
+
+    async def health(self):
+        """The status, plus everything the settings app shows: the correction engine,
+        the Keymasq session, the push-to-talk superkey, and the configuration file."""
+        report = self.snapshot()
+        report["backend"] = {**report["backend"], **await asyncio.to_thread(self.models)}
+        report["correction"] = health.correction(self.config)
+        report["keymasq"] = await health.keymasq(self.config)
+        report["superkey"] = health.superkey()
+        report["config_path"] = str(self.path)
+        return report
+
+    def models(self):
+        """The Qwen models, each with whether it is installed or partly downloaded, and
+        whether qwen-local has a model it may load; None for a hosted backend."""
+        found = [models.status(name, self.config) for name in models.MODELS]
+        usable = bool(models.users(self.config)) if self.config.backend == "qwen-local" else None
+        return {"models": found, "model_installed": usable}
+
+    def publish(self, event, to=None):
+        """Queue an event for every subscriber, or for `to` only."""
+        for subscriber in [to] if to else list(self.subscribers):
+            subscriber.push(event)
+
+    def check_backend(self):
+        status = self.backend_status()
+        if status != self.backend_seen:
+            self.backend_seen = status
+            self.publish({"event": "backend", **status})
+
+    def arm(self, subscriber):
+        if self.capture is not None and self.capture is not subscriber:
+            raise CommandError(
+                "Another client is capturing dictations; close it first", "capture_taken"
+            )
+        if self.capture is None:
+            self.capture = subscriber
+            self.publish({"event": "capture", "armed": True})
+
+    def disarm(self, subscriber):
+        if self.capture is subscriber:
+            self.capture = None
+            self.publish({"event": "capture", "armed": False})
 
     def set_state(self, state):
         previous = self.state
@@ -105,22 +264,51 @@ class Daemon:
                 self.notifications.show("Finishing…", ongoing=True)
             elif state == "error":
                 self.notifications.show("Dictation failed. Run voxmasq status for details.")
-        line = f"Voxmasq: {state}"
+        message = f"Voxmasq: {state}"
         if state == "recording" and state != previous:
             # Training recordings are never corrected.
-            line += f" with {providers(self.recording, correction=not self.training)}"
-        print(line, file=sys.stderr, flush=True)
+            message += f" with {providers(self.recording, correction=not self.training)}"
+        print(message, file=sys.stderr, flush=True)
+        if state != previous:
+            self.publish(
+                {
+                    "event": "state",
+                    "state": state,
+                    "recording_id": self.recording_id,
+                    "training": self.training,
+                    "captured": state in RUNNING and self.captured_by is not None,
+                    "error": self.error,
+                }
+            )
+            self.check_backend()
 
-    async def _record(self, *, sink=None, chosen=None, names=()):
+    async def _record(self, *, sink=None, chosen=None, names=(), given=None, capture=None):
+        """Run one dictation. A captured one reports to `capture` and delivers nothing,
+        even if that subscriber has gone. Training's `sink` keeps its text private."""
         attempted_inference = False
         config = self.recording
+        rid = self.recording_id
+        final = {}
+        result = None
+        captured = capture is not None
         try:
             options = {}
             if sink is not None:
                 options["sink"] = sink
             else:
                 mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
-                options.update(mappings=mappings, terms=terms)
+
+                def on_text(text):
+                    draft = {"event": "draft", "recording_id": rid, "captured": captured}
+                    self.publish({**draft, "text": text}, capture)
+
+                options.update(
+                    mappings=mappings,
+                    terms=terms,
+                    captured=captured,
+                    on_text=on_text,
+                    on_final=final.update,
+                )
             attempted_inference = True
             result = await record(
                 config,
@@ -137,6 +325,8 @@ class Daemon:
             if self.indicator and sink is None:
                 if result.get("discarded"):
                     done = "Discarded"
+                elif captured:
+                    done = "Captured"
                 elif config.output != "keymasq":
                     done = "Done"
                 elif config.corrector() is None:
@@ -145,9 +335,9 @@ class Daemon:
                     done = DELIVERED.get(result.get("insert"), "Done")
                 if result.get("correction_error"):
                     done += " uncorrected"
-                applied = dict.fromkeys([*names, *result.get("instructions", ())])
-                if applied:
-                    done += " · " + ", ".join(applied)
+                shown = dict.fromkeys([*names, *result.get("instructions", ())])
+                if shown:
+                    done += " · " + ", ".join(shown)
                 self.indicator.show("error" if result.get("correction_error") else "done", done)
             if not self.overlay_active():
                 self.notifications.show("Finished")
@@ -173,9 +363,44 @@ class Daemon:
                 self.notifications.show("Dictation failed. Run voxmasq status for details.")
             print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
         finally:
+            if sink is None:
+                self.report(rid, config, final, result, given or {}, capture)
             self.set_state(
                 "error" if self.error and attempted_inference and not self.backend.ready else "idle"
             )
+
+    def report(self, rid, config, final, result, given, capture):
+        """Publish a dictation's outcome. A captured dictation's text goes only to the
+        client that captured it; others learn that it ended."""
+        self.reported = rid
+        last = self.last_result if (self.last_result or {}).get("recording_id") == rid else {}
+        status = last.get("status", "cancelled")
+        event = {
+            "event": "result",
+            "recording_id": rid,
+            "status": status,
+            "error": last.get("error"),
+            "captured": capture is not None,
+        }
+        if capture is not None:
+            for subscriber in self.subscribers - {capture}:
+                subscriber.push(event)
+        delivery = final.get("delivery")
+        if delivery is not None:
+            delivered = status == "completed" and capture is None
+            delivery = {**delivery, "captured": capture is not None, "delivered": delivered}
+        full = {
+            **event,
+            "text": final.get("text"),
+            "draft": final.get("draft"),
+            "instructions": applied(config.catalog(), given, final) if final else [],
+            "delivery": delivery,
+            "metrics": result,
+        }
+        if capture is not None:
+            capture.push(full)
+        else:
+            self.publish(full)
 
     async def reload(self):
         """Take the saved settings and instructions; return which of the two changed,
@@ -206,8 +431,35 @@ class Daemon:
                     return ["settings", *changed]
             await asyncio.sleep(0.2)
 
+    def failed_file(self):
+        """Which file a failed reload could not use: instructions.toml when it is invalid
+        on its own, else the settings file."""
+        try:
+            instructions = load_instructions(self.path.parent / "instructions.toml")
+            Config(instructions=instructions).validate_instructions()
+        except Exception:
+            return "instructions.toml"
+        return self.path.name
+
+    def note_reload(self, outcome):
+        self.reloaded = {**outcome, "at": time.time()}
+        self.publish({"event": "reload", **self.reloaded})
+
     async def settings_changed(self):
-        changed = await self.reload()
+        """Take saved settings and instructions, and check vocabulary.toml, which each
+        recording reads; note the outcome for status and subscribers."""
+        try:
+            changed = await self.reload()
+        except Exception as error:
+            file = await asyncio.to_thread(self.failed_file)
+            self.note_reload({"ok": False, "file": file, "error": str(error)})
+            raise
+        try:
+            await asyncio.to_thread(load_vocabulary, path_for(self.path))
+        except Exception as error:
+            self.note_reload({"ok": False, "file": "vocabulary.toml", "error": str(error)})
+            return f"Vocabulary not loaded: {error}"
+        self.note_reload({"ok": True, "file": None, "error": None, "changed": changed})
         # Named by what changed.
         return f"{' and '.join(changed).capitalize()} loaded" if changed else None
 
@@ -217,6 +469,10 @@ class Daemon:
 
         A missing model that arrives ends the error, auto picks the model that is
         now preferred, and removing the model in use reports it at once."""
+        installed = await asyncio.to_thread(models.installed)
+        if installed != self.models_seen:
+            self.models_seen = installed
+            self.publish({"event": "models", "installed": installed})
         while True:
             async with self.lock:
                 if self.config.backend != "qwen-local":
@@ -345,20 +601,63 @@ class Daemon:
                 self.set_state("error")
             raise
 
+    def check_path(self, request):
+        if "config_path" in request and request["config_path"] != str(self.path.resolve()):
+            raise CommandError(
+                "The running daemon uses a different configuration file; pass its --config path",
+                "config_path",
+            )
+
+    async def correct(self, request):
+        """Correct supplied text like a dictation's draft, without delivering it."""
+        if self.training:
+            raise CommandError(
+                "Vocabulary training owns the daemon; close the trainer first", "busy"
+            )
+        if self.running() or self.state not in {"idle", "error"}:
+            raise CommandError("Dictation is busy; correct text once it is idle", "busy")
+        if self.correcting:
+            raise CommandError("Another text correction is running", "busy")
+        self.check_path(request)
+        names = request.get("with", [])
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ValueError("with must be a list of instruction names")
+        self.correcting = True
+        try:
+            mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+            # The correction bounds itself; this bounds a session that ignores it.
+            timeout = self.config.value("correction", "timeout_seconds") * 2 + 10
+            result = await asyncio.wait_for(
+                correct_text(
+                    self.config, request.get("text"), names=names, mappings=mappings, terms=terms
+                ),
+                timeout,
+            )
+        finally:
+            self.correcting = False
+        return {"status": "ok", "protocol": PROTOCOL, **result}
+
     async def command(self, request):
         name = request["command"]
         if name == "status":
             return self.snapshot()
+        if name == "health":
+            return await self.health()
+        if name == "correct":
+            # Outside the lock: a dictation started meanwhile is never delayed.
+            return await self.correct(request)
         # Status and cancellation of startup remain responsive during preparation.
         if name == "shutdown":
             self.shutdown.set()
             return self.snapshot()
         async with self.lock:
             if self.training:
-                raise RuntimeError("Vocabulary training owns the daemon; close the trainer first")
+                raise CommandError(
+                    "Vocabulary training owns the daemon; close the trainer first", "busy"
+                )
             if self.state in {"starting", "switching"}:
-                raise RuntimeError("Backend is not ready")
-            running = self.active is not None and not self.active.done()
+                raise CommandError("Backend is not ready", "busy")
+            running = self.running()
             if name == "toggle":
                 if self.state in {"flushing", "correcting", "draining"}:
                     return self.snapshot()
@@ -367,9 +666,11 @@ class Daemon:
                 if self.state in {"connecting", "recording"}:
                     return self.snapshot()
                 if running:
-                    raise RuntimeError("Previous recording is still finishing")
+                    raise CommandError("Previous recording is still finishing", "busy")
                 if self.state == "error":
-                    raise RuntimeError("Select a backend again to recover from the backend error")
+                    raise CommandError(
+                        "Select a backend again to recover from the backend error", "backend"
+                    )
                 names = request.get("with", [])
                 correction = request.get("correction")
                 if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
@@ -378,13 +679,18 @@ class Daemon:
                     raise ValueError("correction must be true or false")
                 # Recordings keep the configuration they started with.
                 self.recording, chosen = self.config.choose(names, correction)
+                given = choices(names)
                 self.error = None
                 self.stop_capture = asyncio.Event()
                 self.recording_id = uuid.uuid4().hex
+                # Capture applies to dictations that start while it is armed.
+                self.captured_by = self.capture
                 self.set_state("connecting")
                 # The overlay names what was chosen, without slot values.
-                names = [name.partition(":")[0] for name in names]
-                self.active = asyncio.create_task(self._record(chosen=chosen, names=names))
+                names = list(given)
+                self.active = asyncio.create_task(
+                    self._record(chosen=chosen, names=names, given=given, capture=self.capture)
+                )
             elif name in {"stop", "cancel"}:
                 if running:
                     self.stop_capture.set()
@@ -397,23 +703,28 @@ class Daemon:
                                 "recording_id": self.recording_id,
                                 "status": "cancelled",
                             }
+                            if self.reported != self.recording_id:
+                                # Cancelled before it ran, so it published nothing.
+                                self.report(
+                                    self.recording_id,
+                                    self.recording,
+                                    {},
+                                    None,
+                                    {},
+                                    self.captured_by,
+                                )
                             self.notifications.show("Cancelled")
                             self.set_state("idle")
                     elif self.state == "recording":
                         self.set_state("flushing")
             elif name in {"backend", "configure"}:
                 if running:
-                    raise RuntimeError("Stop the recording before changing configuration")
-                if "config_path" in request and request["config_path"] != str(self.path.resolve()):
-                    raise RuntimeError(
-                        "The running daemon uses a different configuration file; pass its --config path"
-                    )
+                    raise CommandError("Stop the recording before changing configuration", "busy")
+                self.check_path(request)
                 config = load(self.path)
                 if name == "backend":
                     config.backend = request["backend"]
                 elif "config" in request:
-                    from .config import Config
-
                     # Instructions are not sent; keep the ones just read from their files.
                     config = Config(**request["config"], instructions=config.instructions)
                 config.validate()
@@ -448,7 +759,7 @@ class Daemon:
             last = result.get("last_result") or {}
             if last.get("recording_id") == rid:
                 if last["status"] == "failed":
-                    return {"status": "error", "message": last["error"]}
+                    return {"status": "error", "code": "failed", "message": last["error"]}
                 return result
             if name == "start" and result["state"] == "recording" and result["recording_id"] == rid:
                 return result
@@ -457,9 +768,62 @@ class Daemon:
             if asyncio.get_running_loop().time() >= deadline:
                 return {
                     "status": "timeout",
+                    "code": "timeout",
                     "message": "Stopped waiting; the recording may still be active",
                 }
             await asyncio.sleep(0.02)
+
+    async def subscribe(self, reader, writer, request):
+        """Stream events until the client disconnects. The client may arm and disarm
+        capture on the same connection; its capture ends with it."""
+        subscriber = Subscriber()
+        if request.get("capture"):
+            self.arm(subscriber)
+        self.subscribers.add(subscriber)
+        pump = incoming = None
+        try:
+            writer.write(line({**self.snapshot(), "event": "subscribed"}))
+            await asyncio.wait_for(writer.drain(), Subscriber.WRITE_SECONDS)
+            pump = subscriber.pumping = asyncio.create_task(subscriber.pump(writer))
+            incoming = asyncio.create_task(reader.readline())
+            while True:
+                done, _ = await asyncio.wait([pump, incoming], return_when=asyncio.FIRST_COMPLETED)
+                if pump in done:
+                    return
+                try:
+                    message = incoming.result()
+                except (OSError, ValueError):
+                    return
+                if not message:
+                    return
+                try:
+                    message = json.loads(message)
+                    name = message.get("command") if isinstance(message, dict) else None
+                    if name == "capture":
+                        self.arm(subscriber)
+                        subscriber.push({"event": "capture", "armed": True})
+                    elif name == "release":
+                        self.disarm(subscriber)
+                        subscriber.push({"event": "capture", "armed": False})
+                    else:
+                        raise ValueError("Subscriptions take capture and release")
+                except CommandError as error:
+                    subscriber.push({"event": "error", "code": error.code, "message": str(error)})
+                except ValueError as error:
+                    subscriber.push({"event": "error", "code": "invalid", "message": str(error)})
+                incoming = asyncio.create_task(reader.readline())
+        except (OSError, TimeoutError):
+            return
+        finally:
+            self.subscribers.discard(subscriber)
+            self.disarm(subscriber)
+            if subscriber.closed == "dropped":
+                # Unsent events would otherwise keep the connection open.
+                writer.transport.abort()
+            for task in (pump, incoming):
+                if task:
+                    task.cancel()
+            await asyncio.gather(*(t for t in (pump, incoming) if t), return_exceptions=True)
 
     async def client(self, reader, writer):
         task = asyncio.current_task()
@@ -469,6 +833,12 @@ class Daemon:
                 request = json.loads(await asyncio.wait_for(reader.readline(), 5))
                 if not isinstance(request, dict):
                     raise ValueError("Request must be an object")
+                if request.get("protocol", PROTOCOL) != PROTOCOL:
+                    raise CommandError(
+                        f"This daemon speaks control protocol {PROTOCOL}, the client "
+                        f"{request['protocol']}; use one Voxmasq version",
+                        "protocol",
+                    )
                 timeout = request.get("timeout", 30)
                 if type(timeout) not in {int, float} or not 0 < timeout <= 3600:
                     raise ValueError("timeout must be between 0 and 3600 seconds")
@@ -477,14 +847,24 @@ class Daemon:
 
                     await serve(self, reader, writer, request)
                     return
+                if request.get("command") == "subscribe":
+                    await self.subscribe(reader, writer, request)
+                    return
                 response = await self.command(request)
                 if request.get("wait") and request["command"] in {"start", "stop", "cancel"}:
                     response = await self.wait_for_command(request, response)
-            except (OSError, ValueError, KeyError, TypeError, RuntimeError, TimeoutError) as error:
-                response = {"status": "error", "message": str(error)}
-            writer.write((json.dumps(response) + "\n").encode())
-            await writer.drain()
-        except (OSError, ConnectionError):
+            except CommandError as error:
+                response = {"status": "error", "code": error.code, "message": str(error)}
+            except TimeoutError as error:
+                response = {"status": "error", "code": "timeout", "message": str(error)}
+            except (ValueError, KeyError, TypeError) as error:
+                response = {"status": "error", "code": "invalid", "message": str(error)}
+            except (OSError, RuntimeError) as error:
+                response = {"status": "error", "code": "failed", "message": str(error)}
+            response.setdefault("protocol", PROTOCOL)
+            writer.write(line(response))
+            await asyncio.wait_for(writer.drain(), Subscriber.WRITE_SECONDS)
+        except (OSError, ConnectionError, TimeoutError):
             pass
         finally:
             self.clients.discard(task)
@@ -494,9 +874,16 @@ class Daemon:
 
     async def run(self):
         with instance_lock():
-            path = runtime_dir() / "control.sock"
+            path = socket_path()
             path.unlink(missing_ok=True)
-            server = await asyncio.start_unix_server(self.client, path=str(path), limit=65536)
+            # The runtime directory is private already; the socket is too, from its start.
+            previous = os.umask(0o177)
+            try:
+                server = await asyncio.start_unix_server(
+                    self.client, path=str(path), limit=REQUEST_LIMIT
+                )
+            finally:
+                os.umask(previous)
             os.chmod(path, 0o600)
             print(f"Voxmasq: {providers(self.config)}", file=sys.stderr, flush=True)
             loop = asyncio.get_running_loop()
@@ -541,6 +928,8 @@ class Daemon:
                         self.set_state("error")
                 while not self.shutdown.is_set():
                     await self.evict_idle_backend()
+                    # A local model finishes loading during a recording, between states.
+                    self.check_backend()
                     process = getattr(self.backend, "process", None)
                     if self.state == "idle" and process and process.returncode is not None:
                         self.error = "Local worker exited; select the backend again to reload"
@@ -556,10 +945,15 @@ class Daemon:
                     watcher.cancel()
                 await asyncio.gather(opener, stopper, *watchers, return_exceptions=True)
                 server.close()
-                await server.wait_closed()
+                for subscriber in list(self.subscribers):
+                    subscriber.close("shutdown", "The daemon is shutting down")
+                if self.clients:
+                    # Subscribers get their closing event; then every client is cancelled.
+                    await asyncio.wait(list(self.clients), timeout=0.5)
                 for client in list(self.clients):
                     client.cancel()
                 await asyncio.gather(*self.clients, return_exceptions=True)
+                await server.wait_closed()
                 if self.active and not self.active.done():
                     self.active.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
@@ -577,29 +971,3 @@ class Daemon:
                 path.unlink(missing_ok=True)
                 for sig in (signal.SIGINT, signal.SIGTERM):
                     loop.remove_signal_handler(sig)
-
-
-async def control(request, *, optional=False):
-    try:
-        path = runtime_dir() / "control.sock"
-    except RuntimeError:
-        if optional:
-            return None
-        raise
-    try:
-        reader, writer = await asyncio.open_unix_connection(str(path))
-    except (FileNotFoundError, ConnectionRefusedError):
-        if optional:
-            return None
-        raise RuntimeError(
-            "Voxmasq is not running; use `systemctl --user start voxmasq` or `voxmasq daemon`"
-        ) from None
-    try:
-        writer.write((json.dumps(request) + "\n").encode())
-        await writer.drain()
-        timeout = max(request.get("timeout", 30), 90) + 5
-        return json.loads(await asyncio.wait_for(reader.readline(), timeout))
-    finally:
-        writer.close()
-        with contextlib.suppress(OSError):
-            await writer.wait_closed()

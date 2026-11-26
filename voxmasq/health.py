@@ -1,0 +1,80 @@
+"""Checks that `doctor` and the daemon's `health` report share."""
+
+import asyncio
+import shutil
+
+KEYMASQ_SECONDS = 2
+
+
+def keymasq_needed(config):
+    """Whether delivery uses a Keymasq session; clipboard-only delivery does not."""
+    return config.output == "keymasq" and not (config.corrector() and config.insert == "clipboard")
+
+
+async def keymasq(config):
+    """Whether the Keymasq session answers and is connected to keymasqd.
+
+    Only these fields are read from its status, which also names windows and players."""
+    from .output import Session
+
+    report = {
+        "needed": keymasq_needed(config),
+        "socket": str(config.keymasq_socket()),
+        "reachable": False,
+        "connected": False,
+        "version": None,
+        "error": None,
+    }
+    session = None
+    try:
+        async with asyncio.timeout(KEYMASQ_SECONDS):
+            session = await Session().connect(config.keymasq_socket())
+            response = await session.request({"command": "get_status"})
+        report["reachable"] = True
+        report["connected"] = bool(
+            response.get(
+                "keymasqd_connected",
+                response.get("daemon_connected", response.get("connected", False)),
+            )
+        )
+        if isinstance(response.get("version"), str):
+            report["version"] = response["version"]
+        if not report["connected"]:
+            report["error"] = "The Keymasq session is not connected to keymasqd"
+    except TimeoutError:
+        report["error"] = "The Keymasq session did not answer"
+    except Exception as error:
+        report["error"] = str(error)
+    finally:
+        if session is not None:
+            await session.close()
+    return report
+
+
+def correction(config):
+    """The correction engine in use, and whether its command is found."""
+    settings = config.corrector()
+    engine = config.value("correction", "engine")
+    command = config.correction.get("command") or engine
+    path = shutil.which(command)
+    report = {
+        "enabled": settings is not None,
+        "engine": engine,
+        "model": settings["model"] if settings else None,
+        "command": command,
+        "found": path is not None,
+        "path": path,
+        "error": None,
+    }
+    if path is None:
+        report["error"] = f"Correction engine {command!r} is not on PATH"
+    return report
+
+
+def superkey():
+    """Whether Voxmasq's push-to-talk superkey for Keymasq is installed. Which key or
+    button runs it is mapped in Keymasq, which Voxmasq cannot see."""
+    from .keymasq import superkey_path
+
+    path = superkey_path()
+    return {"path": str(path), "installed": path.is_file()}

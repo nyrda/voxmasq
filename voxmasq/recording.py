@@ -1,10 +1,117 @@
 import asyncio
+import contextlib
 import time
 
+from . import instructions
 from .audio import frames
 from .backends import BACKENDS, Transcript
-from .output import LiveOutput, Output
+from .config import choices
+from .output import CaptureLive, CaptureOutput, LiveOutput, Output, plan, report
 from .vocabulary import Replacer
+
+
+def settle(corrector, text, settings, preset):
+    """Take the corrected text of a dictation and the instructions that apply without
+    being said; return the text to deliver, the instructions that act on its delivery
+    in order, and what was heard: `spoken`, the `(name, phrase)` pairs said in spoken
+    order, `preset`, the names of those that apply without being said, and `metrics`.
+
+    Prompts already changed the text; what is left acts on delivery."""
+    text, spoken = corrector.split(text)
+    metrics = dict(corrector.metrics)
+    if spoken:
+        metrics["instructions"] = spoken
+    actions = settings["instructions"]
+    chosen = [actions[name] for name in spoken if name in actions]
+    # An instruction both chosen and spoken applies once, where it was said.
+    preset = {n: e for n, e in preset.items() if n not in spoken}
+    if corrector.missed(spoken):
+        # A prompt that missed part of the text, such as half a translation,
+        # must not reach the application; the text is only copied.
+        chosen.append({"insert": "clipboard"})
+    if any(actions[name].get("discard") for name in spoken if name in actions):
+        # Nothing is copied or sent, not even the chosen instructions' keys.
+        metrics["discarded"] = True
+        text, chosen, preset = "", [], {}
+    # A dictation that heard nothing sends nothing, so chosen controls never play alone.
+    if text or chosen:
+        chosen = [*preset.values(), *chosen]
+    else:
+        preset = {}
+    heard = {"spoken": corrector.phrases, "preset": list(preset), "metrics": metrics}
+    return text, chosen, heard
+
+
+def applied(catalog, chosen, heard):
+    """The instructions that applied to a dictation, in the order they act: those that
+    apply without being said, as `always` or `chosen` with the slot values given, then
+    the spoken ones with their phrase and the words said for their slots."""
+    found = []
+    for name in heard["preset"]:
+        source = "chosen" if name in chosen else "always"
+        found.append({"name": name, "source": source, "slots": chosen.get(name, {})})
+    seen = set()
+    for name, phrase in heard["spoken"]:
+        if name in seen:
+            continue
+        seen.add(name)
+        entry = catalog.get(name, {})
+        found.append(
+            {
+                "name": name,
+                "source": "spoken",
+                "phrase": phrase,
+                "slots": instructions.slots(entry, phrase),
+            }
+        )
+    return found
+
+
+async def correct_text(config, text, *, names=(), mappings=None, terms=()):
+    """Correct text as if it were the draft of a dictation that just stopped, with the
+    instructions in `names` chosen; return what that dictation would deliver.
+
+    It runs the configured engine even while the correction pass is off, sends the
+    text to its provider, and delivers nothing."""
+    from .correction import Corrector
+
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Give the text to correct")
+    if len(text) > 16384:
+        raise ValueError("The text to correct is limited to 16384 characters")
+    from .vocabulary import replace
+
+    config, preset = config.choose(names, correction=True)
+    settings = config.corrector()
+    mappings = mappings or {}
+    # Like a recording's draft, the text gets replacements before correction.
+    draft = replace(text, mappings).strip()
+    corrector = Corrector(settings, terms=[*terms, *mappings.values()])
+    started = time.monotonic()
+    warm = None
+    corrector.start()
+    try:
+        # A session that fails to start fails its chunk, which reports the error.
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(asyncio.shield(corrector.starting), settings["timeout_seconds"])
+            warm = round(time.monotonic() - started, 3)
+        corrected = await corrector.finish(draft)
+    finally:
+        await corrector.close()
+    final, chosen, heard = settle(corrector, corrected, settings, preset)
+    metrics = heard.pop("metrics")
+    return {
+        "text": final,
+        "draft": draft,
+        "instructions": applied(config.catalog(), choices(names), heard),
+        "delivery": report(plan(config, final, chosen)),
+        "discarded": bool(metrics.get("discarded")),
+        "engine": settings["engine"],
+        "model": settings["model"],
+        "warm_seconds": warm,
+        "metrics": metrics,
+        "error": corrector.error,
+    }
 
 
 async def record(
@@ -22,7 +129,16 @@ async def record(
     indicator=None,
     on_draft=None,
     chosen=None,
+    captured=False,
+    on_text=None,
+    on_final=None,
 ):
+    """Record, recognize, correct, and deliver one dictation; return its metrics.
+
+    `on_text` gets each version of the draft, and `on_final` the outcome before it is
+    delivered: the final `text` and `draft`, the instructions heard as `settle`
+    reports them, and the `delivery` it will make. When `captured`, the whole pipeline
+    runs, but nothing is printed, copied, or sent to Keymasq."""
     spec = BACKENDS[config.backend]
     sample_rate = config.options().get("sample_rate", spec.sample_rate)
     seconds = min(seconds, spec.max_seconds)
@@ -50,6 +166,8 @@ async def record(
     live = corrector is None
     if sink is not None:
         output = sink
+    elif captured:
+        output = CaptureLive(config, (chosen or {}).values()) if live else CaptureOutput(config)
     else:
         output = LiveOutput(config, (chosen or {}).values()) if live else Output(config)
 
@@ -81,6 +199,8 @@ async def record(
         events += 1
         if indicator:
             indicator.transcript(current())
+        if on_text:
+            on_text(current())
 
     def ready(reason=None):
         nonlocal stop_reason
@@ -172,35 +292,25 @@ async def record(
                 await output.play_after()
             else:
                 await output.drain()
-            if sink is None and config.output == "stdout":
+            if sink is None and not captured and config.output == "stdout":
                 print(flush=True)
+            if on_final:
+                final = current().strip()
+                heard = {"spoken": [], "preset": list(chosen or {}) if final else []}
+                on_final({"text": final, "draft": final, **heard, "delivery": output.describe()})
         else:
-            text = current().strip()
+            text = draft_text = current().strip()
             # Instructions chosen at start, and those that always apply, count as said
             # first, so spoken ones override them; an empty recording sends nothing.
-            preset, chosen = chosen or {}, []
+            preset, chosen, heard = chosen or {}, [], {"spoken": [], "preset": []}
             if text:
                 state("correcting")
                 text = await corrector.finish(current())
-                text, spoken = corrector.split(text)
-                metrics.update(corrector.metrics)
-                if spoken:
-                    metrics["instructions"] = spoken
-                # Prompts already changed the text; what is left acts on delivery.
-                actions = settings["instructions"]
-                chosen = [actions[name] for name in spoken if name in actions]
-                # An instruction both chosen and spoken applies once, where it was said.
-                preset = {n: e for n, e in preset.items() if n not in spoken}
-                if corrector.missed(spoken):
-                    # A prompt that missed part of the text, such as half a translation,
-                    # must not reach the application; the text is only copied.
-                    chosen.append({"insert": "clipboard"})
-                if any(actions[name].get("discard") for name in spoken if name in actions):
-                    # Nothing is copied or sent, not even the chosen instructions' keys.
-                    metrics["discarded"] = True
-                    text, chosen, preset = "", [], {}
-            if text or chosen:
-                chosen = [*preset.values(), *chosen]
+                text, chosen, heard = settle(corrector, text, settings, preset)
+                metrics.update(heard.pop("metrics"))
+            if on_final:
+                delivery = output.describe(text, chosen)
+                on_final({"text": text, "draft": draft_text, **heard, "delivery": delivery})
             state("draining")
             await output.deliver(text, chosen)
             if output.inserted:
