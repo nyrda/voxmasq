@@ -146,7 +146,7 @@ async def dispatch(args, config):
                 emit({"event": "verified", "model": name, "ok": not bad, "bad": bad})
             elif bad:
                 print(
-                    f"{label} is damaged: {', '.join(bad)}. Run `voxmasq model remove {name}` "
+                    f"{label} is damaged: {', '.join(bad)}. Run `voxmasq model remove {name} --force` "
                     f"and `voxmasq model download {name}` to fetch it again",
                     file=sys.stderr,
                 )
@@ -158,7 +158,8 @@ async def dispatch(args, config):
                 "The configuration cannot be read to check whether qwen-local uses "
                 f"{label}; fix it, or pass --force"
             )
-        removed = await asyncio.to_thread(models.remove, name, config=config, force=args.force)
+        # Not in a thread: Ctrl+C then cannot leave a removal running unreported.
+        removed = models.remove(name, config=config, force=args.force)
         if as_json:
             emit({"event": "removed", "model": name, "removed": removed})
         else:

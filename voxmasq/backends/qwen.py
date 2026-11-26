@@ -80,6 +80,15 @@ class Backend:
             raise RuntimeError(
                 f"{label(model)} is not installed, only {have}; {models.download_hint(model)}"
             )
+        if model == "auto" and self.options.get("device") == "cpu" and "0.6b" not in installed:
+            raise RuntimeError(self.cpu_missing("The"))
+
+    def cpu_missing(self, cause):
+        return (
+            f"{cause} CPU needs Qwen3-ASR 0.6B, which is not installed; "
+            f"{models.download_hint('0.6b')}, set model to 1.7b to run 1.7B on the CPU "
+            "with seconds of delay, or use a hosted backend"
+        )
 
     async def resolve(self):
         """Pick the device and model: auto takes a GPU when there is one, then 1.7B
@@ -108,12 +117,7 @@ class Backend:
         if model == "auto":
             model = models.preferred(device, self.seen)
             if model is None:
-                cause = "No GPU found, and the" if self.options.get("device") != "cpu" else "The"
-                raise RuntimeError(
-                    f"{cause} CPU needs Qwen3-ASR 0.6B, which is not installed; "
-                    f"{models.download_hint('0.6b')}, set model to 1.7b to run 1.7B on the CPU "
-                    "with seconds of delay, or use a hosted backend"
-                )
+                raise RuntimeError(self.cpu_missing("No GPU found, and the"))
         self.device, self.model = device, model
         return {"device": device, "model": model}
 

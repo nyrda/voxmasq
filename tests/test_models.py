@@ -211,8 +211,10 @@ async def test_the_cli_refuses_to_remove_the_model_in_use(server, capsys):
 
 
 @pytest.mark.asyncio
+# With auto on the CPU, 1.7B being installed does not make 0.6B's absence fine.
+@pytest.mark.parametrize("model, others", [("0.6b", []), ("auto", ["1.7b"])])
 async def test_the_daemon_loads_a_model_downloaded_or_removed_while_it_runs(
-    server, tmp_path, monkeypatch
+    server, tmp_path, monkeypatch, model, others
 ):
     worker = tmp_path / "qwen-live-worker"
     worker.write_text("#!/bin/sh\nexit 1\n")
@@ -220,11 +222,13 @@ async def test_the_daemon_loads_a_model_downloaded_or_removed_while_it_runs(
     monkeypatch.setenv("VOXMASQ_QWEN_WORKER", str(worker))
     config = Config(
         backend="qwen-local",
-        backends={"qwen-local": {"model": "0.6b", "device": "cpu"}},
+        backends={"qwen-local": {"model": model, "device": "cpu"}},
         notifications={"enabled": False},
         overlay={"enabled": False},
         correction={"enabled": False},
     )
+    for other in others:
+        models.path(other).mkdir(parents=True)
     app = daemon.Daemon(config, tmp_path / "config.toml")
     save(config, app.path)
     shown = []

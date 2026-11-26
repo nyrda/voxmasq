@@ -451,7 +451,9 @@ def _fetch(model, file, staging, base, report, cancel):
                     if cancel.is_set():
                         raise Cancelled("Cancelled")
                     try:
-                        block = response.read(min(CHUNK, file.size - offset))
+                        # One receive at most, so a trickling server cannot hold
+                        # off cancellation for longer than TIMEOUT.
+                        block = response.read1(min(CHUNK, file.size - offset))
                     except (http.client.HTTPException, OSError) as error:
                         raise _failed(file, error) from None
                     if not block:
@@ -554,14 +556,15 @@ def remove(name, *, config=None, force=False):
     Raises InUse when `config` may load the model, unless `force`, and Busy
     while another process downloads, checks, or removes it."""
     model = MODELS[name]
-    if not force and config is not None and name in users(config):
-        options = config.options("qwen-local")
-        raise InUse(
-            f"qwen-local uses {model.label} with model {options['model']} and device "
-            f"{options['device']}. Switch first with `voxmasq model use SETUP` or to another "
-            "backend, or remove it anyway with --force"
-        )
     with _lock(name):
+        # Under the lock, so a download finishing meanwhile counts.
+        if not force and config is not None and name in users(config):
+            options = config.options("qwen-local")
+            raise InUse(
+                f"qwen-local uses {model.label} with model {options['model']} and device "
+                f"{options['device']}. Switch first with `voxmasq model use SETUP` or to "
+                "another backend, or remove it anyway with --force"
+            )
         found = False
         target = path(name)
         if target.is_dir() or target.is_symlink():
@@ -591,9 +594,12 @@ async def _threaded(function, name, progress):
         # Unlike awaiting it, waiting leaves the thread's task alone when cancelled.
         await asyncio.wait([work])
     except asyncio.CancelledError:
-        # The thread cannot be killed: stop it, and wait so the lock is free after.
+        # The thread cannot be killed: stop it, and wait so the lock is free after,
+        # also through further cancellation.
         cancel.set()
-        await asyncio.wait([work])
+        while not work.done():
+            with contextlib.suppress(asyncio.CancelledError):
+                await asyncio.wait([work])
         work.exception()
         raise
     return work.result()

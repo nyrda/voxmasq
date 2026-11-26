@@ -177,8 +177,9 @@ targets with each recording.
 
 ## qwen-local
 
-The local backend: Qwen3-ASR through Voxmasq's own llama.cpp worker. Voxmasq
-downloads the model on first use. The 1.7B model runs on any GPU with a Vulkan
+The local backend: Qwen3-ASR through Voxmasq's own llama.cpp worker. No
+package includes the model: `voxmasq setup`, `voxmasq model use`, or
+`voxmasq model download` fetches it. The 1.7B model runs on any GPU with a Vulkan
 driver and needs about 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an
 Intel Arc A310 on Linux, and NVIDIA's Vulkan driver is untested. The smaller 0.6B
 model also runs on the CPU. See [models and devices](#models-and-devices).
@@ -239,9 +240,9 @@ GPU when it first loads. It runs 1.7B on a GPU, and 0.6B on the CPU when there
 is none. It never picks 1.7B for the CPU by itself: that has to be set.
 `threads` sets the CPU threads, half the hardware threads by default.
 
-Voxmasq downloads the models on first use: 2.8 GB for 1.7B and 1.2 GB for
-0.6B. `voxmasq model use large-gpu`, `small-gpu`, or `small-cpu` downloads one
-and sets `model` and `device`. See [Qwen models](configuration.md#qwen-models).
+Voxmasq downloads the models when you choose one: 2.8 GB for 1.7B and 1.2 GB
+for 0.6B. `voxmasq setup` asks, and `voxmasq model use large-gpu`,
+`small-gpu`, or `small-cpu` downloads one and sets `model` and `device`. See [Qwen models](configuration.md#qwen-models).
 
 The 91 benchmark recordings on October 31, 2026, played at speaking pace on a
 Ryzen 7 5800X3D and an RX 7900 XT, corrected with Sonnet 5.5:

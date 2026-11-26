@@ -59,7 +59,7 @@ fixed. CLI configuration commands apply to an idle daemon immediately.
 ## No Qwen3-ASR model installed
 
 `voxmasq status` or `doctor` reports No Qwen3-ASR model is installed, or that
-a model is not installed. `qwen-local` downloads its model on first use:
+a model is not installed. Download one, which `voxmasq setup` also offers:
 
 ```sh
 voxmasq model list
@@ -75,7 +75,9 @@ a restart. A download that stopped resumes when run again. Other failures:
 - Busy: another `voxmasq model` command or the settings app is downloading or
   removing the same model. Wait for it to finish.
 - Checksum mismatch: the damaged file was deleted. Run the download again.
-- `voxmasq model verify NAME` exits 1: remove the model and download it again.
+- `voxmasq model verify NAME` exits 1: download it again with
+  `voxmasq model remove NAME --force` and `voxmasq model download NAME`.
+  `--force` is needed while the settings use the model.
 
 ## Missing PipeWire tools
 

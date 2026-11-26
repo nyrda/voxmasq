@@ -223,12 +223,13 @@
                 touch $out
               '';
           # Evaluates the NixOS and Home Manager modules without building the
-          # package: each runs the package's voxmasq as the user service.
+          # package: each runs the default package's voxmasq as the user service.
           modules =
             let
               module = {
                 enable = true;
               };
+              expected = "${nixpkgs.lib.getExe self.packages.${system}.default} daemon";
               nixos =
                 (nixpkgs.lib.nixosSystem {
                   inherit system;
@@ -258,22 +259,9 @@
                   ];
                 }).config.systemd.user.services.voxmasq.Service.ExecStart;
             in
-            pkgs.runCommand "voxmasq-modules" { } ''
-              for command in ${
-                nixpkgs.lib.escapeShellArgs (
-                  map builtins.unsafeDiscardStringContext [
-                    nixos
-                    home
-                  ]
-                )
-              }; do
-                case $command in
-                  */bin/voxmasq\ daemon) ;;
-                  *) exit 1 ;;
-                esac
-              done
-              touch $out
-            '';
+            assert nixos == expected;
+            assert home == expected;
+            pkgs.runCommand "voxmasq-modules" { } "touch $out";
         }
       );
     };
