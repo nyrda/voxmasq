@@ -106,6 +106,14 @@ def parser():
     k.add_parser(
         "set", help="Press a key or button to bind it in the Voxmasq profile of Keymasq"
     ).add_argument("--timeout", type=float, default=60, help="Seconds to wait for the press")
+    k.add_parser(
+        "refresh",
+        help="Point the superkeys Voxmasq wrote for another installation at this voxmasq",
+    )
+    k.add_parser(
+        "remove",
+        help="Remove the Voxmasq profile and the superkeys Voxmasq wrote, unless changed",
+    )
     q = sub.add_parser(
         "model", help="List, download, check, and remove Qwen3-ASR models for qwen-local"
     ).add_subparsers(dest="action", required=True)
@@ -880,6 +888,26 @@ def open_gui(args):
     os.execvp(argv[0], argv)
 
 
+def refresh_push_to_talk():
+    from . import keymasq
+
+    words = {"updated": "Updated", "current": "Kept", "kept": "Kept your own"}
+    for path, state in keymasq.refresh_superkeys():
+        print(f"{words[state]} Keymasq superkey {path}")
+    return 0
+
+
+def remove_push_to_talk():
+    from . import keymasq
+
+    removed, kept = keymasq.remove_all()
+    for path in removed:
+        print(f"Removed {path}")
+    for path in kept:
+        print(f"Kept {path}, which was changed in Keymasq or is used by another profile")
+    return 0
+
+
 def show_push_to_talk(as_json):
     from . import keymasq
 
@@ -890,6 +918,7 @@ def show_push_to_talk(as_json):
                 {
                     "superkey": str(keymasq.superkey_path()),
                     "superkey_name": keymasq.superkey_name(),
+                    "superkey_state": keymasq.superkey_state(),
                     "profile": str(keymasq.find_profile()),
                     "bindings": [
                         {
@@ -1136,6 +1165,10 @@ async def dispatch(args):
         return open_gui(args)
     if args.command == "push-to-talk" and args.action == "show":
         return show_push_to_talk(args.json)
+    if args.command == "push-to-talk" and args.action == "refresh":
+        return refresh_push_to_talk()
+    if args.command == "push-to-talk" and args.action == "remove":
+        return remove_push_to_talk()
     if args.command == "vocabulary":
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
@@ -1182,7 +1215,9 @@ async def dispatch(args):
         argv += ["--margin", str(config.value("overlay", "margin"))]
         if args.state:
             argv += ["--demo-state", args.state]
-        os.execvp(path, argv)
+        from .process import host_environment
+
+        os.execvpe(path, argv, host_environment())
     if args.command == "correct":
         return await correct(config, args.config, args.text, args.chosen, args.json)
     if args.command == "push-to-talk":
@@ -1316,7 +1351,9 @@ async def dispatch(args):
             await setup_service()
         return code
     if args.command == "doctor":
-        checks = {name: shutil.which(name) for name in ("pw-record", "pw-dump")}
+        from .locations import tool
+
+        checks = {name: shutil.which(tool(name)) for name in ("pw-record", "pw-dump")}
         error = None
         try:
             backend = BACKENDS[config.backend].create(config)
@@ -1352,7 +1389,7 @@ async def dispatch(args):
             error = error or engine["error"]
         if settings and config.output == "keymasq":
             # Only the paste path uses the clipboard; live typing does not.
-            checks["wl-copy"] = shutil.which("wl-copy") is not None
+            checks["wl-copy"] = shutil.which(tool("wl-copy")) is not None
         if config.indicator():
             from .locations import overlay
 

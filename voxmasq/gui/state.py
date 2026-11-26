@@ -8,6 +8,10 @@ changes; nothing here touches GTK.
 One subscription follows the daemon's events. It is opened again whenever the
 daemon goes away, and refreshes the store on the events that change what the
 pages show. "Try it" arms capture on the same subscription.
+
+Run from the AppImage, it also holds the AppImage's installation and updates:
+what its launcher reports, the daily update check, and the install or update
+that runs (`voxmasq.appimage`). Other installations have none of it.
 """
 
 import asyncio
@@ -17,7 +21,7 @@ import time
 import weakref
 from dataclasses import dataclass, field
 
-from .. import client, configure, firstrun, health, keymasq, models, service, vocabulary
+from .. import appimage, client, configure, firstrun, health, keymasq, models, service, vocabulary
 from ..config import Config, load
 from . import aio
 
@@ -26,8 +30,27 @@ log = logging.getLogger("voxmasq.gui")
 RETRY_SECONDS = 2
 # Seconds between checks of what sends no events: Keymasq and systemd.
 POLL_SECONDS = 10
+# Seconds between looks at whether the daily update check is due.
+UPDATE_POLL_SECONDS = 60 * 60
 # Events after which the status shown may differ.
 REFRESHING = {"backend", "reload", "models", "subscribed"}
+
+
+@dataclass
+class Operation:
+    """An install or update the AppImage's launcher runs."""
+
+    # "install" or "update"
+    kind: str
+    step: str = ""
+    lines: list = field(default_factory=list)
+    done: bool = False
+    error: str | None = None
+    task: object = field(default=None, repr=False)
+
+    @property
+    def running(self):
+        return not self.done
 
 
 @dataclass
@@ -91,6 +114,16 @@ class Store:
         self._config_lock = asyncio.Lock()
         # Set once everything was read the first time.
         self.loaded = asyncio.Event()
+        # The AppImage's launcher, or None for every other installation.
+        self.appimage = appimage.detect()
+        self.appimage_status = None
+        self.appimage_error = None
+        self.update = None
+        self.update_error = None
+        self.update_checking = False
+        # Release notes by version: their text, or "" when they cannot be read.
+        self.release_notes = {}
+        self.operation = None
 
     # Listening. A widget's method is held weakly, so a page that is gone stops
     # listening by itself.
@@ -127,6 +160,8 @@ class Store:
 
     def start(self):
         self._tasks = [aio.spawn(self._follow()), aio.spawn(self._poll())]
+        if self.appimage is not None:
+            aio.spawn(self._start_appimage())
 
     def refresh_soon(self):
         aio.spawn(self.refresh())
@@ -379,6 +414,101 @@ class Store:
     async def remove_model(self, name, force=False):
         await aio.blocking(models.remove, name, config=self.config, force=force)
         await self.refresh()
+
+    # The AppImage
+
+    async def _start_appimage(self):
+        await self.read_appimage()
+        _, last = await aio.blocking(appimage.last_check)
+        status = self.appimage_status
+        # What the last check found still holds while the same version is installed.
+        if (
+            last is not None
+            and status is not None
+            and last.installed_version == (status.installed_version)
+        ):
+            self.update = last
+            self.changed()
+            if last.available:
+                await self.read_release_notes(last.available_version)
+        while True:
+            status = self.appimage_status
+            wanted = status is not None and status.updates and not status.missing_update_tools
+            if wanted and await aio.blocking(appimage.check_due):
+                await self.check_update()
+            # Checked again once a day while the app stays open.
+            await asyncio.sleep(UPDATE_POLL_SECONDS)
+
+    async def read_appimage(self):
+        """Ask the launcher how the AppImage is installed."""
+        try:
+            code, lines = await appimage.run(self.appimage, "--appimage-status")
+        except OSError as error:
+            code, lines = -1, [f"error: {error}"]
+        status = appimage.parse_status("\n".join(lines)) if code == 0 else None
+        self.appimage_status = status
+        self.appimage_error = None if status else appimage.failure(code, lines)
+        self.changed()
+
+    async def check_update(self):
+        """Ask the launcher whether a newer release is out, then read its notes."""
+        if self.update_checking or (self.operation is not None and self.operation.running):
+            return
+        self.update_checking, self.update_error = True, None
+        self.changed()
+        try:
+            code, lines = await appimage.run(self.appimage, "--check-update")
+            update = appimage.parse_update("\n".join(lines)) if code == 0 else None
+            if update is None:
+                self.update_error = appimage.failure(code, lines)
+            else:
+                self.update = update
+                await aio.blocking(appimage.checked, update)
+        except OSError as error:
+            self.update_error = aio.message(error)
+        finally:
+            self.update_checking = False
+            self.changed()
+        if self.update is not None and self.update.available:
+            await self.read_release_notes(self.update.available_version)
+
+    async def read_release_notes(self, version):
+        if version not in self.release_notes:
+            self.release_notes[version] = await aio.blocking(appimage.release_notes, version) or ""
+            self.changed()
+
+    def run_appimage(self, kind):
+        """Install or update through the launcher, its steps shown as they come."""
+        if self.operation is not None and self.operation.running:
+            return self.operation
+        operation = Operation(kind, step="")
+        self.operation = operation
+        operation.task = aio.spawn(self._operate(operation))
+        self.changed()
+        return operation
+
+    async def _operate(self, operation):
+        def line(text):
+            operation.lines.append(text)
+            if (name := appimage.step(text)) is not None:
+                operation.step = name
+            self.changed()
+
+        arguments = {"install": "--install", "update": "--self-update"}[operation.kind]
+        try:
+            code, lines = await appimage.run(self.appimage, arguments, on_line=line)
+            if code != 0:
+                operation.error = appimage.failure(code, lines)
+        except OSError as error:
+            operation.error = aio.message(error)
+        finally:
+            operation.done = True
+        if operation.error is None and operation.kind == "update":
+            self.update = None
+        await self.read_appimage()
+
+    def appimage_busy(self):
+        return self.operation is not None and self.operation.running
 
     # Service
 

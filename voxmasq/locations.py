@@ -49,6 +49,16 @@ def qwen_worker():
     return find(WORKER, "VOXMASQ_QWEN_WORKER")
 
 
+def tool(name):
+    """A helper program such as pw-record: the copy beside Voxmasq where the
+    installation bundles one, as the AppImage does, otherwise the name for PATH."""
+    if directory := os.environ.get("VOXMASQ_TOOLS_DIR"):
+        path = Path(directory) / name
+        if os.access(path, os.X_OK) and path.is_file():
+            return str(path)
+    return name
+
+
 def default_backend():
     """qwen-local where its worker is installed, the hosted Voxtral backend otherwise."""
     if name := os.environ.get("VOXMASQ_DEFAULT_BACKEND"):

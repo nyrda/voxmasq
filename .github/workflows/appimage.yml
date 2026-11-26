@@ -1,0 +1,186 @@
+name: AppImage
+# Builds and verifies the AppImage in an Arch Linux container. A v* tag also
+# publishes it to that tag's GitHub release with its signed update manifest.
+# Pull requests and main build only when the AppImage's inputs change, and
+# never publish; tag pushes skip the path filter.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - ".github/workflows/appimage.yml"
+      - "native/**"
+      - "packaging/appimage/**"
+      - "packaging/desktop/**"
+      - "pyproject.toml"
+      - "scripts/build-native.sh"
+      - "voxmasq/**"
+  pull_request:
+    paths:
+      - ".github/workflows/appimage.yml"
+      - "native/**"
+      - "packaging/appimage/**"
+      - "packaging/desktop/**"
+      - "pyproject.toml"
+      - "scripts/build-native.sh"
+      - "voxmasq/**"
+permissions:
+  contents: read
+concurrency:
+  group: appimage-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the tag against the version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          [ "$GITHUB_REF_NAME" = "v$version" ] || {
+            echo "::error::tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          }
+      # The worker's Vulkan shaders take most of the build. Pull requests and
+      # main reuse a worker and overlay built from the same native/ sources;
+      # releases always build their own.
+      - name: Restore the worker and the overlay
+        if: github.ref_type != 'tag'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/native-cache
+          key: appimage-native-${{ hashFiles('native/**', 'scripts/build-native.sh', 'packaging/appimage/get-dependencies.sh') }}
+      # ggml's shader generator forks many glslc processes and ignores fork
+      # failures, which surface later as link errors. Small runners need swap.
+      - name: Prepare memory and disk for the worker build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 8G /mnt/voxmasq-swap
+          sudo chmod 600 /mnt/voxmasq-swap
+          sudo mkswap /mnt/voxmasq-swap
+          sudo swapon /mnt/voxmasq-swap
+          sudo sysctl vm.overcommit_memory=1
+          nproc
+          free -h
+          df -h /
+      - name: Build and verify the AppImage in an Arch container
+        env:
+          # Releases refuse the placeholder update key.
+          REQUIRE_SIGNING_KEY: ${{ github.ref_type == 'tag' && '1' || '0' }}
+          # As packaging/appimage/build-in-container.sh pins it.
+          ARCH_IMAGE: docker.io/library/archlinux:base-devel@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
+        run: |
+          docker run --rm \
+            --volume "$PWD:/workspace" --workdir /workspace \
+            --env VOXMASQ_APPIMAGE_REQUIRE_SIGNING_KEY="$REQUIRE_SIGNING_KEY" \
+            "$ARCH_IMAGE" \
+            bash -c '
+              set -euo pipefail
+              bash packaging/appimage/get-dependencies.sh
+              if [[ ! -x build/native-cache/lib/voxmasq/qwen-live-worker ||
+                ! -x build/native-cache/lib/voxmasq/voxmasq-overlay ]]; then
+                bash scripts/build-native.sh build/native-cache
+              fi
+              VOXMASQ_APPIMAGE_NATIVE_DIR=build/native-cache bash packaging/appimage/make-appimage.sh
+              bash packaging/appimage/verify-appimage.sh dist/appimage/Voxmasq-*-x86_64.AppImage
+              # The update key packed into the AppImage, for the release job,
+              # which checks the signature against it without running the AppImage.
+              cp build/appimage/AppDir/share/voxmasq/appimage/update-signing-key.asc dist/appimage/
+              chown -R "$(stat -c %u:%g /workspace)" build dist
+            '
+          ls -l dist/appimage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage
+          path: |
+            dist/appimage/*.AppImage
+            dist/appimage/update-signing-key.asc
+          if-no-files-found: error
+
+  # Only a pushed v* tag reaches this job. The signing key is a secret of the
+  # release environment, which only allows v* tags, so a workflow changed in a
+  # pull request cannot read it.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage
+          path: dist
+      - name: Write and sign the update manifest
+        env:
+          SIGNING_KEY: ${{ secrets.VOXMASQ_RELEASE_SIGNING_KEY }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [ -n "$SIGNING_KEY" ] || {
+            echo "::error::the VOXMASQ_RELEASE_SIGNING_KEY secret is not set; see packaging/appimage/README.md"
+            exit 1
+          }
+          cd dist
+          appimage=$(ls Voxmasq-*-x86_64.AppImage)
+          version=${GITHUB_REF_NAME#v}
+          [ "$appimage" = "Voxmasq-$version-x86_64.AppImage" ] || { echo "::error::unexpected $appimage"; exit 1; }
+          python3 - "$appimage" "$version" "https://github.com/$REPOSITORY/releases/download/$GITHUB_REF_NAME/$appimage" <<'PY'
+          import hashlib, json, sys
+          appimage, version, url = sys.argv[1:]
+          with open(appimage, "rb") as source:
+              digest = hashlib.file_digest(source, "sha256").hexdigest()
+          manifest = {"version": version, "architecture": "x86_64", "appimage_url": url, "sha256": digest}
+          with open("latest-x86_64.json", "w", encoding="utf-8") as target:
+              json.dump(manifest, target, indent=2)
+              target.write("\n")
+          PY
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          gpg --batch --yes --armor --detach-sign --output latest-x86_64.json.sig latest-x86_64.json
+          # The signature must verify against the key the AppImage carries,
+          # which the build job took from its AppDir. The AppImage never runs
+          # here, where the private key is.
+          GNUPGHOME=$(mktemp -d)
+          gpg --batch --quiet --import update-signing-key.asc
+          gpg --batch --verify latest-x86_64.json.sig latest-x86_64.json
+          sha256sum "$appimage" latest-x86_64.json latest-x86_64.json.sig > SHA256SUMS
+          cat latest-x86_64.json SHA256SUMS
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          flags=()
+          prerelease=false
+          # Pre-releases stay off releases/latest, which the updater reads.
+          case $GITHUB_REF_NAME in
+            *a[0-9]* | *b[0-9]* | *rc[0-9]* | *dev[0-9]*) flags=(--prerelease --latest=false) prerelease=true ;;
+          esac
+          files=(Voxmasq-*-x86_64.AppImage latest-x86_64.json latest-x86_64.json.sig SHA256SUMS)
+          # A release made by hand gets the files. One that has them already
+          # keeps them: a rerun fails rather than replace a published update.
+          # A rebuilt AppImage differs, so a release left with only some files
+          # by a failed upload needs them deleted by hand before a rerun.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$prerelease" = true ] &&
+              [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" != true ]; then
+              echo "::error::$GITHUB_REF_NAME is a pre-release version, but its release is not marked as one; stable installations would update to it"
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --verify-tag --generate-notes \
+              --title "Voxmasq ${GITHUB_REF_NAME#v}" "${flags[@]}" --repo "$GITHUB_REPOSITORY"
+          fi

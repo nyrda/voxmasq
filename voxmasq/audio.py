@@ -6,13 +6,16 @@ import sys
 import time
 import wave
 
-from .process import terminate
+from .locations import tool
+from .process import host_environment, terminate
 
 RATE = 16000
 
 
 async def microphones():
-    process = await asyncio.create_subprocess_exec("pw-dump", stdout=asyncio.subprocess.PIPE)
+    process = await asyncio.create_subprocess_exec(
+        tool("pw-dump"), stdout=asyncio.subprocess.PIPE, env=host_environment()
+    )
     try:
         stdout, _ = await asyncio.wait_for(process.communicate(), 5)
     finally:
@@ -92,7 +95,7 @@ async def frames(
             raise ValueError(f"Sample must be mono PCM16 WAV at {sample_rate} Hz")
     else:
         process = await asyncio.create_subprocess_exec(
-            "pw-record",
+            tool("pw-record"),
             "--raw",
             "--rate",
             str(sample_rate),
@@ -106,6 +109,7 @@ async def frames(
             microphone,
             "-",
             stdout=asyncio.subprocess.PIPE,
+            env=host_environment(),
         )
         reader = process.stdout
 

@@ -2,7 +2,8 @@
 
 import asyncio
 
-from .process import terminate
+from .locations import tool
+from .process import host_environment, terminate
 
 
 class Notifications:
@@ -26,7 +27,7 @@ class Notifications:
             process = None
             try:
                 process = await asyncio.create_subprocess_exec(
-                    "notify-send",
+                    tool("notify-send"),
                     "--app-name=Voxmasq",
                     "--icon=audio-input-microphone",
                     "--hint=boolean:suppress-sound:true",
@@ -38,6 +39,7 @@ class Notifications:
                     message,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
+                    env=host_environment(),
                 )
                 stdout, _ = await asyncio.wait_for(process.communicate(), 2)
                 if process.returncode == 0:

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Voxmasq ships as an x86_64 AppImage, built in an Arch container with pinned
+  AnyLinux helpers and verified before release. It bundles Python, the
+  settings app with GTK 4 and libadwaita, the native overlay with Inter's font
+  and the license files of its crates, the Vulkan worker, fontconfig, and the
+  PipeWire, clipboard, and notification tools, and uses the host's graphics
+  drivers and fonts. Opened without arguments, it starts the settings app,
+  which offers to install it for the user without root, showing each step:
+  the runtime in `~/.local/share/voxmasq/runtime`, the `voxmasq` command in
+  `~/.local/bin`, a menu entry, and the user service, all through a stable
+  wrapper. `--install` does the same in a terminal. The installed settings app
+  checks for a release once a day and offers it on Home and in Updates, with
+  its release notes. `--self-update` installs it after checking its signed
+  manifest and SHA-256, and `--uninstall` keeps settings, credentials, and
+  models unless given `--purge`. A `v*` tag publishes the AppImage, its
+  manifest, and the signature to the release.
+- `voxmasq push-to-talk refresh` points the push-to-talk superkey and the
+  instructions' own keys that Voxmasq wrote for another installation at this
+  one, keeping their names, and the AppImage installer runs it. `push-to-talk
+  remove` removes the Voxmasq profile and the superkeys Voxmasq wrote, keeping
+  what was changed in Keymasq or another profile uses.
+- Programs that Voxmasq starts, such as pi, Claude Code, Codex, systemctl, and
+  Keymasq's app, get the user's environment without what the AppImage set for
+  its own Python and GTK. `VOXMASQ_TOOLS_DIR` names a directory of bundled
+  `pw-record`, `pw-dump`, `wl-copy`, and `notify-send`.
+- `scripts/build-native.sh` builds the worker and the overlay without Nix, for
+  `scripts/check-arch.sh` and the AppImage alike.
+
 - Settings saved while the local model is missing apply at once. Before, the
   daemon kept the previous settings until the model was downloaded.
 - The settings app has the pages Correction, Instructions, Vocabulary, and

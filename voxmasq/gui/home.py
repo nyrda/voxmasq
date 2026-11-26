@@ -9,6 +9,7 @@ from gi.repository import Adw
 from .. import models
 from ..backends import BACKENDS
 from . import aio, strings, widgets
+from .appimage import update_status
 from .pushtotalk import PushToTalkDialog
 from .tryit import TryIt
 
@@ -81,7 +82,17 @@ class HomePage(Adw.PreferencesPage):
         self.recognition = widgets.status_row()
         self.correction = widgets.status_row()
         self.push = widgets.status_row()
-        for row in (self.service, self.keymasq, self.recognition, self.correction, self.push):
+        # Only for the installed AppImage, which updates itself.
+        self.updates = widgets.status_row()
+        self.updates.set_visible(False)
+        for row in (
+            self.service,
+            self.keymasq,
+            self.recognition,
+            self.correction,
+            self.push,
+            self.updates,
+        ):
             status.add(row)
         self.busy = False
 
@@ -186,6 +197,25 @@ class HomePage(Adw.PreferencesPage):
             )
 
         self._update_push(store)
+        self._update_updates(store)
+
+    def _update_updates(self, store):
+        shown = update_status(store)
+        self.updates.set_visible(shown is not None)
+        if shown is None:
+            return
+        key, dot, title, subtitle, action = shown
+        buttons = []
+        if action == "update":
+            buttons.append(
+                widgets.button(
+                    strings.UPDATES_OPEN, self.window.show_updates, style="suggested-action"
+                )
+            )
+        elif action == "check":
+            label = strings.UPDATES_RETRY if store.update_error else strings.UPDATES_CHECK
+            buttons.append(widgets.button(label, lambda: aio.spawn(store.check_update())))
+        widgets.set_status(self.updates, key, dot, title, subtitle, buttons)
 
     def _update_push(self, store):
         reachable = bool(store.keymasq and store.keymasq["reachable"])

@@ -7,6 +7,7 @@ import shlex
 import tomllib
 
 import pytest
+import tomlkit
 
 from voxmasq import cli, keymasq
 
@@ -425,3 +426,63 @@ async def test_push_to_talk_set_binds_the_pressed_input(keymasq_config, tmp_path
     assert profile["devices"]["2dc8:6012"]["mapping"] == {
         "a": {"action": "superkey", "superkey_name": "Voxmasq"}
     }
+
+
+def test_moving_installations_points_only_voxmasqs_own_superkeys_at_the_new_one(
+    keymasq_config, monkeypatch
+):
+    # Set up from a loose AppImage, then installed: every key moves to the wrapper.
+    monkeypatch.setenv("VOXMASQ_EXECUTABLE", "/home/user/Downloads/Voxmasq-0.4.0-x86_64.AppImage")
+    back = keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"})
+    profile = keymasq.set_push_to_talk(back)
+    translate = keymasq.set_instruction_key("translate", {"language": "German"}, correction=True)
+    changed = keymasq.set_instruction_key("send")
+    changed.write_text(changed.read_text().replace("stop --wait", "stop"))
+    # Runs the user's own program: theirs, though it looks like Voxmasq's.
+    own = keymasq_config / "superkeys/voxmasq_mine.toml"
+    own.write_text(
+        tomlkit.dumps(keymasq.instruction_superkey("mine", program="/home/user/bin/dictate"))
+    )
+    before = {path: path.read_text() for path in (profile, changed, own)}
+
+    monkeypatch.setenv("VOXMASQ_EXECUTABLE", "/home/user/.local/bin/voxmasq")
+    states = dict(keymasq.refresh_superkeys())
+    push_to_talk = keymasq.superkey_path()
+    assert states == {push_to_talk: "updated", translate: "updated", changed: "kept"}
+    assert superkey_commands(push_to_talk) == [
+        ["/home/user/.local/bin/voxmasq", "start"],
+        ["/home/user/.local/bin/voxmasq", "stop", "--wait"],
+    ]
+    assert superkey_commands(translate)[0] == [
+        "/home/user/.local/bin/voxmasq",
+        "start",
+        "--correction",
+        "--with",
+        "translate:language=German",
+    ]
+    # Names stay, so the profile still binds them, and it is not rewritten.
+    assert {path: path.read_text() for path in before} == before
+    assert keymasq.superkey_state() == "current"
+    assert set(dict(keymasq.refresh_superkeys()).values()) == {"current", "kept"}
+
+
+def test_removing_everything_keeps_what_the_user_changed_or_uses(keymasq_config):
+    back = keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"})
+    profile = keymasq.set_push_to_talk(back)
+    translate = keymasq.set_instruction_key("translate", {"language": "German"})
+    send = keymasq.set_instruction_key("send")
+    # A profile of the user's runs the send key, which goes only with it.
+    desktop = keymasq_config / "profiles/Desktop.toml"
+    desktop.write_text(
+        desktop.read_text()
+        + '[devices."2dc8:6012".mapping.a]\naction = "superkey"\nsuperkey_name = "Voxmasq send"\n'
+    )
+    removed, kept = keymasq.remove_all()
+    assert set(removed) == {profile, keymasq.superkey_path(), translate}
+    assert kept == [send]
+    assert send.exists() and desktop.exists()
+    # A profile changed in Keymasq stays, with every superkey it binds.
+    keymasq.set_push_to_talk(back)
+    profile.write_text(profile.read_text().replace("priority = -1", "priority = 5"))
+    removed, kept = keymasq.remove_all()
+    assert removed == [] and set(kept) == {profile, keymasq.superkey_path(), send}
