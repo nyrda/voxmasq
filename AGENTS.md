@@ -3,15 +3,16 @@
 ## Project
 
 Voxmasq is a Linux streaming dictation app, packaged with Nix or built from
-source with CMake and `python -m build`. It has a `voxmasq`
+source with CMake, Cargo, and `python -m build`. It has a `voxmasq`
 CLI, a GTK 4 and libadwaita settings app run as `voxmasq gui` with a first run,
 and a `voxmasq.service` systemd user service running `voxmasq daemon`.
 Keymasq is required: it delivers the text and runs the push-to-talk key,
 which Voxmasq binds in a Keymasq profile named Voxmasq.
 The daemon captures audio through PipeWire and shows the backend's draft in a
-layer-shell overlay. With correction on (default), nothing is typed while
-recording: pi, Claude Code, or Codex patches the draft, finished sentences while you
-speak and the rest after stop, then the final text is delivered once, copied to
+layer-shell overlay, a small Rust program it starts for each recording. With
+correction on (default), nothing is typed while recording: pi, Claude Code, or
+Codex patches the draft, finished sentences while you speak and the rest after
+stop, then the final text is delivered once, copied to
 the clipboard and pasted or typed through an existing Keymasq session, or
 printed to stdout. Instructions said at the start
 or end wrap the text, change it, or both: "send" adds Keymasq controls, "type"
@@ -95,8 +96,8 @@ for lifecycle and protocol details.
 - `voxmasq/instructions.py`, `voxmasq/defaults/`: the model's prompt sections
   for instructions and edge matching, and the shipped instructions, one file
   each, that make up a missing `instructions.toml`.
-- `voxmasq/indicator.py`, `voxmasq/overlay.py`: overlay process control and the
-  GTK 4 overlay.
+- `voxmasq/indicator.py`: starts an overlay process for each recording and
+  feeds it.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
   and live typing with Backspace patches.
 - `voxmasq/locations.py`, `voxmasq/service.py`: where the worker, the overlay,
@@ -104,6 +105,9 @@ for lifecycle and protocol details.
   `voxmasq service`, which writes the systemd user unit.
 - `native/qwen/`: the Qwen streaming worker and its CMake build, which installs
   it with its libraries into `<prefix>/lib/voxmasq`.
+- `native/overlay/`: the recording overlay, a small Rust layer-shell client
+  that draws on the CPU, built with `cargo build --release --locked` and
+  installed into `<prefix>/lib/voxmasq` with Inter's font beside it.
 - `native/llama.cpp/`: `source.json`, the llama.cpp archive, commit, SHA-256,
   and patch list that CMake and Nix both read, and `patches/`.
 - `pyproject.toml`: the setuptools build of the Python package and its version.
@@ -128,8 +132,11 @@ for lifecycle and protocol details.
 - Work in the current checkout and preserve unrelated local changes.
 - Match surrounding code patterns and keep daemon operations async-friendly.
 - Update behavior docs and examples when user-visible behavior changes.
-- Run Python tools through `nix develop -c`.
-- For code changes, run `nix flake check`, which runs Ruff and pytest.
+- Run Python and Rust tools through `nix develop -c`.
+- For code changes, run `nix flake check`, which runs Ruff and pytest, and
+  the overlay's Rust tests, rustfmt, and clippy. While working on the overlay,
+  run `cargo test`, `cargo clippy -- -D warnings`, and `cargo fmt --check` in
+  `native/overlay` through `nix develop -c`.
   For packaging or native changes, also run `nix build . .#api .#qwen-cuda`
   and `scripts/check-arch.sh`, the build without Nix.
 - Nix is one packaging method. Keep the app working without it: runtime

@@ -170,7 +170,6 @@ ENGINES = {
 }
 # OpenAI service tiers, for pi's OpenAI providers and Codex.
 SPEEDS = ("standard", "fast", "ultrafast")
-OVERLAY_STYLES = ("pill", "wave", "orb", "caption")
 INSERT_MODES = ("paste", "type", "clipboard")
 KEYMASQ_FIELDS = {
     "ordered": bool,
@@ -191,7 +190,13 @@ CORRECTION_FIELDS = {
     "speed": str,
     "timeout_seconds": int,
 }
-OVERLAY_FIELDS = {"enabled": bool, "style": str, "position": str, "margin": int}
+OVERLAY_FIELDS = {
+    "enabled": bool,
+    "position": str,
+    "margin": int,
+    # No longer used: the overlay has one style. Older files still load.
+    "style": str,
+}
 # The defaults of each settings table; `voxmasq settings` prints them. The correction
 # command, model, and reasoning level default by engine, and the Keymasq socket by session.
 DEFAULTS = {
@@ -206,7 +211,7 @@ DEFAULTS = {
     },
     "notifications": {"enabled": True},
     "correction": {"enabled": True, "engine": "pi", "speed": "fast", "timeout_seconds": 20},
-    "overlay": {"enabled": True, "style": "pill", "position": "bottom", "margin": 48},
+    "overlay": {"enabled": True, "position": "bottom", "margin": 48},
 }
 INSTRUCTION_FIELDS = {
     "say": list,
@@ -431,7 +436,7 @@ class Config:
         """Effective overlay settings, or None when disabled."""
         if not self.value("overlay", "enabled"):
             return None
-        return {key: self.value("overlay", key) for key in ("style", "position", "margin")}
+        return {key: self.value("overlay", key) for key in ("position", "margin")}
 
     def keymasq_socket(self):
         return Path(
@@ -516,8 +521,6 @@ class Config:
         if not 1 <= self.value("correction", "timeout_seconds") <= 300:
             raise ValueError("correction.timeout_seconds must be between 1 and 300")
         check_table("overlay", self.overlay, OVERLAY_FIELDS)
-        if self.value("overlay", "style") not in OVERLAY_STYLES:
-            raise ValueError(f"overlay.style must be one of {', '.join(OVERLAY_STYLES)}")
         if self.value("overlay", "position") not in {"top", "bottom"}:
             raise ValueError("overlay.position must be top or bottom")
         self.validate_instructions()

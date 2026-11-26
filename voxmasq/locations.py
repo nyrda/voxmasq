@@ -2,8 +2,9 @@
 
 Each lookup takes its environment variable first, which packaging wrappers and
 tests set, then the install layout, then PATH. Packages install the Qwen worker
-with its libraries in `<prefix>/lib/voxmasq`, a directory of its own, and the
-Python package anywhere the interpreter finds it.
+with its libraries, and the overlay with its font, in `<prefix>/lib/voxmasq`, a
+directory of their own, and the Python package anywhere the interpreter finds
+it.
 """
 
 import ctypes.util
@@ -15,12 +16,13 @@ import sys
 from pathlib import Path
 
 WORKER = "qwen-live-worker"
+OVERLAY = "voxmasq-overlay"
 # Relative to an install prefix, as VOXMASQ_PRIVATE_DIR in native/qwen/CMakeLists.txt.
 PRIVATE_DIR = Path("lib/voxmasq")
 
 
 def prefixes():
-    """Install prefixes to search for the worker, the Python package's own first."""
+    """Install prefixes to search for Voxmasq's programs, the Python package's own first."""
     package = Path(__file__).resolve().parent
     found = []
     # <prefix>/lib/pythonX.Y/site-packages/voxmasq, or lib/python3/dist-packages.
@@ -30,15 +32,21 @@ def prefixes():
     return list(dict.fromkeys(found))
 
 
-def qwen_worker():
-    """The Qwen worker's path, or None when qwen-local is not installed."""
-    if path := os.environ.get("VOXMASQ_QWEN_WORKER"):
+def find(name, variable):
+    """One of Voxmasq's programs: the variable's path, then the private
+    directory of each prefix, then PATH, or None when none is installed."""
+    if path := os.environ.get(variable):
         return path
     for prefix in prefixes():
-        path = prefix / PRIVATE_DIR / WORKER
+        path = prefix / PRIVATE_DIR / name
         if os.access(path, os.X_OK) and path.is_file():
             return str(path)
-    return shutil.which(WORKER)
+    return shutil.which(name)
+
+
+def qwen_worker():
+    """The Qwen worker's path, or None when qwen-local is not installed."""
+    return find(WORKER, "VOXMASQ_QWEN_WORKER")
 
 
 def default_backend():
@@ -48,21 +56,9 @@ def default_backend():
     return "qwen-local" if qwen_worker() else "voxtral-api"
 
 
-def overlay_command():
-    """The command that runs the overlay: the same interpreter and package by default."""
-    if path := os.environ.get("VOXMASQ_OVERLAY"):
-        return [path]
-    return [sys.executable, "-m", "voxmasq.overlay"]
-
-
-def overlay_installed():
-    """Whether the overlay can start, without loading GTK."""
-    if path := os.environ.get("VOXMASQ_OVERLAY"):
-        return shutil.which(path) is not None
-    return (
-        importlib.util.find_spec("gi") is not None
-        and ctypes.util.find_library("gtk4-layer-shell") is not None
-    )
+def overlay():
+    """The overlay's path, or None when it is not installed."""
+    return find(OVERLAY, "VOXMASQ_OVERLAY")
 
 
 def gui_command():

@@ -115,10 +115,22 @@ async def test_repeated_start_and_stop_no_surprise_recording(app, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_stop_before_start_task_runs_is_safe(app):
+    shown = []
+
+    class Overlay:
+        failed = False
+        lost = False
+
+        def show(self, state, message=""):
+            shown.append(state)
+
+    app.indicator = Overlay()
     await app.command({"command": "start"})
     response = await app.command({"command": "stop"})
     assert response["state"] == "idle"
     assert app.active.done()
+    # The overlay that showed Starting closes too.
+    assert shown == ["connecting", "hidden"]
 
 
 @pytest.mark.asyncio
@@ -208,6 +220,7 @@ async def test_overlay_replaces_notifications_and_reports_outcome(
 
     class Overlay:
         failed = False
+        lost = False
 
         def show(self, state, message=""):
             shown.append((state, message))
@@ -512,7 +525,8 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
         await until(lambda: "share the phrase" in shown[-1])
         file.write_text('[guild]\nsay = ["clan chat"]\nbefore = "x"\n')
         await until(lambda: instructions()["guild"]["say"] == ["clan chat"])
-        assert app.snapshot()["reload"]["ok"]
+        # The outcome is noted after the instructions apply and the vocabulary is read.
+        await until(lambda: app.snapshot()["reload"]["ok"])
         # Each recording reads the vocabulary, but a broken one is reported when saved.
         (tmp_path / "vocabulary.toml").write_text("terms = [")
         await until(lambda: shown[-1].startswith("Vocabulary not loaded"))
@@ -536,6 +550,8 @@ async def test_saved_settings_apply_without_restart(tmp_path, watching):
         # A correction change leaves the backend, and a model it loaded, alone.
         app.path.write_text(text + '\n[correction]\nengine = "claude"\ntimeout_seconds = 30\n')
         await until(lambda: app.config.value("correction", "timeout_seconds") == 30)
+        # The notice follows once the vocabulary is read too.
+        await until(lambda: shown)
         assert app.backend is backend and shown == ["Settings loaded"]
         # An invalid file keeps the settings in use.
         app.path.write_text("backend = [")

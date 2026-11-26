@@ -14,9 +14,6 @@ keywords = ["dictation", "speech-to-text", "linux", "wayland", "qwen", "voxtral"
 dependencies = ["websockets", "tomlkit"]
 
 [project.optional-dependencies]
-# The recording overlay, which also needs GTK 4 and gtk4-layer-shell with their
-# GObject introspection data from the system.
-overlay = ["PyGObject", "pycairo"]
 # The settings app, `voxmasq gui`, which also needs GTK 4 and libadwaita 1.7 or newer
 # with their GObject introspection data from the system.
 gui = ["PyGObject>=3.50"]

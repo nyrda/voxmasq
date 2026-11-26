@@ -73,6 +73,5 @@ timeout_seconds = 20 # 1-300; on timeout, chunks not yet corrected are delivered
 # Recording overlay; needs a compositor with wlr-layer-shell (not GNOME).
 [overlay]
 enabled = true
-style = "pill" # pill, wave, orb, or caption
 position = "bottom" # or top
 margin = 48 # pixels from the screen edge

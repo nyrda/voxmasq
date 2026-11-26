@@ -62,17 +62,15 @@
             doCheck = false;
             pythonImportsCheck = [ "voxmasq" ];
           };
-          # The recording overlay runs as its own GTK process.
-          overlayPython = pkgs.python3.withPackages (p: [
-            p.pygobject3
-            p.pycairo
-          ]);
-          # So does the settings app, which also uses the package's dependencies.
+          # The settings app runs as its own GTK process, with the package's
+          # dependencies.
           guiPython = pkgs.python3.withPackages (p: [
             p.pygobject3
             p.websockets
             p.tomlkit
           ]);
+          # The recording overlay, started by the daemon for each recording.
+          overlay = pkgs.callPackage ./packaging/nix/overlay.nix { inherit version; };
           # qwen-local, the default: the llama.cpp worker on Vulkan. Voxmasq
           # downloads the Qwen3-ASR models itself, with `voxmasq model download`.
           qwenRuntime = pkgs.callPackage ./packaging/nix/qwen.nix { };
@@ -101,10 +99,9 @@
               ];
               buildInputs = [
                 pkgs.gtk4
-                pkgs.gtk4-layer-shell
                 pkgs.libadwaita
               ];
-              # Only the overlay and the settings app need the GTK environment.
+              # Only the settings app needs the GTK environment.
               dontWrapGApps = true;
               installPhase = ''
                 mkdir -p $out/bin $out/share/doc/voxmasq $out/share/systemd/user
@@ -124,7 +121,7 @@
                 # environment can override. The API package stays on voxtral-api
                 # even where another install's worker is found.
                 makeWrapper ${app}/bin/voxmasq $out/bin/voxmasq \
-                  --set-default VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
+                  --set-default VOXMASQ_OVERLAY ${overlay}/${overlay.program} \
                   --set-default VOXMASQ_GUI $out/bin/voxmasq-gui \
                   ${
                     if withQwen then
@@ -144,13 +141,6 @@
                       pkgs.wl-clipboard
                     ]
                   }
-                # gtk4-layer-shell must load before libwayland-client. The overlay
-                # loads it by name, which a Nix store library is not found by, so
-                # the wrapper preloads it.
-                makeWrapper ${overlayPython}/bin/python $out/bin/voxmasq-overlay \
-                  --add-flags '-m voxmasq.overlay' \
-                  --prefix PYTHONPATH : ${app}/${pkgs.python3.sitePackages} \
-                  --prefix LD_PRELOAD : ${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so
                 # `voxmasq gui` runs the settings app with Python's GTK bindings,
                 # from the environment the voxmasq wrapper set.
                 makeWrapper ${guiPython}/bin/python $out/bin/voxmasq-gui \
@@ -166,7 +156,6 @@
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
               '';
               postFixup = ''
-                wrapProgram $out/bin/voxmasq-overlay "''${gappsWrapperArgs[@]}"
                 wrapProgram $out/bin/voxmasq-gui "''${gappsWrapperArgs[@]}"
               '';
               meta = {
@@ -182,6 +171,7 @@
           voxmasq = package { };
           qwen-cuda = package { qwen = qwenCudaRuntime; };
           api = package { withQwen = false; };
+          inherit overlay;
           qwen-runtime = qwenRuntime;
           qwen-cuda-runtime = qwenCudaRuntime;
           sample = pkgs.callPackage ./packaging/nix/sample.nix { };
@@ -205,20 +195,26 @@
                 p.pytest
                 p.pytest-asyncio
                 p.pygobject3
-                p.pycairo
               ]))
               pkgs.ruff
               pkgs.nixfmt
               pkgs.pipewire
+              # The overlay in native/overlay.
+              pkgs.cargo
+              pkgs.rustc
+              pkgs.clippy
+              pkgs.rustfmt
             ];
-            # The settings app and the overlay find GTK 4, libadwaita, and
-            # gtk4-layer-shell through their introspection data.
+            # The settings app finds GTK 4 and libadwaita through their
+            # introspection data.
             nativeBuildInputs = [ pkgs.gobject-introspection ];
             buildInputs = [
               pkgs.gtk4
               pkgs.libadwaita
-              pkgs.gtk4-layer-shell
             ];
+            # A cargo build has no font beside it, and NixOS has no fontconfig
+            # on the loader's path.
+            VOXMASQ_OVERLAY_FONT = "${pkgs.inter}/share/fonts/truetype/InterVariable.ttf";
           };
         }
       );
@@ -253,6 +249,18 @@
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out
               '';
+          # The overlay's Rust tests run in its build. This adds rustfmt and clippy.
+          overlay = self.packages.${system}.overlay.overrideAttrs (old: {
+            pname = "voxmasq-overlay-lint";
+            nativeBuildInputs = old.nativeBuildInputs ++ [
+              pkgs.clippy
+              pkgs.rustfmt
+            ];
+            postCheck = ''
+              cargo fmt --check
+              cargo clippy --offline --locked --all-targets -- -D warnings
+            '';
+          });
           # Evaluates the NixOS and Home Manager modules without building the
           # package: each runs the default package's voxmasq as the user service.
           modules =

@@ -194,17 +194,21 @@ Finishing instead.
   `systemctl --user import-environment WAYLAND_DISPLAY`, or have your
   compositor run `dbus-update-activation-environment --systemd WAYLAND_DISPLAY`
   at login, then restart the service.
-- `checks.overlay` is false: PyGObject or gtk4-layer-shell is missing for the
-  Python that runs `voxmasq`, or `VOXMASQ_OVERLAY` names a missing program.
-  Install them, `python-gobject` and `gtk4-layer-shell` on Arch, or use the
-  Nix package, which brings its own.
-- The overlay appears as an ordinary window: gtk4-layer-shell loaded after
-  `libwayland-client`. The overlay loads it first by name,
-  `libgtk4-layer-shell.so.0`, so check that the library is on the loader's
-  path.
+- `checks.overlay` is false: `voxmasq-overlay` is not in `lib/voxmasq` under
+  Voxmasq's prefix or on `PATH`, or `VOXMASQ_OVERLAY` names a missing program.
+  Install it as in [from source](../README.md#from-source), or use the Nix
+  package, which brings its own.
+- The service log says `voxmasq-overlay: no font`: Inter is neither beside the
+  program nor found through fontconfig, and fontconfig finds no sans-serif
+  font. Install Inter, `inter-font` on Arch, or `fontconfig` and any font.
+- Chinese, Japanese, or other characters show as boxes or not at all:
+  fontconfig is missing, `libfontconfig.so.1` on the loader's path, or no
+  installed font has them.
 - `enabled = false` under `[overlay]`.
 
-When the overlay fails to start once, the daemon stops trying until it restarts.
+When the overlay fails to start or exits with an error once, the daemon stops
+trying until it restarts or the overlay settings change, and logs
+`Voxmasq: overlay failed; notifications take over`.
 
 ## Busy, finishing, or demo lock
 

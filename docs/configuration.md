@@ -163,18 +163,20 @@ have, for every key, and for cost and privacy. Test it with
 ```toml
 [overlay]
 enabled = true
-style = "pill" # pill, wave, orb, or caption
 position = "bottom" # or top
 margin = 48 # pixels from the screen edge
 ```
 
-The overlay runs as a separate process, started on the first recording. It
-needs PyGObject, GTK 4, and gtk4-layer-shell, which the Nix packages include
-and other installs take from the system. It needs a compositor with wlr-layer-shell, such as Hyprland, Sway,
-niri, or KDE; GNOME does not support it. On Hyprland, add
-`layerrule = blur, voxmasq` for a blurred background. Preview a style without
-recording with `voxmasq overlay --style wave`. If the overlay cannot start,
-dictation continues without it.
+The overlay is a small native `voxmasq-overlay` process that runs only while
+a recording is on screen: it starts with the recording and exits once the
+result has faded out. It draws its text in Inter, which the Nix packages
+include and other installs take from the system's Inter package. It needs a
+compositor with wlr-layer-shell, such as Hyprland, Sway, niri, or KDE. GNOME
+does not support it. On Hyprland, add `layerrule = blur, voxmasq` for a
+blurred background. Preview it without recording with `voxmasq overlay`. If
+the overlay cannot start, dictation continues without it and notifications
+take over. Older configuration files with a `style` key still load, and the
+key is ignored.
 
 ## Notifications
 

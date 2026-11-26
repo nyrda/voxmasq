@@ -483,7 +483,7 @@ configured tools, a supported GPU (`gpu`) when `qwen-local` is selected, the str
 `vercel-api`, and the
 Keymasq connection when that output is selected. It also checks that the
 correction engine's command is on `PATH` (`correction`) and the overlay can
-start (`overlay`), with PyGObject and gtk4-layer-shell installed, when those are enabled, and that `wl-copy` is on
+start (`overlay`), meaning `voxmasq-overlay` is found, when those are enabled, and that `wl-copy` is on
 `PATH` (`wl-copy`) when correction delivers to Keymasq output. With correction
 on and `insert = "clipboard"`, it skips the Keymasq connection check. Doctor always prints its JSON
 report, even on failure; a nonzero status means something failed and the
@@ -500,7 +500,7 @@ voxmasq correct "translate to German I'll be there at five"
 voxmasq correct --with translate:language=French "I'll be there at five"
 voxmasq correct --json "the draft to fix"
 voxmasq overlay
-voxmasq overlay --style caption --state correcting
+voxmasq overlay --state correcting
 ```
 
 `correct TEXT` runs the configured correction pass on one draft, as if it were
@@ -523,8 +523,7 @@ correction failed or a spoken prompt was not applied. The text is still
 printed. It sends the text to the engine's provider.
 
 `overlay` previews the overlay with synthetic speech and levels, without a
-microphone or daemon. `--style` selects `pill`, `wave`, `orb`, or `caption`,
-defaulting to the configured style. `--state` holds one of `recording`,
+microphone or daemon, at the configured position and margin. `--state` holds one of `recording`,
 `correcting`, `done`, or `error`; without it the preview loops through
 recording, correcting, and done. Press Ctrl+C to close it. It needs a Wayland
 compositor with wlr-layer-shell and says so when that is missing.

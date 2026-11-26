@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Builds and checks Voxmasq without Nix in a plain Arch Linux container: the
-# worker with CMake from the pinned llama.cpp, the wheel with `python -m build`,
-# both installed into /usr as a distribution package would, then the CLI, the
-# install layout, the pytest suite against the installed package, and the
-# worker's GPU check, which fails cleanly without a GPU.
+# worker with CMake from the pinned llama.cpp, the overlay with Cargo from its
+# lock file, offline after a fetch, and the wheel with `python -m build`, all
+# installed into /usr as a distribution package would. Then it checks the CLI,
+# the install layout, the overlay's Rust tests, libraries, and font lookup, the
+# pytest suite against the installed package, and the worker's GPU check,
+# which fails cleanly without a GPU.
 #
 #   scripts/check-arch.sh            # run every check in a new container
 #   scripts/check-arch.sh --overlay  # then show the overlay on this Wayland desktop
 #                                    # for 20 seconds; `hyprctl layers` lists it
 #
-# Needs podman and network access for the Arch packages and llama.cpp.
+# Needs podman and network access for the Arch packages, llama.cpp, and the
+# overlay's crates.
 set -euo pipefail
 
 if [[ ${1:-} != --inside ]]; then
@@ -30,8 +33,8 @@ step "Install the build and runtime dependencies"
 pacman -Syu --noconfirm --needed \
   base-devel cmake ninja shaderc spirv-headers vulkan-headers vulkan-icd-loader \
   python python-build python-installer python-setuptools python-wheel \
-  python-websockets python-tomlkit python-gobject python-cairo gtk4 gtk4-layer-shell \
-  libadwaita desktop-file-utils appstream \
+  python-websockets python-tomlkit python-gobject gtk4 libadwaita \
+  desktop-file-utils appstream rust inter-font fontconfig \
   pipewire libnotify wl-clipboard python-pytest python-pytest-asyncio >/dev/null
 
 build=/build
@@ -39,7 +42,8 @@ rm -rf "$build"
 mkdir -p "$build"
 # The source without build results or caches.
 tar -C /src --exclude=./result\* --exclude=__pycache__ --exclude=.pytest_cache \
-  --exclude=.ruff_cache --exclude=./build -cf - . | tar -C "$build" -xf -
+  --exclude=.ruff_cache --exclude=./build --exclude=./native/overlay/target \
+  -cf - . | tar -C "$build" -xf -
 cd "$build"
 
 step "Build the worker with CMake from the pinned llama.cpp"
@@ -47,6 +51,18 @@ cmake -S native/qwen -B worker -G Ninja -DCMAKE_INSTALL_PREFIX=/usr \
   -DGGML_NATIVE=OFF -DGGML_VULKAN=ON
 cmake --build worker
 cmake --install worker --component worker
+
+step "Build and test the overlay with Cargo, offline after fetching its crates"
+(
+  cd native/overlay
+  cargo fetch --locked
+  export CARGO_NET_OFFLINE=true
+  cargo build --release --frozen
+  # Nothing is beside the test binary, so Inter comes from inter-font through
+  # fontconfig.
+  cargo test --release --frozen
+)
+install -Dm755 native/overlay/target/release/voxmasq-overlay -t /usr/lib/voxmasq
 
 step "Build and install the wheel"
 python -m build --wheel --no-isolation --outdir dist .
@@ -81,9 +97,10 @@ if compgen -G '/usr/lib/libllama*' >/dev/null || compgen -G '/usr/lib/libggml*' 
   echo "worker libraries leaked into /usr/lib" >&2
   exit 1
 fi
-# Every ELF file finds its libraries beside itself, with no build path.
+# Every ELF file of the worker finds its libraries beside itself, with no
+# build path. The overlay links no libraries of its own, see below.
 for file in "$private"/*; do
-  [[ -L $file ]] && continue
+  [[ -L $file || $file == */voxmasq-overlay ]] && continue
   runpath=$(readelf -d "$file" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p;s/.*(RPATH).*\[\(.*\)\]/\1/p')
   [[ $runpath == '$ORIGIN' ]] || { echo "$file has RUNPATH '$runpath'" >&2; exit 1; }
 done
@@ -98,13 +115,55 @@ python - <<'EOF'
 from voxmasq import locations
 assert locations.qwen_worker() == "/usr/lib/voxmasq/qwen-live-worker", locations.qwen_worker()
 assert locations.default_backend() == "qwen-local"
-assert locations.overlay_installed()
+assert locations.overlay() == "/usr/lib/voxmasq/voxmasq-overlay", locations.overlay()
 assert locations.gui_installed()
-print("worker", locations.qwen_worker(), "| default", locations.default_backend())
+print("worker", locations.qwen_worker(), "| overlay", locations.overlay(),
+      "| default", locations.default_backend())
 EOF
 # The settings app's widgets load with GTK 4 and libadwaita, without a display.
 python -c 'import voxmasq.gui.window'
 voxmasq gui --help >/dev/null
+
+step "The overlay links only the C library"
+overlay=$private/voxmasq-overlay
+needed=$(readelf -d "$overlay" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+echo $needed
+for library in $needed; do
+  [[ $library =~ ^(libc|libm|libgcc_s|ld-linux-x86-64)\.so ]] \
+    || { echo "the overlay links $library" >&2; exit 1; }
+done
+
+step "The overlay's font, through fontconfig and from beside the program"
+# With nothing beside it, the overlay loads fontconfig, which finds inter-font.
+LD_DEBUG=libs "$overlay" --render /tmp/fontconfig.png 2>/tmp/fontconfig.log
+grep -q 'calling init: .*libfontconfig' /tmp/fontconfig.log \
+  || { echo "the overlay did not load fontconfig" >&2; exit 1; }
+# With Inter beside it, as Nix and the AppImage install it, it loads no fontconfig.
+mkdir /tmp/beside
+cp "$overlay" /tmp/beside/
+ln -s /usr/share/fonts/inter/InterVariable.ttf /tmp/beside/InterVariable.ttf
+LD_DEBUG=libs /tmp/beside/voxmasq-overlay --render /tmp/beside.png 2>/tmp/beside.log
+if grep -q libfontconfig /tmp/beside.log; then
+  echo "the overlay loaded fontconfig with Inter beside it" >&2
+  exit 1
+fi
+# Both drew with the same font.
+cmp /tmp/fontconfig.png /tmp/beside.png
+# Without a font or a Wayland display it fails with a message, which hands the
+# daemon over to notifications.
+for missing in font display; do
+  set +e
+  if [[ $missing == font ]]; then
+    output=$(VOXMASQ_OVERLAY_FONT=/nonexistent "$overlay" --render /tmp/none.png 2>&1)
+  else
+    output=$(env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=/tmp "$overlay" </dev/null 2>&1)
+  fi
+  code=$?
+  set -e
+  echo "$output"
+  [[ $code == 1 && $output == voxmasq-overlay:* ]] \
+    || { echo "unexpected overlay exit $code without a $missing" >&2; exit 1; }
+done
 
 step "The GPU check without a GPU, from the installed and a moved directory"
 for worker in "$private/qwen-live-worker" /tmp/moved/qwen-live-worker; do
@@ -135,8 +194,7 @@ runuser -u tester -- python -m pytest -q -p no:cacheprovider tests
 
 if [[ $CHECK_OVERLAY == --overlay ]]; then
   step "The overlay on the host's Wayland desktop, for 20 seconds"
-  # No GPU in the container: GTK draws with cairo.
-  GSK_RENDERER=cairo timeout 20 voxmasq overlay --style wave || [[ $? == 124 ]]
+  timeout 20 voxmasq overlay || [[ $? == 124 ]]
 fi
 
 step "All checks passed"
