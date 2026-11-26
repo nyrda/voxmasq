@@ -550,6 +550,8 @@ async def test_saved_settings_apply_without_restart(tmp_path, watching):
         # A correction change leaves the backend, and a model it loaded, alone.
         app.path.write_text(text + '\n[correction]\nengine = "claude"\ntimeout_seconds = 30\n')
         await until(lambda: app.config.value("correction", "timeout_seconds") == 30)
+        # The notice follows once the vocabulary is read too.
+        await until(lambda: shown)
         assert app.backend is backend and shown == ["Settings loaded"]
         # An invalid file keeps the settings in use.
         app.path.write_text("backend = [")
