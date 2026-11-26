@@ -12,8 +12,9 @@ llama.cpp libraries and ggml backends and the overlay into `/usr/lib/voxmasq`,
 the user unit as `/usr/lib/systemd/user/voxmasq.service`, the desktop entry,
 AppStream data, and icons, and the licenses in
 `/usr/share/licenses/PKGNAME`: Voxmasq's, llama.cpp's and those of the code
-it vendors, the model license notes, and one folder per Rust crate with
-`crates/crates.tsv` listing them all. The unit and the desktop entry run
+it vendors, the model license notes, the Rust standard library's copyright
+report, and one folder per Rust crate with `crates/crates.tsv` listing them
+all. The unit and the desktop entry run
 `/usr/bin/voxmasq`. Neither package ships Inter's font file. The overlay finds
 `inter-font` through fontconfig.
 
@@ -45,7 +46,9 @@ them and checked like the source package.
 ## Build and test locally
 
 makepkg uses a source file it finds beside the PKGBUILD instead of
-downloading it, so local builds need no tag or release. On Arch, as a user
+downloading it, so local builds need no tag or release. `aur.sh` keeps each
+package's sources, build, and package in its own folder, whatever
+`makepkg.conf` sets. On Arch, as a user
 with sudo:
 
 ```sh

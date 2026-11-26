@@ -137,6 +137,21 @@ package() {
   for header in miniaudio stb sheredom; do
     [[ -s $licenses/llama.cpp/vendor/$header/LICENSE ]] || return 1
   done
+  # The Rust standard library, also linked into the overlay: Arch's rust
+  # package has its copyright report, and the license texts unless pacman
+  # skips documentation, a rustup toolchain the notices in its sysroot.
+  local rust=/usr/share/licenses/rust/COPYRIGHT-library.html.rustc sysroot
+  sysroot=$(rustc --print sysroot)
+  if [[ -f $rust ]]; then
+    install -Dm644 "$rust" "$licenses/rust/COPYRIGHT-library.html"
+    if compgen -G '/usr/share/doc/rustc/licenses/*.txt' >/dev/null; then
+      install -Dm644 /usr/share/doc/rustc/licenses/*.txt -t "$licenses/rust/licenses"
+    fi
+  elif [[ -f $sysroot/share/doc/rust/COPYRIGHT ]]; then
+    install -Dm644 "$sysroot"/share/doc/rust/{COPYRIGHT,LICENSE-APACHE,LICENSE-MIT} -t "$licenses/rust"
+  else
+    warning "No license notices of the Rust standard library found"
+  fi
   # The crates linked into the overlay.
   (cd native/overlay && _cargo metadata --format-version 1 --frozen \
     --filter-platform "$(rustc -vV | sed -n 's/^host: //p')") \

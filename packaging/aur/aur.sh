@@ -33,6 +33,15 @@ aur=${AUR_URL:-ssh://aur@aur.archlinux.org}
 aur_read=${AUR_READ_URL:-https://aur.archlinux.org}
 
 step() { printf '\n== %s\n' "$*"; }
+
+# makepkg in DIRECTORY, with its sources, build, and package there whatever
+# makepkg.conf says, so nothing comes from or goes to a shared cache.
+makepkg_in() {
+  local directory=$1
+  shift
+  (cd "$directory" && BUILDDIR=$(dirname "$directory") SRCDEST=$directory PKGDEST=$directory \
+    SRCPKGDEST=$directory "$@")
+}
 die() { echo "aur.sh: $*" >&2; exit 1; }
 
 version() {
@@ -90,7 +99,8 @@ build() {
   # makepkg takes a source file of the same name from beside the PKGBUILD.
   cp "$tarball" "$work/voxmasq/"
   local start=$SECONDS
-  (cd "$work/voxmasq" && updpkgsums && makepkg --force --noconfirm "$@")
+  makepkg_in "$work/voxmasq" updpkgsums
+  makepkg_in "$work/voxmasq" makepkg --force --noconfirm "$@"
   echo "Built voxmasq in $((SECONDS - start)) s"
 
   step "Make the release assets from it"
@@ -111,7 +121,8 @@ build() {
   stage voxmasq-bin "$work/voxmasq-bin"
   cp "$out/$wheel" "$out/$native.tar.zst" "$work/voxmasq-bin/"
   start=$SECONDS
-  (cd "$work/voxmasq-bin" && updpkgsums && makepkg --force --noconfirm "$@")
+  makepkg_in "$work/voxmasq-bin" updpkgsums
+  makepkg_in "$work/voxmasq-bin" makepkg --force --noconfirm "$@"
   echo "Built voxmasq-bin in $((SECONDS - start)) s"
 
   step "namcap"
@@ -221,7 +232,8 @@ tree() {
     local pinned filled i
     mapfile -t pinned < <(field "$out/$package/PKGBUILD" sha256sums \
       && field "$out/$package/PKGBUILD" sha256sums_x86_64)
-    (cd "$out/$package" && updpkgsums && makepkg --printsrcinfo >.SRCINFO)
+    makepkg_in "$out/$package" updpkgsums
+    makepkg_in "$out/$package" makepkg --printsrcinfo >"$out/$package/.SRCINFO"
     # Only the checksums left out are filled in. A pinned one must still hold.
     mapfile -t filled < <(field "$out/$package/PKGBUILD" sha256sums \
       && field "$out/$package/PKGBUILD" sha256sums_x86_64)
