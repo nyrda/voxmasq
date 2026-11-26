@@ -1,10 +1,10 @@
 """Transcription: the microphone, with its level, and where speech is transcribed.
 
 The microphone comes first, with a meter that shows its level while the page
-shows in the focused window and no dictation runs, so the user sees it hears
-them. Picking a local setup whose model is installed selects it at once;
-otherwise the model downloads first and the setup is selected when it is
-installed, as `voxmasq model use` does. Picking a provider without a key opens
+shows, the app has the focus, and no dictation runs, so the user sees it hears
+them. The meter keeps its place while it rests, so nothing below it moves.
+Picking a local setup whose model is installed selects it at once; otherwise
+the model downloads first and the setup is selected when it is installed, as `voxmasq model use` does. Picking a provider without a key opens
 its setup. Every choice names its model, and providers link to their console
 and to their section in the docs.
 """
@@ -17,7 +17,7 @@ from gi.repository import Adw, Gio, Gtk
 
 from .. import doclinks, models
 from ..audio import levels, microphones
-from ..backends import BACKENDS, model_name, vercel
+from ..backends import BACKENDS, vercel
 from ..locations import qwen_worker
 from . import aio, strings, widgets
 from .keydialog import KeyDialog
@@ -130,10 +130,9 @@ def microphone_shown(sources, current):
     return found["description"], found["detail"]
 
 
-def provider_subtitle(name, store, names=None):
+def provider_subtitle(name, store):
     """The provider's model and whether it has a key."""
-    config = store.config
-    model = model_name(name, config.options(name) if config is not None else None, names)
+    model = store.model_name(name)
     if store.keys.get(name):
         return strings.PROVIDER_KEY_SAVED.format(model=model)
     return strings.PROVIDER_NO_KEY.format(model=model)
@@ -164,8 +163,10 @@ class MicrophoneRow(Adw.PreferencesRow):
         self.subtitle.set_visible(False)
         texts.append(self.title)
         texts.append(self.subtitle)
-        self.meter = Gtk.LevelBar(min_value=0, max_value=1, margin_top=6, visible=False)
+        # Always shown, so the rows below never move; empty and dimmed while it rests.
+        self.meter = Gtk.LevelBar(min_value=0, max_value=1, margin_top=6)
         self.meter.add_css_class("microphone-level")
+        self.rest()
         # One colour, without the default's warning and full offsets.
         for name in ("low", "high", "full"):
             self.meter.remove_offset_value(name)
@@ -179,6 +180,14 @@ class MicrophoneRow(Adw.PreferencesRow):
         self.title.set_label(title)
         self.subtitle.set_label(subtitle or "")
         self.subtitle.set_visible(bool(subtitle))
+
+    def level(self, value):
+        self.meter.set_value(value)
+        self.meter.remove_css_class("resting")
+
+    def rest(self):
+        self.meter.set_value(0)
+        self.meter.add_css_class("resting")
 
 
 class TranscriptionPage(Adw.PreferencesPage):
@@ -199,7 +208,7 @@ class TranscriptionPage(Adw.PreferencesPage):
         self.meter_target = None
         self.meter_task = None
         self.meter_failed = set()
-        self.watched = None
+        self.focus = widgets.AppFocus(self, self._meter)
 
         local = described_group(
             strings.LOCAL_GROUP, strings.LOCAL_ABOUT, (strings.LOCAL_DOCS, doclinks.LOCAL_MODELS)
@@ -226,8 +235,6 @@ class TranscriptionPage(Adw.PreferencesPage):
         )
         self.add(hosted)
         self.providers = {}
-        # Display names of Vercel AI Gateway's models, from its catalog once read.
-        self.vercel_names = {}
         for name in PROVIDERS:
             row = self._row(BACKENDS[name].provider, lambda n=name: self._pick_provider(n))
             row.action = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
@@ -397,13 +404,6 @@ class TranscriptionPage(Adw.PreferencesPage):
 
     # Vercel AI Gateway's model
 
-    async def _vercel_models(self):
-        """The catalog's streaming models, whose names the row shows too."""
-        found = await aio.blocking(vercel.streaming_models)
-        self.vercel_names.update({model: entry["name"] for model, entry in found.items()})
-        self.update(self.store)
-        return found
-
     def _open_vercel_models(self):
         if self.store.config is None:
             return
@@ -411,7 +411,7 @@ class TranscriptionPage(Adw.PreferencesPage):
 
         async def load():
             try:
-                found = await self._vercel_models()
+                found = await self.store.vercel_models()
             except (OSError, ValueError, LookupError, TypeError, AttributeError) as error:
                 note = strings.PROVIDER_MODELS_FAILED.format(error=aio.message(error))
                 return Loaded([], note, [Item(current, current)])
@@ -433,7 +433,7 @@ class TranscriptionPage(Adw.PreferencesPage):
         ).present(self.window)
 
     def _pick_vercel_model(self, model):
-        name = self.vercel_names.get(model, model)
+        name = self.store.vercel_names.get(model, model)
 
         async def run():
             changes = {"model": model}
@@ -492,38 +492,26 @@ class TranscriptionPage(Adw.PreferencesPage):
 
         aio.spawn(run(), on_error=self._failed)
 
-    # The level meter. It reads only while the page shows in the focused window and
-    # no dictation runs, and hides when the level cannot be read.
+    # The level meter. It reads only while the page shows, the app has the focus, and
+    # no dictation runs, and rests empty and dimmed otherwise and when the level
+    # cannot be read.
 
     def _mapped(self):
         self.meter_failed.clear()
-        root = self.get_root()
-        if root is not None and self.watched is None:
-            self.watched = (root, root.connect("notify::is-active", lambda *_: self._meter()))
+        self.focus.watch()
         aio.spawn(self._load_microphones())
-        config = self.store.config
-        model = config.options("vercel-api")["model"] if config is not None else None
-        default = BACKENDS["vercel-api"].fields["model"].default
-        if model not in (None, default) and model not in self.vercel_names:
-            # A model other than the default is named by the catalog.
-            aio.spawn(self._vercel_models(), on_error=lambda _: None)
         self._meter()
 
     def _unmapped(self):
-        if self.watched is not None:
-            root, handler = self.watched
-            root.disconnect(handler)
-            self.watched = None
+        self.focus.unwatch()
         self._meter()
 
     def _meter(self):
-        root = self.get_root()
         config = self.store.config
         wanted = None
         if (
             self.get_mapped()
-            and root is not None
-            and root.is_active()
+            and self.focus.active
             and config is not None
             and not self.store.dictating
             and config.microphone not in self.meter_failed
@@ -535,7 +523,7 @@ class TranscriptionPage(Adw.PreferencesPage):
             self.meter_task.cancel()
             self.meter_task = None
         self.meter_target = wanted
-        self.microphone.meter.set_visible(False)
+        self.microphone.rest()
         if wanted is not None:
             self.meter_task = aio.spawn(
                 self._read_levels(wanted), on_error=lambda _, m=wanted: self._meter_failed(m)
@@ -545,14 +533,13 @@ class TranscriptionPage(Adw.PreferencesPage):
         shown = 0.0
         async for value in levels(microphone):
             shown = max(value, shown * METER_DECAY)
-            self.microphone.meter.set_value(shown)
-            self.microphone.meter.set_visible(True)
+            self.microphone.level(shown)
 
     def _meter_failed(self, microphone):
         self.meter_failed.add(microphone)
         if self.meter_target == microphone:
             self.meter_task, self.meter_target = None, None
-            self.microphone.meter.set_visible(False)
+            self.microphone.rest()
 
     # Updates
 
@@ -615,7 +602,7 @@ class TranscriptionPage(Adw.PreferencesPage):
                     row.action.append(remove)
         for name, row in self.providers.items():
             row.radio.set_active(current == name)
-            row.set_subtitle(widgets.escape(provider_subtitle(name, store, self.vercel_names)))
+            row.set_subtitle(widgets.escape(provider_subtitle(name, store)))
             has_key = store.keys.get(name, False)
             if row.shown != has_key:
                 row.shown = has_key

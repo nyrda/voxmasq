@@ -75,7 +75,7 @@ def test_each_recording_logs_its_providers(app, capsys):
     app.set_state("idle")
     app.training = True
     app.set_state("recording")
-    corrected = "correction codex, model gpt-6.1-sol, reasoning low, fast"
+    corrected = "correction codex, model gpt-6.1-terra, reasoning low, fast"
     assert capsys.readouterr().err.splitlines() == [
         f"Voxmasq: recording with dictation qwen-local; {corrected}",
         "Voxmasq: idle",
@@ -403,7 +403,7 @@ async def test_configure_logs_the_new_providers(app, capsys):
     assert "Voxmasq: dictation voxtral-api, region eu; correction pi" in capsys.readouterr().err
     request.correction = {"engine": "codex", "speed": "ultrafast"}
     await app.command({"command": "configure", "config": request.as_dict()})
-    assert "correction codex, model gpt-6.1-sol, reasoning low, ultrafast\n" in (
+    assert "correction codex, model gpt-6.1-terra, reasoning low, ultrafast\n" in (
         capsys.readouterr().err
     )
 

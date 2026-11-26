@@ -7,7 +7,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw
 
 from .. import models
-from ..backends import BACKENDS, model_name
+from ..backends import BACKENDS
 from . import aio, strings, widgets
 from .appimage import update_status
 from .pushtotalk import PushToTalkDialog
@@ -69,7 +69,7 @@ def transcription_status(store):
     if recognition.backend == "qwen-local" and recognition.choice is None and model:
         return "ok", title, models.MODELS[model].label
     if recognition.backend != "qwen-local":
-        return "ok", title, model_name(recognition.backend, config.options(recognition.backend))
+        return "ok", title, store.model_name(recognition.backend)
     return "ok", title, None
 
 

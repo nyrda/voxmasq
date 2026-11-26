@@ -147,17 +147,17 @@ file of your own and the environment alone.
 [correction]
 enabled = true # false types text live while you speak instead
 engine = "pi" # or "claude" or "codex"
-# model = "openai-codex/gpt-6.1-sol" # claude default: "claude-sonnet-5-5", codex: "gpt-6.1-sol"
+# model = "openai-codex/gpt-6.1-terra" # claude default: "claude-sonnet-5-5", codex: "gpt-6.1-terra"
 reasoning = "low"
 ```
 
-The correction pass is on by default and uses pi with GPT-6.1 Sol. Change it
+The correction pass is on by default and uses pi with GPT-6.1 Terra. Change it
 without opening the file:
 
 ```sh
 voxmasq correction show
 voxmasq correction set --engine codex
-voxmasq correction set --model gpt-6.1-terra --reasoning low
+voxmasq correction set --model gpt-6.1-sol --reasoning low
 voxmasq correction set --model default    # back to the engine's default
 voxmasq correction off                    # type live instead
 ```

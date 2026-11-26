@@ -43,7 +43,7 @@ FAKE = {
             print(json.dumps({"type": "result", "is_error": False, "result": patch(message)}),
                   flush=True)
     """,
-    # `codex app-server`; the model offers the service tiers in $TIERS.
+    # `codex app-server`; the default model offers the service tiers in $TIERS.
     "codex": """
         if os.environ.get("REJECT_CATALOG") and any("model_catalog_json" in a for a in sys.argv):
             sys.exit("cannot read the model catalog")
@@ -58,7 +58,7 @@ FAKE = {
             result = {}
             if method == "model/list":
                 offered = [{"id": t, "name": names[t]} for t in tiers]
-                result = {"data": [{"model": "gpt-6.1-sol", "serviceTiers": offered}]}
+                result = {"data": [{"model": "gpt-6.1-terra", "serviceTiers": offered}]}
             elif method == "thread/start":
                 thread = f"thread-{len(threads) + 1}"
                 threads[thread] = params
@@ -213,7 +213,7 @@ async def test_pi_sessions_share_a_session_id_and_load_the_priority_extension(
     for _ in range(2):
         await dictate(tmp_path, capsys, Backend(["Fine."]), {"command": command})
     first, second = (call["argv"] for call in engine.calls()[::2])
-    assert first[first.index("--model") + 1] == "openai-codex/gpt-6.1-sol"
+    assert first[first.index("--model") + 1] == "openai-codex/gpt-6.1-terra"
     assert first[first.index("--thinking") + 1] == "low"
     assert first[first.index("--extension") + 1].endswith("pi_fast.ts")
     # pi keys the provider's prompt cache by session ID, so recordings must reuse it.
@@ -231,7 +231,7 @@ async def test_codex_recordings_share_one_app_server_without_agent_extras(
     (home / "config.toml").write_text(
         '[mcp_servers.docs]\ncommand = "docs"\n[mcp_servers."my.tools"]\ncommand = "tools"\n'
     )
-    cached = {"slug": "gpt-6.1-sol", "base_instructions": "x", "tool_mode": "code_mode_only"}
+    cached = {"slug": "gpt-6.1-terra", "base_instructions": "x", "tool_mode": "code_mode_only"}
     (home / "models_cache.json").write_text(json.dumps({"models": [cached]}))
     if reject:
         monkeypatch.setenv("REJECT_CATALOG", "1")
@@ -321,6 +321,8 @@ async def test_failed_codex_turn_delivers_the_draft(tmp_path, capsys, engine, mo
         ("openai-codex/gpt-6-astra", "ultrafast", "ultrafast"),
         # The OpenAI API rejects ultrafast for other models.
         ("openai/gpt-6-sol", "ultrafast", "priority"),
+        # The default; Codex lists only the priority tier for it.
+        ("openai-codex/gpt-6.1-terra", "ultrafast", "priority"),
         ("openai/gpt-6.1-sol", "fast", "priority"),
         ("anthropic/claude-sonnet-5-5", "ultrafast", None),
     ],

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- GPT-6.1 Terra is the default correction model, `openai-codex/gpt-6.1-terra`
+  through pi and `gpt-6.1-terra` through Codex, instead of GPT-6.1 Sol. In
+  daily use it is nearly as accurate and faster. It has not been benchmarked,
+  so the benchmark tables keep their measured Sol rows. It runs on the Fast
+  tier, the only one Codex lists for it, so `speed = "ultrafast"` gets Fast
+  with it. A model set in `config.toml` stays as it is.
+- The microphone's level meter on Transcription keeps its place while it
+  rests, empty and dimmed, so nothing below it moves. It keeps running while
+  one of the app's own menus or dialogs is open, and stops a moment after
+  another app takes the focus, the window is minimized, the page is hidden, or
+  a dictation starts.
+- The first run, Home, and the provider setup name a Vercel AI Gateway model
+  as Transcription does, by its name in the gateway's catalog, and by its ID
+  when the catalog cannot be read.
+- The Keymasq banner wraps on a narrow window, with its buttons below the
+  message.
 - The settings app's Recognition page is now Transcription, also in the first
   run and on Home. The microphone comes first, with a live level meter read
   from a PipeWire stream of its own while the page is on screen and no

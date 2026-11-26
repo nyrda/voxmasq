@@ -164,9 +164,9 @@ def api_key(options, backend="voxtral-api"):
 
 ENGINES = {
     # Default model and reasoning level for each correction engine.
-    "pi": ("openai-codex/gpt-6.1-sol", "low", ("off", "minimal", "low", "medium", "high")),
+    "pi": ("openai-codex/gpt-6.1-terra", "low", ("off", "minimal", "low", "medium", "high")),
     "claude": ("claude-sonnet-5-5", "low", ("low", "medium", "high", "max")),
-    "codex": ("gpt-6.1-sol", "low", ("low", "medium", "high", "xhigh", "max")),
+    "codex": ("gpt-6.1-terra", "low", ("low", "medium", "high", "xhigh", "max")),
 }
 # OpenAI service tiers, for pi's OpenAI providers and Codex.
 SPEEDS = ("standard", "fast", "ultrafast")

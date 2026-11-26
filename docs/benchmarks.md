@@ -24,7 +24,7 @@ WER unchanged and one term fewer spelled right; its rows are marked, and
 ## Summary
 
 - The correction pass cut the word error rate (WER) from 8.0% to 2.5% across
-  five speech backends with the default model, GPT-6.1 Sol. Every backend
+  five speech backends with GPT-6.1 Sol, then the default model. Every backend
   landed between 2.1% and 3.0%.
 - The share of dictations that came out fully right, text and spoken
   instructions, rose from 62% to 84 to 87% with any of the recommended models.
