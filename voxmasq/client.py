@@ -81,6 +81,12 @@ async def open_connection(request):
     try:
         writer.write((json.dumps({**request, "protocol": PROTOCOL}) + "\n").encode())
         await asyncio.wait_for(writer.drain(), CONNECT_SECONDS)
+    except TimeoutError:
+        await close(writer)
+        raise Error("The daemon did not take the request in time", "timeout") from None
+    except OSError as error:
+        await close(writer)
+        raise Error(f"The connection to the daemon failed: {error}") from None
     except BaseException:
         await close(writer)
         raise
@@ -89,7 +95,14 @@ async def open_connection(request):
 
 async def read(reader, timeout=None):
     """One JSON line, or None at the end of the stream."""
-    line = await asyncio.wait_for(reader.readline(), timeout)
+    try:
+        line = await asyncio.wait_for(reader.readline(), timeout)
+    except TimeoutError:
+        raise Error("The daemon did not answer in time", "timeout") from None
+    except ValueError:
+        raise Error("The daemon sent a line over the size limit") from None
+    except OSError as error:
+        raise Error(f"The connection to the daemon failed: {error}") from None
     if not line:
         return None
     try:
@@ -99,9 +112,12 @@ async def read(reader, timeout=None):
 
 
 async def close(writer):
+    """Close a connection, dropping what a daemon that stopped reading never took."""
+    if writer.transport.get_write_buffer_size():
+        writer.transport.abort()
     writer.close()
-    with contextlib.suppress(OSError):
-        await writer.wait_closed()
+    with contextlib.suppress(OSError, TimeoutError):
+        await asyncio.wait_for(writer.wait_closed(), CONNECT_SECONDS)
 
 
 def response_timeout(request):
@@ -153,8 +169,13 @@ class Subscription:
         self.reader, self.writer, self.hello = reader, writer, hello
 
     async def send(self, command):
-        self.writer.write((json.dumps({"command": command}) + "\n").encode())
-        await asyncio.wait_for(self.writer.drain(), CONNECT_SECONDS)
+        try:
+            self.writer.write((json.dumps({"command": command}) + "\n").encode())
+            await asyncio.wait_for(self.writer.drain(), CONNECT_SECONDS)
+        except TimeoutError:
+            raise Error("The daemon did not take the request in time", "timeout") from None
+        except OSError as error:
+            raise Error(f"The connection to the daemon failed: {error}") from None
 
     async def capture(self):
         """Arm capture. A `capture` event confirms it, or an `error` event refuses it."""

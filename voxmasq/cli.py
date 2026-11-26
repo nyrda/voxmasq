@@ -347,7 +347,8 @@ async def show_capture(subscription, as_json, live):
             print(f"\r\033[KDraft: {tail}", end="", file=sys.stderr, flush=True)
         elif kind == "closed":
             raise RuntimeError(event.get("message") or "The daemon closed the stream")
-        elif kind == "result" and event.get("captured"):
+        elif kind == "result" and event.get("captured") and "text" in event:
+            # Only this client's capture carries the text; others get a summary.
             if live:
                 print(file=sys.stderr)
             if as_json:

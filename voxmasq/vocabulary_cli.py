@@ -79,7 +79,10 @@ class TrainingSession:
             raise RuntimeError("Training connection closed")
         event = json.loads(line)
         if event.get("status") == "error":
-            raise RuntimeError(event.get("message", "Training failed"))
+            from . import client
+
+            client.check(event)
+            raise client.Error(event.get("message", "Training failed"), event.get("code"))
         return event
 
     async def capture(self):

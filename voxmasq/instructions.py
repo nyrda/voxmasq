@@ -205,7 +205,8 @@ def slots(entry, phrase):
         return {}
     said = WORD.findall(phrase)
     keys = [w.casefold() for w in said]
-    for configured in entry["say"]:
+    # The longest phrase first, as exact matching takes it.
+    for configured in sorted(entry["say"], key=lambda p: -len(TOKEN.findall(p))):
         tokens = TOKEN.findall(configured)
         if not any(SLOT.fullmatch(t) for t in tokens):
             continue

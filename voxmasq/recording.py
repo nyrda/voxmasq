@@ -85,7 +85,8 @@ async def correct_text(config, text, *, names=(), mappings=None, terms=()):
     settings = config.corrector()
     mappings = mappings or {}
     # Like a recording's draft, the text gets replacements before correction.
-    draft = replace(text, mappings).strip()
+    # Off the event loop: long text with few matches takes a while.
+    draft = (await asyncio.to_thread(replace, text, mappings)).strip()
     corrector = Corrector(settings, terms=[*terms, *mappings.values()])
     started = time.monotonic()
     warm = None

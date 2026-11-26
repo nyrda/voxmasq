@@ -402,7 +402,8 @@ what the CLI uses.
 whenever a request, response, or event changes shape. Every request from
 `client.py` carries `"protocol": 1`. The daemon refuses a request that names
 another version with code `protocol`, and accepts a request without one, as a
-shell script might send. Every response, the `subscribed` reply, and
+shell script might send. The version is checked once per connection, so
+commands sent later on a stream need none. Every response, the `subscribed` reply, and
 training's `session` event carry the daemon's `protocol`. A client treats a
 missing or different value as a mismatch, so a settings app from another
 install says so instead of misreading the daemon. `version` in status is the
@@ -540,7 +541,8 @@ the `phrase` as it reads in the text and the words said for its slots.
 `delivery` is what delivery would do: `mode` is `paste`, `type`, `clipboard`,
 `controls` for instruction keys without text, `stdout`, or `none`, `copy`
 whether the text goes to the clipboard, `keymasq` whether a Keymasq request is
-sent, and `before` and `after` the instructions' controls. `error` is the
+sent, and `before` and `after` the instructions' controls that request plays,
+empty for clipboard-only delivery. `error` is the
 correction error, as `correction_error` in a dictation's metrics, and null on
 success. `metrics` are the correction metrics of a dictation.
 
@@ -565,7 +567,8 @@ is `completed`, `cancelled`, or `failed` with `error`. `text` is the final
 text with instructions removed, `draft` the draft it came from, and
 `instructions` as for `correct`. Both are null when the dictation ended
 before recognition finished. `delivery` adds `captured` and `delivered`,
-whether it happened. A dictation typed live, with correction off, has
+whether text or controls went out, which is false when the plan sends
+nothing, as after a discard. A dictation typed live, with correction off, has
 `"live": true` there, and its `text` is what was typed. `metrics` are the
 metrics of `last_result`. Training sends `state` events but never its text.
 
@@ -573,7 +576,8 @@ Draft and result text go to every subscriber, since only the user's own
 processes can connect, the same trust as the clipboard. A captured
 dictation's drafts and full result go only to the capturing client, and other
 subscribers get a `result` with only its `recording_id`, `status`, `error`,
-and `captured`.
+and `captured`, so a client knows its own captured result by its `text`
+field.
 
 Publishing never waits for a subscriber. Each has a queue of 256 events, in
 which a new draft replaces a queued draft of the same dictation. A subscriber
@@ -607,8 +611,8 @@ With correction off, the text is collected instead of typed live.
 Capture applies to dictations that start while it is armed, and stays with a
 dictation once it started. A dictation already running when capture is armed
 is delivered as usual. One that started captured is never delivered, also
-when its client disconnects or disarms before it ends: its result is then
-dropped. Capture ends when the client disarms it or its connection closes,
+when its client disconnects or disarms before it ends. Its drafts and text
+then go to no one, and every subscriber gets the summary `result`. Capture ends when the client disarms it or its connection closes,
 including when the daemon drops it as a stalled subscriber.
 
 ## Configuration ownership

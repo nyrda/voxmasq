@@ -185,13 +185,15 @@ def report(plan):
     if plan["output"] == "stdout":
         return {"output": "stdout", "mode": "stdout" if plan["text"] else "none"}
     mode = plan["insert"] or ("controls" if plan["macro"] else "none")
+    # Clipboard-only delivery sends no controls.
+    sends = plan["macro"] is not None
     return {
         "output": "keymasq",
         "mode": mode,
         "copy": plan["copy"],
-        "keymasq": plan["macro"] is not None,
-        "before": plan["before"],
-        "after": plan["after"],
+        "keymasq": sends,
+        "before": plan["before"] if sends else "",
+        "after": plan["after"] if sends else "",
         "paste_shortcut": plan["paste_shortcut"],
     }
 

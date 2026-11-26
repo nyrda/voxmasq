@@ -89,6 +89,9 @@ class Subscriber:
 
     async def pump(self, writer):
         """Write queued events until the subscriber closes or stalls."""
+        # Drain then waits until every byte reached the socket, so a client that stops
+        # reading meets the write deadline even when little is pending.
+        writer.transport.set_write_buffer_limits(high=0)
         while True:
             await self.wake.wait()
             self.wake.clear()
@@ -299,6 +302,9 @@ class Daemon:
                 mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
 
                 def on_text(text):
+                    if captured and self.capture is not capture:
+                        # Released or disconnected: its text goes nowhere.
+                        return
                     draft = {"event": "draft", "recording_id": rid, "captured": captured}
                     self.publish({**draft, "text": text}, capture)
 
@@ -382,12 +388,17 @@ class Daemon:
             "error": last.get("error"),
             "captured": capture is not None,
         }
+        # The text goes to the capturing client only while it still holds capture.
+        holder = capture if capture is not None and self.capture is capture else None
         if capture is not None:
-            for subscriber in self.subscribers - {capture}:
+            for subscriber in self.subscribers - {holder}:
                 subscriber.push(event)
+            if holder is None:
+                return
         delivery = final.get("delivery")
         if delivery is not None:
-            delivered = status == "completed" and capture is None
+            sends = delivery["mode"] != "none"
+            delivered = status == "completed" and capture is None and sends
             delivery = {**delivery, "captured": capture is not None, "delivered": delivered}
         full = {
             **event,
@@ -397,8 +408,8 @@ class Daemon:
             "delivery": delivery,
             "metrics": result,
         }
-        if capture is not None:
-            capture.push(full)
+        if holder is not None:
+            holder.push(full)
         else:
             self.publish(full)
 
@@ -610,6 +621,8 @@ class Daemon:
 
     async def correct(self, request):
         """Correct supplied text like a dictation's draft, without delivering it."""
+        # First, so a client with another configuration can correct by itself.
+        self.check_path(request)
         if self.training:
             raise CommandError(
                 "Vocabulary training owns the daemon; close the trainer first", "busy"
@@ -618,7 +631,6 @@ class Daemon:
             raise CommandError("Dictation is busy; correct text once it is idle", "busy")
         if self.correcting:
             raise CommandError("Another text correction is running", "busy")
-        self.check_path(request)
         names = request.get("with", [])
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
             raise ValueError("with must be a list of instruction names")
@@ -817,8 +829,8 @@ class Daemon:
         finally:
             self.subscribers.discard(subscriber)
             self.disarm(subscriber)
-            if subscriber.closed == "dropped":
-                # Unsent events would otherwise keep the connection open.
+            if subscriber.closed == "dropped" or writer.transport.get_write_buffer_size():
+                # Unsent events would otherwise keep the connection, and shutdown, waiting.
                 writer.transport.abort()
             for task in (pump, incoming):
                 if task:
@@ -868,6 +880,9 @@ class Daemon:
             pass
         finally:
             self.clients.discard(task)
+            if writer.transport.get_write_buffer_size():
+                # A client that stopped reading never takes the rest.
+                writer.transport.abort()
             writer.close()
             with contextlib.suppress(OSError):
                 await writer.wait_closed()

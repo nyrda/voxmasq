@@ -260,3 +260,22 @@ async def test_text_correction_waits_for_dictation_and_training(tmp_path, monkey
             await client.request("correct", text="hello")
         assert busy.value.code == "busy" and "training" in str(busy.value)
         await client.close(writer)
+
+
+@pytest.mark.asyncio
+async def test_a_dictation_released_from_capture_is_still_never_delivered(
+    tmp_path, monkeypatch, delivered
+):
+    async with serving(tmp_path, monkeypatch) as app:
+        events = Events(await client.subscribe(capture=True))
+        try:
+            await client.request("start", wait=True, timeout=2)
+            await events.subscription.release()
+            await until(lambda: app.capture is None)
+            await client.request("stop", wait=True, timeout=2)
+            result = await events.next("result")
+            # Released, the client gets the summary only, and nothing went out.
+            assert result["captured"] and "text" not in result
+            assert delivered == []
+        finally:
+            await events.close()
