@@ -32,16 +32,35 @@
         };
     in
     {
-      homeManagerModules.default = import ./nix/home-manager.nix self;
-      nixosModules.default = import ./nix/nixos.nix self;
+      homeManagerModules.default = import ./packaging/nix/home-manager.nix self;
+      nixosModules.default = import ./packaging/nix/nixos.nix self;
       packages = eachSystem (
         system:
         let
           pkgs = import nixpkgs { inherit system; };
-          python = pkgs.python3.withPackages (p: [
-            p.websockets
-            p.tomlkit
-          ]);
+          # The Python package, built from pyproject.toml like every other install.
+          app = pkgs.python3Packages.buildPythonApplication {
+            pname = "voxmasq";
+            inherit version;
+            pyproject = true;
+            src = nixpkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = nixpkgs.lib.fileset.unions [
+                ./pyproject.toml
+                ./README.md
+                ./LICENSE
+                (nixpkgs.lib.fileset.fileFilter (file: !(nixpkgs.lib.hasSuffix ".pyc" file.name)) ./voxmasq)
+              ];
+            };
+            build-system = [ pkgs.python3Packages.setuptools ];
+            dependencies = [
+              pkgs.python3Packages.websockets
+              pkgs.python3Packages.tomlkit
+            ];
+            # `nix flake check` runs the tests.
+            doCheck = false;
+            pythonImportsCheck = [ "voxmasq" ];
+          };
           # The recording overlay runs as its own GTK process.
           overlayPython = pkgs.python3.withPackages (p: [
             p.pygobject3
@@ -49,8 +68,8 @@
           ]);
           # qwen-local, the default: the llama.cpp worker on Vulkan and the
           # Qwen3-ASR GGUF weights, 1.7B by default and 0.6B for the CPU.
-          qwenRuntime = pkgs.callPackage ./nix/qwen.nix { };
-          qwenModels = pkgs.callPackage ./nix/qwen-model.nix { };
+          qwenRuntime = pkgs.callPackage ./packaging/nix/qwen.nix { };
+          qwenModels = pkgs.callPackage ./packaging/nix/qwen-model.nix { };
           # VOXMASQ_QWEN_MODELS: one folder per installed model, named as the
           # qwen-local `model` setting.
           qwenModelFolder =
@@ -66,7 +85,7 @@
             );
           # The same worker on CUDA for NVIDIA. The CUDA toolkit and cuBLAS are
           # unfree, so only this runtime uses a nixpkgs that allows them.
-          qwenCudaRuntime = pkgs.callPackage ./nix/qwen.nix {
+          qwenCudaRuntime = pkgs.callPackage ./packaging/nix/qwen.nix {
             pkgs = import nixpkgs {
               inherit system;
               config.allowUnfree = true;
@@ -95,8 +114,7 @@
               # Only the overlay needs the GTK environment.
               dontWrapGApps = true;
               installPhase = ''
-                mkdir -p $out/bin $out/lib/voxmasq $out/share/doc/voxmasq $out/share/systemd/user
-                cp -r ${clean ./voxmasq} $out/lib/voxmasq/voxmasq
+                mkdir -p $out/bin $out/share/doc/voxmasq $out/share/systemd/user
                 cp ${./README.md} $out/share/doc/voxmasq/README.md
                 cp ${./LICENSE} $out/share/doc/voxmasq/LICENSE
                 cp ${./THIRD_PARTY.md} $out/share/doc/voxmasq/THIRD_PARTY.md
@@ -108,33 +126,32 @@
                 ''}
                 cp -r ${./docs} $out/share/doc/voxmasq/docs
                 cp -r ${./examples} $out/share/doc/voxmasq/examples
-                makeWrapper ${python}/bin/python $out/bin/voxmasq \
-                  --add-flags '-m voxmasq' \
-                  --prefix PYTHONPATH : $out/lib/voxmasq \
-                  --set VOXMASQ_DEFAULT_BACKEND ${if withQwen then "qwen-local" else "voxtral-api"} \
+                # The worker and models live in their own store paths, outside the
+                # layout Voxmasq searches, so the wrapper names them. Without a
+                # worker, the default backend is voxtral-api.
+                makeWrapper ${app}/bin/voxmasq $out/bin/voxmasq \
                   --set VOXMASQ_OVERLAY $out/bin/voxmasq-overlay \
-                  ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_MODELS ${qwenModelFolder models}"} \
+                  ${pkgs.lib.optionalString withQwen "--set VOXMASQ_QWEN_WORKER ${qwen}/${qwen.worker} --set VOXMASQ_QWEN_MODELS ${qwenModelFolder models}"} \
                   ${
                     pkgs.lib.optionalString (
                       withQwen && qwen ? driverFiles
                     ) "--suffix VK_ADD_DRIVER_FILES : ${qwen.driverFiles}"
                   } \
                   --prefix PATH : ${
-                    pkgs.lib.makeBinPath (
-                      [
-                        pkgs.pipewire
-                        pkgs.libnotify
-                        pkgs.wl-clipboard
-                      ]
-                      ++ pkgs.lib.optional withQwen qwen
-                    )
+                    pkgs.lib.makeBinPath [
+                      pkgs.pipewire
+                      pkgs.libnotify
+                      pkgs.wl-clipboard
+                    ]
                   }
-                # gtk4-layer-shell must load before libwayland-client.
+                # gtk4-layer-shell must load before libwayland-client. The overlay
+                # loads it by name, which a Nix store library is not found by, so
+                # the wrapper preloads it.
                 makeWrapper ${overlayPython}/bin/python $out/bin/voxmasq-overlay \
                   --add-flags '-m voxmasq.overlay' \
-                  --prefix PYTHONPATH : $out/lib/voxmasq \
+                  --prefix PYTHONPATH : ${app}/${pkgs.python3.sitePackages} \
                   --prefix LD_PRELOAD : ${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so
-                substitute ${./packaging/voxmasq.service} $out/share/systemd/user/voxmasq.service \
+                substitute ${./packaging/systemd/voxmasq.service} $out/share/systemd/user/voxmasq.service \
                   --replace-fail '@executable@' '%h/.nix-profile/bin/voxmasq'
               '';
               postFixup = ''
@@ -164,9 +181,9 @@
           qwen-cuda-runtime = qwenCudaRuntime;
           qwen-model = qwenModels."1.7b";
           qwen-model-small = qwenModels."0.6b";
-          sample = pkgs.callPackage ./nix/sample.nix { };
+          sample = pkgs.callPackage ./packaging/nix/sample.nix { };
           # Test speech for agents and validation, not part of the app.
-          tts = pkgs.callPackage ./nix/tts.nix {
+          tts = pkgs.callPackage ./packaging/nix/tts.nix {
             inherit (qwenRuntime) llama driverFiles;
           };
         }
@@ -216,7 +233,9 @@
                 cp -r ${clean ./tests} tests
                 cp ${./pyproject.toml} pyproject.toml
                 cp ${./CHANGELOG.md} CHANGELOG.md
-                chmod -R u+w voxmasq tests
+                mkdir -p packaging
+                cp -r ${./packaging/systemd} packaging/systemd
+                chmod -R u+w voxmasq tests packaging
                 ruff check voxmasq tests
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out

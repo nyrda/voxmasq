@@ -5,27 +5,43 @@ configuration file. Settings are validated strictly; unknown fields are errors.
 
 ## Service
 
-The package provides `share/systemd/user/voxmasq.service`, which runs
-`voxmasq daemon` using the executable in `~/.nix-profile/bin`. The daemon stays
-in the foreground, owns the selected backend, and listens on
-`$XDG_RUNTIME_DIR/voxmasq/control.sock`. That directory is private to the user.
-The demo and daemon share a single-instance lock.
+`voxmasq daemon` runs the dictation service in the foreground. It owns the
+selected backend and listens on `$XDG_RUNTIME_DIR/voxmasq/control.sock`. That
+directory is private to the user. The demo and daemon share a single-instance
+lock. A systemd user unit runs it:
 
 ```sh
-install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service
-systemctl --user daemon-reload
-systemctl --user enable --now voxmasq.service
-systemctl --user status voxmasq.service
+voxmasq service install     # write the unit for this voxmasq, enable and start it
+voxmasq service status      # the unit, the command it runs, and its state, as JSON
+voxmasq service uninstall   # stop, disable, and remove the unit
 journalctl --user -u voxmasq.service
 ```
 
-The unit is copied because the user manager does not search the Nix profile's
-unit directory, and `systemctl --user link` refuses the profile's file, which
-is a symlink into the Nix store. The copy runs `~/.nix-profile/bin/voxmasq`, so
-it stays valid across upgrades. After upgrading, rerun the `install` command and
-`systemctl --user daemon-reload` in case the unit changed, then run
-`systemctl --user restart voxmasq.service`. Custom Nix profiles need an
-`ExecStart` override pointing at their `voxmasq` binary.
+`install` writes `~/.config/systemd/user/voxmasq.service`, or under
+`$XDG_CONFIG_HOME`, with `ExecStart` set to the `voxmasq` that ran it, then
+reloads systemd, enables the unit, and restarts it so a changed executable
+takes over. That is the script that started the command, or else `voxmasq` on
+`PATH` as found there, so `~/.nix-profile/bin/voxmasq` stays valid across
+profile upgrades. `VOXMASQ_EXECUTABLE` names another one. The command marks
+the file it writes and refuses to replace or remove a unit it did not write,
+such as one Home Manager links, unless `install --force` is given.
+
+Packages may ship the unit instead, from `packaging/systemd/voxmasq.service`
+with their own executable path:
+
+| Packaging | Unit | `ExecStart` |
+| --- | --- | --- |
+| Distribution package | `/usr/lib/systemd/user/voxmasq.service` | `/usr/bin/voxmasq daemon` |
+| Nix package | `share/systemd/user/voxmasq.service` in the package | `%h/.nix-profile/bin/voxmasq daemon` |
+| NixOS and Home Manager modules | Defined by the module | The package's store path |
+| Any other install | Written by `voxmasq service install` | The running `voxmasq` |
+
+A distribution's unit needs only `systemctl --user enable --now voxmasq.service`.
+The user manager does not search the Nix profile's unit directory, so Nix
+profile installs use `voxmasq service install`, or copy the packaged unit with
+`install -Dm644 -t ~/.config/systemd/user ~/.nix-profile/share/systemd/user/voxmasq.service`.
+`systemctl --user link` refuses the profile's file, which is a symlink into the
+Nix store.
 
 ## NixOS and Home Manager
 
@@ -74,16 +90,19 @@ nix.settings = {
 
 ## Update and remove
 
-Use `nix profile list` to find the installed Voxmasq entry. Its name depends on
-where it was installed from. Upgrade that entry with `nix profile upgrade NAME`,
-copy the unit again as in [Service](#service) and run
-`systemctl --user daemon-reload`, then run
-`systemctl --user restart voxmasq.service` when dictation is idle.
+With Nix, use `nix profile list` to find the installed Voxmasq entry. Its name
+depends on where it was installed from. Upgrade that entry with
+`nix profile upgrade NAME`, then run
+`systemctl --user restart voxmasq.service` when dictation is idle. A unit
+copied from the package instead needs copying again and
+`systemctl --user daemon-reload` first, in case it changed. After a build from
+source, install the new build and restart the service the same way.
 
-To remove Voxmasq, first run `systemctl --user disable --now voxmasq.service`,
-then `nix profile remove NAME` using that entry's name. Run
-`systemctl --user daemon-reload` afterward. Settings and credentials remain in
-`~/.config/voxmasq` and can be removed separately if no longer needed.
+To remove Voxmasq, first run `voxmasq service uninstall`, or
+`systemctl --user disable --now voxmasq.service` for a unit you did not write
+with it. Then remove the package, with Nix `nix profile remove NAME` using that
+entry's name. Settings and credentials remain in `~/.config/voxmasq` and can be
+removed separately if no longer needed.
 
 ## Foreground operation
 
@@ -314,8 +333,8 @@ the selected backend's configuration, including credentials, then checks
 configured tools, a supported GPU (`gpu`) when `qwen-local` is selected, the streaming model (`model`) for
 `vercel-api`, and the
 Keymasq connection when that output is selected. It also checks that the
-correction engine's command is on `PATH` (`correction`) and the overlay
-executable exists (`overlay`) when those are enabled, and that `wl-copy` is on
+correction engine's command is on `PATH` (`correction`) and the overlay can
+start (`overlay`), with PyGObject and gtk4-layer-shell installed, when those are enabled, and that `wl-copy` is on
 `PATH` (`wl-copy`) when correction delivers to Keymasq output. With correction
 on and `insert = "clipboard"`, it skips the Keymasq connection check. Doctor always prints its JSON
 report, even on failure; a nonzero status means something failed and the

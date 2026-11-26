@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Voxmasq builds and runs without Nix. `pyproject.toml` has a setuptools
+  build, so `python -m build` makes a wheel with the `voxmasq` command and the
+  files it reads at runtime. `native/qwen` builds the worker with CMake,
+  which downloads the llama.cpp archive pinned in
+  `native/llama.cpp/source.json`, checks its SHA-256, and applies the patches
+  listed there. The Nix packages use the same pin, wheel, and CMake build.
+- The worker, its llama.cpp libraries, and the ggml backends install into
+  `<prefix>/lib/voxmasq` with RUNPATH `$ORIGIN`, apart from any system
+  llama.cpp. The worker loads ggml's backends from its own directory only, no
+  longer from the working directory.
+- Voxmasq finds the worker in that directory or on `PATH`, picks `qwen-local`
+  as the default backend when the worker is installed and `voxtral-api`
+  otherwise, and runs the overlay with its own Python. `VOXMASQ_QWEN_WORKER`,
+  `VOXMASQ_DEFAULT_BACKEND`, `VOXMASQ_OVERLAY`, and `VOXMASQ_EXECUTABLE`
+  override them. The overlay loads gtk4-layer-shell itself before GTK, so it
+  needs no `LD_PRELOAD` outside Nix.
+- `voxmasq service install`, `uninstall`, and `status` write, remove, and show
+  a systemd user unit for the `voxmasq` that runs them. Setup points there,
+  and without an installed `voxmasq` the Keymasq superkey runs `voxmasq` from
+  `PATH` instead of assuming `~/.nix-profile`.
+- Nix files moved to `packaging/nix/` and the unit template to
+  `packaging/systemd/`. `scripts/check-arch.sh` builds and checks Voxmasq from
+  source in an Arch Linux container.
+
 ## 0.1.0 - 2026-10-09
 
 First public release.

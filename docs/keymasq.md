@@ -50,9 +50,10 @@ In your Keymasq profile, select a key or button, choose **Super Keys** in the ac
 picker, and select **Voxmasq**. Hold that key to dictate and release it to finish.
 Use a profile active across your applications for global push-to-talk.
 
-Setup uses the absolute path of `voxmasq` on your `PATH`, falling back to
-`~/.nix-profile/bin/voxmasq`. Under `nix run` nothing is installed, so setup
-warns that the superkey's command does not exist yet. It preserves an existing `voxmasq.toml`, including
+Setup uses the absolute path of the `voxmasq` that ran it, or of `voxmasq` on
+your `PATH`, such as `~/.nix-profile/bin/voxmasq` or `/usr/bin/voxmasq`. Under
+`nix run` nothing is installed, so the superkey runs `voxmasq` from `PATH` and
+setup warns that it is not installed yet. It preserves an existing `voxmasq.toml`, including
 any edits you made in Keymasq. To change its commands later, edit the Voxmasq
 superkey in Keymasq's **Super Keys** dialog.
 
@@ -67,7 +68,8 @@ You can also configure hotkeys in Keymasq to execute these commands:
 | Toggle | `voxmasq toggle` |
 | Cancel the dictation | `voxmasq cancel` |
 
-Use the installed executable, for example `~/.nix-profile/bin/voxmasq`, if the
+Use the installed executable, for example `~/.nix-profile/bin/voxmasq` or
+`/usr/bin/voxmasq`, if the
 shortcut environment needs an absolute path. Avoid `nix run` in bindings because
 it can perform evaluation or builds. You control profiles, device grabbing, and
 profile priority. Setup adds the superkey definition without changing bindings

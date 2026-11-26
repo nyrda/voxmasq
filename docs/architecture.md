@@ -63,12 +63,14 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `defaults/` holds the instructions Voxmasq ships, one file each, which become the tables of a new `instructions.toml`.
 - `pi_fast.ts` is a pi extension that requests OpenAI's priority or ultrafast service tier for OpenAI models.
 - `indicator.py` owns the overlay process and sends it state, levels, and draft text.
-- `overlay.py` is the GTK 4 layer-shell overlay, run as `voxmasq-overlay`.
+- `overlay.py` is the GTK 4 layer-shell overlay, run as `python -m voxmasq.overlay`.
 - `keymasq.py` writes the Voxmasq push-to-talk superkey for Keymasq during setup.
 - `process.py` reaps child processes and holds the single-instance lock.
+- `locations.py` finds the Qwen worker, the overlay, and the installed `voxmasq` for every packaging method, and picks the default backend.
+- `service.py` writes, removes, and reports the systemd user unit for `voxmasq service`.
 - `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
-- `native/qwen/` contains the Qwen worker, built against pinned llama.cpp.
-- `nix/` pins the native runtimes, models, NixOS and Home Manager modules, and optional test sample.
+- `native/qwen/` contains the Qwen worker and its CMake build, and `native/llama.cpp/` the llama.cpp pin and patches it builds against.
+- `packaging/systemd/` holds the user unit template, and `packaging/nix/` the Nix runtimes, models, NixOS and Home Manager modules, and test tools that `flake.nix` uses.
 
 The daemon and demo use the same recording function. A private single-instance
 lock prevents duplicate daemons or a concurrent demo loading a second model.
@@ -105,12 +107,12 @@ external plugin loader. Built-in backends are `qwen-local`, `voxtral-api`, `muse
 built against pinned llama.cpp: libmtmd runs the Qwen3-ASR audio encoder and
 libllama the decoder. The default package builds llama.cpp's Vulkan backend,
 and `#qwen-cuda` its CUDA backend. ggml loads the GPU backend and one of its
-CPU backends as shared libraries at startup. The package builds two CPU
-backends, one for AVX2 and FMA and a baseline for processors without, and ggml
-picks the one the processor supports. The pinned Q8_0
-decoder and bf16 encoder GGUF files are fetched and hash-checked
-automatically. `VOXMASQ_QWEN_MODELS` names a folder with one subfolder per
-installed model, `1.7b` or `0.6b`.
+CPU backends as shared libraries at startup, from the worker's own directory
+only. The build makes two CPU backends, one for AVX2 and FMA and a baseline
+for processors without, and ggml picks the one the processor supports. The
+Nix packages fetch the pinned Q8_0 decoder and bf16 encoder GGUF files and
+check their hashes. `VOXMASQ_QWEN_MODELS` names a folder with one subfolder
+per installed model, `1.7b` or `0.6b`.
 
 The worker takes `--device gpu` or `--device cpu`, `--threads N`, and the
 model folder. On the GPU it picks the first discrete GPU, or else an
@@ -121,7 +123,7 @@ before the first load, with the worker's `--check-gpu` mode when `device` is
 not `cpu`, and keeps the choice while the backend lives.
 
 Mesa only loads into a process whose glibc is at least as new as its own. The
-wrapper adds Mesa's Vulkan drivers from the package's nixpkgs through
+Nix wrapper adds Mesa's Vulkan drivers from the package's nixpkgs through
 `VK_ADD_DRIVER_FILES`, so a system Mesa newer than the package cannot leave the
 worker without a device. The system's drivers still load, and llama.cpp keeps
 one device per GPU.
@@ -177,6 +179,48 @@ stream is reported as an error event at the next audio packet, which fails the
 recording. EOF, truncated packets, invalid IDs, and native errors fail the
 recording. The native process is owned by the daemon, never shared with
 unrelated clients.
+
+## Install layout
+
+Every packaging method builds the same two parts: the Python package from
+`pyproject.toml` with `python -m build`, and the worker with CMake from
+`native/qwen`.
+
+`native/llama.cpp/source.json` pins llama.cpp: the archive URL, its commit,
+the archive's SHA-256, and the patches to apply, in order, from
+`native/llama.cpp/patches/`. CMake downloads the archive, checks its hash, and
+applies the patches. Nix reads the same file, fetches the archive with the same
+hash, and passes it to CMake as `LLAMA_CPP_ARCHIVE`, so the hash and patches
+have one source. `LLAMA_CPP_SOURCE_DIR` builds an existing llama.cpp tree
+instead, without the patches. To move the pin, change `rev`, `url`, and
+`sha256` together and check that the patches still apply.
+
+`cmake --install BUILD --component worker` puts the worker, `libllama`,
+`libmtmd`, `libggml`, `libggml-base`, and the ggml backend modules in
+`<prefix>/lib/voxmasq`, set by `VOXMASQ_PRIVATE_DIR`. Nothing goes to the shared
+library directory, so a distribution's llama.cpp package cannot clash with
+them. Every file has the RUNPATH `$ORIGIN` and no build path, so the directory
+works from any prefix and after moving it. The Nix runtime uses the same
+layout and adds `bin/qwen-live-worker` as a link.
+
+Voxmasq finds its parts in this order:
+
+| Part | Lookup |
+| --- | --- |
+| Qwen worker | `VOXMASQ_QWEN_WORKER`, then `lib/voxmasq/qwen-live-worker` under the Python package's prefix, `sys.prefix`, the user base `~/.local`, `/usr/local`, and `/usr`, then `PATH` |
+| Default backend | `VOXMASQ_DEFAULT_BACKEND`, then `qwen-local` when the worker is found, else `voxtral-api` |
+| Overlay | `VOXMASQ_OVERLAY`, an executable, else `python -m voxmasq.overlay` with the daemon's interpreter |
+| `voxmasq` itself, for the service and the Keymasq superkey | `VOXMASQ_EXECUTABLE`, then the script that started the command unless it is in the Nix store, then `voxmasq` on `PATH` |
+
+The Python package's prefix is the directory above `lib/pythonX.Y/site-packages`,
+so a wheel and a worker installed with the same prefix, such as `/usr`, a venv,
+or `~/.local`, find each other. The default backend depends on the worker only,
+not on installed models, which the user can add later.
+
+The Nix wrapper sets `VOXMASQ_QWEN_WORKER`, `VOXMASQ_QWEN_MODELS`, and
+`VOXMASQ_OVERLAY` to store paths, adds Mesa's drivers through
+`VK_ADD_DRIVER_FILES`, and puts PipeWire's tools, `notify-send`, and `wl-copy`
+on `PATH`. Other packages depend on those tools instead.
 
 ## Hosted inference
 
@@ -519,9 +563,14 @@ and output switches to live typing.
 
 ## Overlay
 
-`indicator.py` starts `voxmasq-overlay` on the first recording and keeps it
-running hidden between recordings. The package points `VOXMASQ_OVERLAY` at its
-wrapper, which preloads gtk4-layer-shell. The daemon writes JSON lines to its
+`indicator.py` starts the overlay on the first recording and keeps it running
+hidden between recordings. By default it runs `python -m voxmasq.overlay` with
+the daemon's own interpreter, and the Nix package points `VOXMASQ_OVERLAY` at
+its `voxmasq-overlay` wrapper instead. gtk4-layer-shell must load before
+`libwayland-client`, which GTK links, so the overlay loads
+`libgtk4-layer-shell.so.0` with ctypes before importing GTK, as upstream's
+Python example does. The Nix wrapper preloads the library from the store,
+which a lookup by name does not find. The daemon writes JSON lines to its
 stdin: state changes, microphone levels at 25 Hz, the last 4,000 characters
 of the draft, and whether a local model is still loading for this recording.
 Writes never block; updates are dropped if the overlay stalls.
@@ -538,14 +587,14 @@ uncorrected or Copied to clipboard, and fades out.
 
 `[overlay]` sets `enabled`, `style` (`pill`, `wave`, `orb`, or `caption`),
 `position` (`bottom` or `top`), and `margin` in pixels. Without
-`WAYLAND_DISPLAY` or the executable, or if it fails to start, the overlay stays
+`WAYLAND_DISPLAY`, PyGObject, or gtk4-layer-shell, or if it fails to start, the overlay stays
 off until the daemon restarts or the overlay settings change, and notifications
 take over. Overlay failures
 never affect dictation. Training does not show the overlay.
 
 ## Notifications
 
-The daemon uses the Nix-packaged `notify-send` to display recording state.
+The daemon uses `notify-send` to display recording state.
 Listening begins at capture readiness; Finishing covers recognition flush,
 correction, and output. Completion, cancellation, and errors replace that
 notification with a brief result. While the overlay is running, it replaces

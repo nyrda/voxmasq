@@ -2,7 +2,8 @@
 
 ## Project
 
-Voxmasq is a Linux streaming dictation app packaged with Nix. It has a `voxmasq`
+Voxmasq is a Linux streaming dictation app, packaged with Nix or built from
+source with CMake and `python -m build`. It has a `voxmasq`
 CLI and a `voxmasq.service` systemd user service running `voxmasq daemon`.
 The daemon captures audio through PipeWire and shows the backend's draft in a
 layer-shell overlay. With correction on (default), nothing is typed while
@@ -29,7 +30,8 @@ recording pipeline.
   0.6B. The experimental `#qwen-cuda` package builds the same worker on
   llama.cpp's CUDA backend. ggml loads the GPU backend and the best CPU
   variant as shared libraries at runtime. Vocabulary terms are spelling hints.
-  Nix supplies the worker, Mesa's Vulkan drivers, and the GGUF models.
+  CMake builds the worker against the llama.cpp pin in `native/llama.cpp/`,
+  and Nix adds Mesa's Vulkan drivers and the GGUF models.
 - `voxtral-api`: hosted Voxtral Mini Transcribe Realtime 3 through Mistral,
   using an API key, on its global, EU, or US endpoint. Vocabulary terms are
   context-bias hints. The API-only
@@ -71,11 +73,23 @@ for lifecycle and protocol details.
   GTK 4 overlay.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
   and live typing with Backspace patches.
-- `native/qwen/`: the Qwen streaming worker, built against pinned llama.cpp.
-- `nix/`, `flake.nix`: runtime, model, packages, NixOS and Home Manager modules,
-  development shell, and checks. `pyproject.toml` holds the version; the flake reads it
-  and a test keeps `voxmasq/__init__.py` and `CHANGELOG.md` in step.
-- `packaging/`: systemd user unit.
+- `voxmasq/locations.py`, `voxmasq/service.py`: where the worker, the overlay,
+  and `voxmasq` itself are installed, the default backend, and
+  `voxmasq service`, which writes the systemd user unit.
+- `native/qwen/`: the Qwen streaming worker and its CMake build, which installs
+  it with its libraries into `<prefix>/lib/voxmasq`.
+- `native/llama.cpp/`: `source.json`, the llama.cpp archive, commit, SHA-256,
+  and patch list that CMake and Nix both read, and `patches/`.
+- `pyproject.toml`: the setuptools build of the Python package and its version.
+  The flake reads it, and a test keeps `voxmasq/__init__.py` and
+  `CHANGELOG.md` in step.
+- `flake.nix`, `packaging/nix/`: Nix packages, runtime, models, NixOS and Home
+  Manager modules, development shell, and checks.
+- `packaging/systemd/`: the systemd user unit template, with `@executable@`
+  for each packaging method to fill in. `voxmasq/service.py` holds the same
+  unit, and a test keeps them equal.
+- `scripts/check-arch.sh`: the build from source and its checks in an Arch
+  container.
 - `tests/`: pytest suite.
 - `docs/`, `examples/`: architecture, usage, the correction pass, benchmarks,
   validation, and sample configuration. `docs/benchmarks/charts.py` redraws the
@@ -88,7 +102,11 @@ for lifecycle and protocol details.
 - Update behavior docs and examples when user-visible behavior changes.
 - Run Python tools through `nix develop -c`.
 - For code changes, run `nix flake check`, which runs Ruff and pytest.
-  For packaging or native changes, also run `nix build . .#api .#qwen-cuda`.
+  For packaging or native changes, also run `nix build . .#api .#qwen-cuda`
+  and `scripts/check-arch.sh`, the build without Nix.
+- Nix is one packaging method. Keep the app working without it: runtime
+  lookups go through `voxmasq/locations.py`, and Nix-only wiring such as
+  `VK_ADD_DRIVER_FILES` stays in the Nix wrapper.
 - Keep verification proportional. Documentation-only edits need a diff review.
   Live inference and desktop checks are described in `docs/validation.md`.
 - For speech samples, use `nix run .#tts -- "TEXT" -o FILE.wav` rather than

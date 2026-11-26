@@ -17,6 +17,12 @@ let
   inherit (pkgs) lib;
   cuda = pkgs.cudaPackages;
   isCuda = backend == "cuda";
+  # The llama.cpp pin and patches that native/qwen/CMakeLists.txt reads too.
+  pin = lib.importJSON ../../native/llama.cpp/source.json;
+  # The same archive CMake downloads, checked against the same SHA-256.
+  llama = pkgs.fetchurl {
+    inherit (pin) url sha256;
+  };
 in
 assert lib.elem backend [
   "vulkan"
@@ -24,12 +30,15 @@ assert lib.elem backend [
 ];
 (if isCuda then cuda.backendStdenv else pkgs.stdenv).mkDerivation {
   pname = "qwen-llama-${backend}-live";
-  version = "0-unstable-fcac190";
-  src = ../native/qwen;
-  llama = pkgs.fetchzip {
-    url = "https://github.com/ggml-org/llama.cpp/archive/fcac19079f3f2985fe74ed845f0880e7e9a8030a.tar.gz";
-    hash = "sha256-fbcPJorwxAwcXR5i28zgS8iBSf3RJ8vKZ1tlqsnxlYc=";
+  version = "0-unstable-${builtins.substring 0 7 pin.rev}";
+  src = lib.fileset.toSource {
+    root = ../../native;
+    fileset = lib.fileset.unions [
+      ../../native/qwen
+      ../../native/llama.cpp
+    ];
   };
+  cmakeDir = "../qwen";
   nativeBuildInputs = [
     pkgs.cmake
     pkgs.ninja
@@ -50,30 +59,32 @@ assert lib.elem backend [
       cuda.cuda_cudart
       cuda.libcublas
     ];
-  # GGML_CPU_ALL_VARIANTS builds 13 x86 CPU backends, which doubled the worker's
-  # build. The patch keeps the baseline, which any x86-64 processor loads, and
-  # AVX2, which the CPU path needs to keep up with speech. ggml looks up its
-  # backend modules, such as libggml-cpu-haswell.so, in GGML_BACKEND_DIR before
-  # the executable's directory.
-  preConfigure = ''
-    cp -r --no-preserve=mode $llama llama.cpp-source
-    patch -d llama.cpp-source -p1 < ${./qwen-cpu-variants.patch}
-    cmakeFlagsArray+=("-DLLAMA_CPP_SOURCE_DIR=$PWD/llama.cpp-source" "-DGGML_BACKEND_DIR=$out/lib")
-  '';
+  # The same CMake build and install as without Nix: CMake verifies and patches
+  # the archive, and installs the worker, its libraries, and the ggml backend
+  # modules into lib/voxmasq. bin/qwen-live-worker links to it; the worker
+  # finds the modules through /proc/self/exe, which resolves the link.
   installPhase = ''
     runHook preInstall
     cmake --install . --component worker
+    mkdir -p $out/bin
+    ln -s ../lib/voxmasq/qwen-live-worker $out/bin/qwen-live-worker
     runHook postInstall
   '';
   cmakeFlags = [
     "-DGGML_NATIVE=OFF"
+    "-DLLAMA_CPP_ARCHIVE=${llama}"
   ]
   ++ lib.optionals (!isCuda) [ "-DGGML_VULKAN=ON" ]
   ++ lib.optionals isCuda [
     "-DGGML_CUDA=ON"
     "-DCMAKE_CUDA_ARCHITECTURES=${lib.concatStringsSep ";" cudaArchitectures}"
   ];
-  passthru = lib.optionalAttrs (!isCuda) {
+  passthru = {
+    # The unpatched pinned archive, for the #tts tool's llama-tts.
+    inherit llama;
+    worker = "lib/voxmasq/qwen-live-worker";
+  }
+  // lib.optionalAttrs (!isCuda) {
     # Mesa needs a glibc at least as new as its own, so a system Mesa newer
     # than this nixpkgs fails to load in the worker. These Vulkan drivers come
     # from the worker's nixpkgs and load besides the system's, such as

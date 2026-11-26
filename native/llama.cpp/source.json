@@ -1,0 +1,6 @@
+{
+  "rev": "fcac19079f3f2985fe74ed845f0880e7e9a8030a",
+  "url": "https://github.com/ggml-org/llama.cpp/archive/fcac19079f3f2985fe74ed845f0880e7e9a8030a.tar.gz",
+  "sha256": "a21ce74f04381068e59083495405e3aa4cc3adb790b98bce59b853d41f41de88",
+  "patches": ["patches/cpu-variants.patch"]
+}

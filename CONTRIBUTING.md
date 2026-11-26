@@ -5,13 +5,14 @@ For larger changes, open an issue first so we can agree on the approach.
 
 ## Development
 
-Everything runs through Nix with flakes; no GPU, microphone, Keymasq session,
-correction engine, or API key is needed for the automated checks.
+The checks run through Nix with flakes. They need no GPU, microphone, Keymasq
+session, correction engine, or API key.
 
 ```sh
 nix develop
 nix flake check                  # Ruff and the pytest suite
 nix build . .#api .#qwen-cuda  # packaging or native changes
+scripts/check-arch.sh            # the build from source, in an Arch container
 ```
 
 Run Python tools inside `nix develop` or with `nix develop -c`. Live inference

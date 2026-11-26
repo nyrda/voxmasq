@@ -88,6 +88,21 @@ Manager module, or use the package function:
 inputs.voxmasq.packages.x86_64-linux.default.withModels [ "1.7b" "0.6b" ]
 ```
 
+A build from source installs no models yet. Put each model in a folder named
+as the `model` setting, with its decoder GGUF and its `mmproj-*` encoder GGUF,
+such as `Qwen3-ASR-1.7B-Q8_0.gguf` and `mmproj-Qwen3-ASR-1.7B-bf16.gguf` from
+[ggml-org/Qwen3-ASR-1.7B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)
+in `1.7b`, or the 0.6B files from
+[ggml-org/Qwen3-ASR-0.6B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF)
+in `0.6b`. Point `VOXMASQ_QWEN_MODELS` at the folder above them in the
+service's environment, for example with
+`systemctl --user edit voxmasq.service`:
+
+```ini
+[Service]
+Environment=VOXMASQ_QWEN_MODELS=%h/.local/share/voxmasq/models
+```
+
 ## Credentials
 
 Hosted backends prompt for their API key with hidden input and store it in a
@@ -135,8 +150,9 @@ position = "bottom" # or top
 margin = 48 # pixels from the screen edge
 ```
 
-The overlay runs as a separate `voxmasq-overlay` process, started on the first
-recording. It needs a compositor with wlr-layer-shell, such as Hyprland, Sway,
+The overlay runs as a separate process, started on the first recording. It
+needs PyGObject, GTK 4, and gtk4-layer-shell, which the Nix packages include
+and other installs take from the system. It needs a compositor with wlr-layer-shell, such as Hyprland, Sway,
 niri, or KDE; GNOME does not support it. On Hyprland, add
 `layerrule = blur, voxmasq` for a blurred background. Preview a style without
 recording with `voxmasq overlay --style wave`. If the overlay cannot start,

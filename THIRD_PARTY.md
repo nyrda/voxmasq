@@ -17,15 +17,17 @@ The model's weights are converted and quantized by the GGUF publisher.
 Voxmasq fetches the Q8_0 decoder and the bf16 audio encoder unchanged with
 fixed checksums. It does not commit model weights to this repository.
 
-The worker in `native/qwen/` is Voxmasq's own code. It links llama.cpp
-statically, which Nix fetches at the commit above rather than vendoring, and
-calls it unmodified. Its streaming method, the chunking, prefix rollback,
+The worker in `native/qwen/` is Voxmasq's own code. It links llama.cpp's shared
+libraries, built from the archive at the commit above, which CMake or Nix
+downloads with the checksum in `native/llama.cpp/source.json` rather than
+vendoring. The one patch in `native/llama.cpp/patches/` only trims the CPU
+backends ggml builds, and the worker calls llama.cpp unmodified. Its streaming method, the chunking, prefix rollback,
 commits, and recovery, follows antirez's qwen-asr at the commit above, whose
 license is kept in `native/LICENSE.qwen-asr`.
 
 The optional benchmark sample is an 11-second excerpt of John F. Kennedy's 1961
 inaugural address. Its existing test-file source and checksum are pinned in
-`nix/sample.nix`. It is fetched only for explicit validation, not installed with
+`packaging/nix/sample.nix`. It is fetched only for explicit validation, not installed with
 the app.
 
 The `#tts` test tool builds llama.cpp's `llama-tts` from the same pinned commit,
@@ -39,6 +41,7 @@ Those libraries are unfree software under NVIDIA's license, packaged by
 nixpkgs and served by the nix-community cache, or fetched from NVIDIA when
 built locally.
 
-Python, PipeWire, Mesa's Vulkan drivers, the Vulkan loader, and their
-dependencies are supplied by the pinned nixpkgs input. Their package metadata and source distributions contain the
+In the Nix packages, Python, PipeWire, Mesa's Vulkan drivers, the Vulkan
+loader, and their dependencies are supplied by the pinned nixpkgs input. A
+build from source uses the system's. Their package metadata and source distributions contain the
 respective license information.

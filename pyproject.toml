@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "voxmasq"
 version = "0.1.0"
@@ -9,10 +13,25 @@ authors = [{ name = "nyrda", email = "nyrda@keymasq.tools" }]
 keywords = ["dictation", "speech-to-text", "linux", "wayland", "qwen", "voxtral"]
 dependencies = ["websockets", "tomlkit"]
 
+[project.optional-dependencies]
+# The recording overlay, which also needs GTK 4 and gtk4-layer-shell with their
+# GObject introspection data from the system.
+overlay = ["PyGObject", "pycairo"]
+
+[project.scripts]
+voxmasq = "voxmasq.cli:main"
+
 [project.urls]
 Homepage = "https://github.com/nyrda/voxmasq"
 Issues = "https://github.com/nyrda/voxmasq/issues"
 Changelog = "https://github.com/nyrda/voxmasq/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["voxmasq*"]
+
+# Files that Voxmasq reads at runtime: the shipped instructions and the pi extension.
+[tool.setuptools.package-data]
+voxmasq = ["defaults/*.toml", "pi_fast.ts"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

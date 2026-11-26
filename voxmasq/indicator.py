@@ -5,9 +5,9 @@ import asyncio
 import json
 import math
 import os
-import shutil
 import sys
 
+from .locations import overlay_command, overlay_installed
 from .process import terminate
 
 LEVEL_RATE = 25
@@ -31,10 +31,6 @@ def levels(pcm, sample_rate):
     return values
 
 
-def executable():
-    return os.environ.get("VOXMASQ_OVERLAY") or shutil.which("voxmasq-overlay")
-
-
 class Indicator:
     """Owns one overlay process for the daemon's lifetime; all methods are non-blocking."""
 
@@ -50,13 +46,13 @@ class Indicator:
         return self.process is not None and self.process.returncode is None
 
     async def _spawn(self):
-        path = executable()
-        if not path or not os.environ.get("WAYLAND_DISPLAY"):
+        # The library lookup can run ldconfig, so it stays off the event loop.
+        if not os.environ.get("WAYLAND_DISPLAY") or not await asyncio.to_thread(overlay_installed):
             self.failed = True
             return
         try:
             self.process = await asyncio.create_subprocess_exec(
-                path,
+                *overlay_command(),
                 "--style",
                 self.settings["style"],
                 "--position",

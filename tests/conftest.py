@@ -16,7 +16,11 @@ def offline_tools(tmp_path_factory, monkeypatch):
         path.write_text("#!/bin/sh\nexit 1\n")
         path.chmod(0o755)
     monkeypatch.setenv("PATH", f"{directory}:{os.environ['PATH']}")
-    monkeypatch.delenv("VOXMASQ_OVERLAY", raising=False)
+    monkeypatch.setenv("VOXMASQ_OVERLAY", str(directory / "voxmasq-overlay"))
+    # An installed Qwen worker or voxmasq stays out of the tests.
+    monkeypatch.delenv("VOXMASQ_QWEN_WORKER", raising=False)
+    monkeypatch.delenv("VOXMASQ_EXECUTABLE", raising=False)
+    monkeypatch.setattr("voxmasq.locations.prefixes", list)
     # Tests without an explicit backend use the local backend.
     monkeypatch.setenv("VOXMASQ_DEFAULT_BACKEND", "qwen-local")
     # Codex's settings and model cache, and the catalog Voxmasq writes, stay per test.
