@@ -129,9 +129,11 @@ def source_detail(props, device, description):
 
 
 # The level meter reads 50 ms of 16 kHz mono float samples at a time, and shows
-# the loudest sample of each on a scale from FLOOR_DB to full scale.
+# the loudest sample of each on a scale from FLOOR_DB to full scale. A stream
+# that sends nothing for LEVEL_TIMEOUT seconds counts as ended.
 LEVEL_RATE = 16000
 LEVEL_MS = 50
+LEVEL_TIMEOUT = 2
 FLOOR_DB = -50.0
 
 
@@ -152,7 +154,7 @@ async def levels(microphone):
     """Yield the microphone's level 20 times a second until the caller stops, from a
     `pw-record` stream of its own. PipeWire mixes it beside other streams, so it
     never takes the microphone from a dictation. Raises RuntimeError when the stream
-    cannot be opened or ends."""
+    cannot be opened, ends, or stops sending samples."""
     size = LEVEL_RATE * LEVEL_MS // 1000 * 4
     process = await asyncio.create_subprocess_exec(
         tool("pw-record"),
@@ -177,8 +179,8 @@ async def levels(microphone):
     try:
         while True:
             try:
-                data = await process.stdout.readexactly(size)
-            except asyncio.IncompleteReadError:
+                data = await asyncio.wait_for(process.stdout.readexactly(size), LEVEL_TIMEOUT)
+            except (asyncio.IncompleteReadError, TimeoutError):
                 raise RuntimeError("The microphone's level cannot be read") from None
             yield level(data)
     finally:

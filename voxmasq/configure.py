@@ -149,7 +149,9 @@ def remove_key(path, backend, force=False):
                 "Unset it there"
             )
         raise ValueError(f"No key is saved for {spec.provider}")
-    if config.backend == backend and not force and not environment:
+    # The daemon may not have the environment this runs in, so a key there does
+    # not make removing the saved one safe.
+    if config.backend == backend and not force:
         raise ValueError(
             f"Voxmasq transcribes with {spec.provider} now, which would stop working. "
             "Choose another backend first, or remove the key with --force"
@@ -167,12 +169,17 @@ def remove_key(path, backend, force=False):
 
 
 def change_backend(path, backend, **changes):
-    """Change `backend`'s settings, such as Vercel's `model`, leaving out those at
-    their default, as `voxmasq backend configure --set` does without a key."""
+    """Change `backend`'s settings, such as Vercel's `model`, leaving out a changed
+    one at its default, as `voxmasq backend configure --set` does without a key.
+    The settings it does not change stay as they are written."""
     fields = BACKENDS[backend].fields
     config = load(path)
     table = {**config.backends.get(backend, {}), **changes}
-    table = {key: value for key, value in table.items() if value != fields[key].default}
+    table = {
+        key: value
+        for key, value in table.items()
+        if key not in changes or value != fields[key].default
+    }
     if table:
         config.backends[backend] = table
     else:

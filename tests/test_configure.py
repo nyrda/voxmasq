@@ -267,16 +267,14 @@ def test_removing_a_key_deletes_what_voxmasq_saved(config_path):
 def test_the_key_in_use_is_removed_only_on_purpose(config_path, monkeypatch):
     key = private(credential_path("voxtral-api"), "sk-a")
     configure.select_backend(config_path, "voxtral-api")
+    # A key in this environment may not reach the daemon, so it changes nothing.
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-env")
     with pytest.raises(ValueError, match="transcribes with Mistral now"):
         configure.remove_key(config_path, "voxtral-api")
     assert key.exists()
-    # A key from the environment keeps the backend working without the file.
-    monkeypatch.setenv("MISTRAL_API_KEY", "sk-env")
-    configure.remove_key(config_path, "voxtral-api")
-    assert not key.exists()
     monkeypatch.delenv("MISTRAL_API_KEY")
-    private(key, "sk-a")
     configure.remove_key(config_path, "voxtral-api", force=True)
+    assert not key.exists()
     # The selection stays, and the status says what is missing.
     assert firstrun.recognition(load(config_path)).problem == "key"
 
@@ -291,6 +289,19 @@ def test_a_key_voxmasq_did_not_write_stays(config_path, tmp_path, monkeypatch):
     monkeypatch.setenv("MISTRAL_API_KEY", "sk-env")
     with pytest.raises(ValueError, match="MISTRAL_API_KEY in the environment"):
         configure.remove_key(config_path, "voxtral-api")
+
+
+def test_changing_a_backend_setting_keeps_the_others_as_written(config_path):
+    config_path.write_text(
+        '[backends.vercel-api]\nchunk_ms = 80 # mine\nmodel = "spacexai/grok-stt"\n'
+    )
+    configure.change_backend(
+        config_path, "vercel-api", model="microsoft/mai-transcribe-2-streaming"
+    )
+    text = config_path.read_text()
+    # A changed setting at its default is left out, an unchanged one stays.
+    assert "model" not in text
+    assert "chunk_ms = 80 # mine" in text
 
 
 @pytest.mark.asyncio

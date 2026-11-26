@@ -16,6 +16,13 @@ from .websocket import WebSocketBackend
 URL = "wss://ai-gateway.vercel.sh/v4/ai/transcription-model"
 CATALOG = "https://ai-gateway.vercel.sh/v1/models"
 STREAMING_TAG = "websocket-transcription"
+# The sample rate a streaming model needs, where it accepts only one, as checked
+# live; the catalog does not say. Picking one of these sets `sample_rate`.
+RATES = {
+    "openai/gpt-realtime-whisper": 24000,
+    "spacexai/grok-stt": 16000,
+    "google/gemini-3.5-transcribe-live": 16000,
+}
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*")
 # The envelope allows 64 KiB frames, but MAI failed on a 64,000-byte one.
 # Capture chunks are at most 7,680 bytes, so only oversized sends are split.

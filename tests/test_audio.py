@@ -167,6 +167,7 @@ def pw_record(tmp_path, monkeypatch):
         "while frames:\n"
         "    sys.stdout.buffer.write(frame); sys.stdout.buffer.flush(); frames -= 1\n"
         "    time.sleep(0.01)\n"
+        "time.sleep(float(os.environ.get('STALL', '0')))\n"
     )
     script.chmod(0o755)
     monkeypatch.setenv("VOXMASQ_TOOLS_DIR", str(folder))
@@ -189,10 +190,14 @@ async def test_levels_read_their_own_stream_and_end_it_when_stopped(pw_record):
 
 
 @pytest.mark.asyncio
-async def test_levels_fail_when_the_stream_ends(pw_record, monkeypatch):
+@pytest.mark.parametrize("stall", ["0", "30"])
+async def test_levels_fail_when_the_stream_ends_or_stalls(pw_record, monkeypatch, stall):
+    from voxmasq import audio
     from voxmasq.audio import levels
 
     monkeypatch.setenv("FRAMES", "2")
+    monkeypatch.setenv("STALL", stall)
+    monkeypatch.setattr(audio, "LEVEL_TIMEOUT", 0.3)
     seen = []
     with pytest.raises(RuntimeError, match="level cannot be read"):
         async for value in levels("auto"):

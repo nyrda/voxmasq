@@ -436,7 +436,10 @@ class TranscriptionPage(Adw.PreferencesPage):
         name = self.vercel_names.get(model, model)
 
         async def run():
-            await self.store.change_backend("vercel-api", model=model)
+            changes = {"model": model}
+            if model in vercel.RATES:
+                changes["sample_rate"] = vercel.RATES[model]
+            await self.store.change_backend("vercel-api", **changes)
             self.window.toast(strings.PROVIDER_MODEL_SAVED.format(model=name))
 
         aio.spawn(run(), on_error=self._failed)

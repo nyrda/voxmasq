@@ -290,7 +290,7 @@ not the daemon runs:
 | Transcription: each provider's model and key | `voxmasq backend list` |
 | Transcription: a provider, Set Up, Change Key, region | `voxmasq backend configure NAME`, `backend set NAME` |
 | Transcription: Remove Key | `voxmasq backend remove-key NAME` |
-| Transcription: Vercel AI Gateway's Model | `voxmasq backend models vercel-api`, `backend configure vercel-api --set model MODEL` |
+| Transcription: Vercel AI Gateway's Model | `voxmasq backend models vercel-api`, `backend configure vercel-api --set model MODEL`, with `--set sample_rate RATE` for a model that takes one rate |
 | Push-to-talk: press the key | `voxmasq push-to-talk set`, `push-to-talk show` |
 | Correction: on or off, engine, model, speed | `voxmasq correction on`, `off`, `set --engine`, `--model`, `--speed` |
 | Correction: the model picker and its search | `voxmasq correction models [SEARCH]` |
@@ -401,7 +401,7 @@ voxmasq settings
 | --- | --- |
 | `backend list` | Lists every backend with the model it transcribes with, who hosts it, whether a key is saved, and the one in use. `--json` prints the same, with `model_id` for Vercel's `model` |
 | `backend models NAME` | Lists the models a backend can use: the streaming transcription models in Vercel AI Gateway's public catalog by ID and name, the Qwen3-ASR setups, or the one model of another backend, marking the one in use. `--json` prints the same |
-| `backend remove-key NAME` | Deletes the key Voxmasq saved for a hosted backend, in `credentials/`, and the `api_key_file` that names it. It refuses the backend in use, which would stop working, unless `--force`, and a key file of your own or a key only in the environment, which it did not write |
+| `backend remove-key NAME` | Deletes the key Voxmasq saved for a hosted backend, in `credentials/`, and the `api_key_file` that names it. It refuses the backend in use, which would stop working, unless `--force`, also when a key is set in the environment, which the service may not have. It leaves a key file of your own and the environment alone |
 | `correction show` | Prints the correction settings in use, with defaults marked |
 | `correction check` | Runs the configured engine once on a short draft and prints the correction and how long it took, also while the pass is off. A failure prints the engine's error and what to do about it. `--json` prints the whole result with `advice` |
 | `correction models [SEARCH]` | Lists the models the configured engine offers, as the engine reports them, and marks the one in use. `--engine` lists another engine's, `--refresh` asks again instead of using the list kept for five minutes, and `--json` prints the list with `error`, why the engine could not list, and `note`. See [choosing a model](correction.md#choose-a-model) |
