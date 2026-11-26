@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import uuid
 
 from websockets.asyncio.client import connect
@@ -9,6 +10,9 @@ from .websocket import WebSocketBackend
 
 URL = "wss://api.meta.ai/v1/asr/realtime"
 MODEL = "muse-voice-transcribe-1.0"
+# The first message carries the key, and websockets logs frames at DEBUG.
+LOG = logging.getLogger("voxmasq.muse.websocket")
+LOG.setLevel(logging.INFO)
 
 
 class Backend(WebSocketBackend):
@@ -21,6 +25,7 @@ class Backend(WebSocketBackend):
             compression=None,
             max_size=2**22,
             open_timeout=30,
+            logger=LOG,
         )
 
     async def _handshake(self):

@@ -18,7 +18,7 @@ import weakref
 from dataclasses import dataclass, field
 
 from .. import client, configure, firstrun, health, keymasq, models, service
-from ..config import load
+from ..config import Config, load
 from . import aio
 
 log = logging.getLogger("voxmasq.gui")
@@ -82,6 +82,8 @@ class Store:
         self._refresh_again = False
         self._wake = asyncio.Event()
         self._tasks = []
+        # One change of config.toml at a time: each reads, changes, and saves it whole.
+        self._config_lock = asyncio.Lock()
         # Set once everything was read the first time.
         self.loaded = asyncio.Event()
 
@@ -155,10 +157,12 @@ class Store:
         if self.health is not None:
             self.keymasq = self.health["keymasq"]
             self.correction = self.health["correction"]
-        elif self.config is not None:
-            # The checks the daemon would run, here.
-            self.keymasq = await health.keymasq(self.config)
-            self.correction = await aio.blocking(health.correction, self.config)
+        else:
+            # The checks the daemon would run, here; Keymasq at its default socket
+            # when the settings cannot be read.
+            config = self.config or await aio.blocking(Config)
+            self.keymasq = await health.keymasq(config)
+            self.correction = await aio.blocking(health.correction, config)
         try:
             self.service_report, reached = await service.status()
         except OSError as error:
@@ -315,23 +319,28 @@ class Store:
 
     # Configuration changes, written to the files; the daemon notices them.
 
-    async def select_choice(self, choice):
-        self.config = await aio.blocking(configure.select_choice, self.config_path, choice)
+    async def _change(self, function, *args):
+        async with self._config_lock:
+            self.config = await aio.blocking(function, self.config_path, *args)
         await self.refresh()
+
+    def forget_pending(self, keep=None):
+        """A setup picked later wins over one waiting for its download, which goes on."""
+        for entry in self.downloads.values():
+            if entry.model != keep:
+                entry.select = None
+
+    async def select_choice(self, choice):
+        await self._change(configure.select_choice, choice)
 
     async def select_backend(self, backend):
-        self.config = await aio.blocking(configure.select_backend, self.config_path, backend)
-        await self.refresh()
+        await self._change(configure.select_backend, backend)
 
     async def set_microphone(self, name):
-        self.config = await aio.blocking(configure.set_microphone, self.config_path, name)
-        await self.refresh()
+        await self._change(configure.set_microphone, name)
 
     async def save_key(self, backend, key, changes, select=True):
-        self.config = await aio.blocking(
-            configure.save_key, self.config_path, backend, key, changes, select
-        )
-        await self.refresh()
+        await self._change(configure.save_key, backend, key, changes, select)
 
     async def remove_model(self, name, force=False):
         await aio.blocking(models.remove, name, config=self.config, force=force)

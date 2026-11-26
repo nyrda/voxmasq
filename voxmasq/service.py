@@ -111,7 +111,8 @@ async def install(force=False, say=print):
             f"systemd already runs {NAME} from {fragment}; enable that one with "
             f"`systemctl --user enable --now {NAME}`, or pass --force to override it"
         )
-    atomic_write(path, unit(program), mode=0o644)
+    # In a thread: the settings app runs this on its main loop.
+    await asyncio.to_thread(atomic_write, path, unit(program), mode=0o644)
     say(f"Wrote {path}, which runs {program}")
     await run("daemon-reload")
     await run("enable", NAME)

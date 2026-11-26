@@ -164,17 +164,21 @@ mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME/voxmasq" && chmod 700 "$XDG_RUNTIM
 printf '[keymasq]\nsession_socket = "/run/user/%s/keymasq/session.sock"\n' "$UID" \
   > "$XDG_CONFIG_HOME/voxmasq/config.toml"
 nix run . -- daemon &
-nix run . -- gui --setup
+dbus-run-session -- nix run . -- gui --setup
 ```
 
+`dbus-run-session` gives the app a session bus of its own, so a settings
+window you have open does not take over the request with your real settings.
 `ADW_DEBUG_COLOR_SCHEME=prefer-light` or `prefer-dark` picks the colour scheme.
 Walk the first run, then check on Home that stopping the daemon, a Keymasq
 socket that does not answer, and an invalid `config.toml` each show their state
 and fix. On Recognition, pick a setup whose model is missing, cancel and resume
 the download, and check that the setup is selected once it is installed. A
 captured dictation in "Try it" must show the draft and the final text and paste
-nothing: with `pw-loopback`, generated speech played into a virtual source
-works as the microphone. Push-to-talk capture listens on your real devices
+nothing: dictate with its Hold to Talk button or `voxmasq start` and `stop` from
+the same environment, since your push-to-talk key runs your real Voxmasq. With
+`pw-loopback`, generated speech played into a virtual source works as the
+microphone. Push-to-talk capture listens on your real devices
 through Keymasq, so press a key there only on purpose; copy
 `~/.config/keymasq/hardware` and `profiles` into the scratch folder so the
 profile Voxmasq writes stays there.

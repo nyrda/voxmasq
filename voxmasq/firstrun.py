@@ -104,6 +104,9 @@ def service(daemon, report, reached):
     # Our own unit that runs another installation's voxmasq, such as a moved venv.
     stale = report.get("managed") and not report.get("current")
     if daemon == "running":
+        if active and stale:
+            # Compatible, but started from another installation, such as a moved venv.
+            return Service("outdated", "install")
         if active:
             return Service("running", None)
         # Started by hand, such as `voxmasq daemon` in a terminal.

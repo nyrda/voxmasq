@@ -6,6 +6,9 @@ daemon notices the saved file and applies it, so nothing here needs the daemon.
 The functions block on file IO; the settings app runs them in a thread.
 """
 
+import os
+import re
+import uuid
 from importlib import import_module
 from pathlib import Path
 
@@ -71,15 +74,23 @@ def save_key(path, backend, key, changes=None, select=True):
     if select:
         config.backend = backend
     config.validate()
-    # The credentials folder and the file are private to the user.
-    atomic_write(credential_path(backend), key + "\n", mode=0o600)
-    save(config, path)
-    # A key file the CLI staged under a name of its own is no longer referenced.
+    # Staged under a hidden name first, so a configuration that cannot be saved
+    # leaves the key in use as it was. The folder and the file are private.
+    default = credential_path(backend)
+    staged = default.with_name(f".{backend}.{uuid.uuid4().hex}")
+    atomic_write(staged, key + "\n", mode=0o600)
+    try:
+        save(config, path)
+        os.replace(staged, default)
+    finally:
+        staged.unlink(missing_ok=True)
+    # The key file `backend configure` staged, named BACKEND-UUID, is no longer used.
     if previous:
-        staged = Path(previous).expanduser()
-        default = credential_path(backend)
-        if staged.parent == default.parent and staged.name.startswith(f"{backend}-"):
-            staged.unlink(missing_ok=True)
+        old = Path(previous).expanduser()
+        if old.parent == default.parent and re.fullmatch(
+            rf"{re.escape(backend)}-[0-9a-f]{{32}}", old.name
+        ):
+            old.unlink(missing_ok=True)
     return config
 
 

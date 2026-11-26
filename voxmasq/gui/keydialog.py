@@ -80,9 +80,11 @@ class KeyForm(Gtk.Box):
         """Check the key with the provider, then save it; returns the error text,
         or None when the key is saved."""
         self.checking()
+        # The settings checked are the ones saved, even if the form changes meanwhile.
+        changes = self.changes()
         try:
-            key = await configure.check_key(store.config, self.backend, self.key(), self.changes())
-            await store.save_key(self.backend, key, self.changes(), select=select)
+            key = await configure.check_key(store.config, self.backend, self.key(), changes)
+            await store.save_key(self.backend, key, changes, select=select)
         except (ValueError, RuntimeError, OSError) as error:
             self.failed(aio.message(error))
             return aio.message(error)

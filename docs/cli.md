@@ -223,7 +223,7 @@ a waiting control client leaves the daemon recording; use `cancel` explicitly.
 `tools.keymasq.Voxmasq` starts too. It runs once per user: starting it again
 shows the open window. `--setup` opens its first run, which it also opens by
 itself for a new user, one without `config.toml` who has not finished or
-skipped it. It needs PyGObject, GTK 4, and libadwaita 1.6 or newer.
+skipped it. It needs PyGObject, GTK 4, and libadwaita 1.7 or newer.
 
 The app is a front end to the commands on this page. It writes the same files,
 which a running daemon picks up by itself, downloads models in-process like

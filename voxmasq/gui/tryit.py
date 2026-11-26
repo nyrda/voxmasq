@@ -64,16 +64,37 @@ class TryIt(Gtk.Box):
         self.detail.add_css_class("caption")
         self.append(self.detail)
 
-        self.connect("map", lambda *_: store.want_capture(True))
+        # Capture holds every dictation, also from the push-to-talk key in other
+        # apps, so it is armed only while this box shows in the focused window.
+        self.armed = False
+        self.watched = None
+        self.connect("map", lambda *_: self._mapped())
         self.connect("unmap", lambda *_: self._unmapped())
         store.listen(self.update)
         store.listen_events(self.on_event)
         self.update(store)
 
+    def _mapped(self):
+        root = self.get_root()
+        if root is not None and self.watched is None:
+            self.watched = (root, root.connect("notify::is-active", lambda *_: self._arm()))
+        self._arm()
+
     def _unmapped(self):
-        self.store.want_capture(False)
+        if self.watched is not None:
+            root, handler = self.watched
+            root.disconnect(handler)
+            self.watched = None
+        self._arm()
         if self.holding:
             self._release()
+
+    def _arm(self):
+        root = self.get_root()
+        wanted = self.get_mapped() and root is not None and root.is_active()
+        if wanted != self.armed:
+            self.armed = wanted
+            self.store.want_capture(wanted)
 
     def _press(self):
         if not self.store.capture_armed or self.holding:

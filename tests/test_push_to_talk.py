@@ -109,7 +109,9 @@ def test_the_profile_binds_the_pressed_button_to_the_superkey(keymasq_config):
 
 
 def test_another_press_replaces_only_a_profile_voxmasq_wrote(keymasq_config):
-    path = keymasq.set_push_to_talk(keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"}))
+    path = keymasq.set_push_to_talk(
+        keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"})
+    )
     created = tomllib.loads(path.read_text())["profile"]["created_at"]
     # Keymasq's GUI saves the same profile in its own layout: still Voxmasq's.
     text = path.read_text().replace(" = ", "=")
@@ -137,7 +139,9 @@ def test_a_renamed_superkey_is_bound_by_its_new_name(keymasq_config):
         'name = "Dictate"\nmode = "overload"\n[actions]\n'
         'overload_down = [{action = "exec", cmd = "voxmasq start"}]\n'
     )
-    path = keymasq.set_push_to_talk(keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"}))
+    path = keymasq.set_push_to_talk(
+        keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"})
+    )
     mapping = tomllib.loads(path.read_text())["devices"]["1532:00b4"]["mapping"]["btn_side"]
     # Keymasq binds superkeys by the name inside their file.
     assert mapping["superkey_name"] == "Dictate"

@@ -21,6 +21,7 @@ SERVICE = {
     "failed": ("error", strings.SERVICE_FAILED, None),
     "missing": ("error", strings.SERVICE_MISSING, None),
     "mismatch": ("warning", strings.SERVICE_MISMATCH, None),
+    "outdated": ("warning", strings.SERVICE_OUTDATED, strings.SERVICE_OUTDATED_DETAIL),
     "foreign": ("error", strings.SERVICE_FOREIGN, strings.SERVICE_FOREIGN_DETAIL),
     "no_systemd": ("error", strings.SERVICE_NO_SYSTEMD, strings.SERVICE_NO_SYSTEMD_DETAIL),
 }

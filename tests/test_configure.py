@@ -47,17 +47,19 @@ async def mistral(monkeypatch, accept):
 
     async with serve(handler, "127.0.0.1", 0, process_request=authorize) as server:
         port = server.sockets[0].getsockname()[1]
-        monkeypatch.setattr(api, "connect", lambda url, **kw: connect(f"ws://127.0.0.1:{port}", **kw))
+        monkeypatch.setattr(
+            api, "connect", lambda url, **kw: connect(f"ws://127.0.0.1:{port}", **kw)
+        )
         yield seen
 
 
 @pytest.mark.asyncio
 async def test_a_checked_key_is_saved_privately_and_selected(config_path, monkeypatch):
+    staged = credential_path("voxtral-api").with_name("voxtral-api-" + "0" * 32)
     config_path.write_text(
-        "# My settings\nbackend = \"qwen-local\"\n\n[backends.voxtral-api]\n"
-        f'api_key_file = "{credential_path("voxtral-api")}-0123"  # from the CLI\n'
+        '# My settings\nbackend = "qwen-local"\n\n[backends.voxtral-api]\n'
+        f'api_key_file = "{staged}"  # from the CLI\n'
     )
-    staged = credential_path("voxtral-api").with_name("voxtral-api-0123")
     staged.parent.mkdir(parents=True)
     staged.write_text("old\n")
     async with mistral(monkeypatch, accept=True) as seen:
@@ -75,6 +77,29 @@ async def test_a_checked_key_is_saved_privately_and_selected(config_path, monkey
     assert config.options("voxtral-api")["region"] == "eu"
     assert config.options("voxtral-api")["api_key_file"] == str(saved)
     assert configure.has_key(config, "voxtral-api")
+    # No hidden staging file is left behind.
+    assert sorted(p.name for p in saved.parent.iterdir()) == ["voxtral-api"]
+
+
+def test_a_key_is_only_replaced_with_its_configuration(config_path, tmp_path):
+    folder = credential_path("openai-api").parent
+    folder.mkdir(parents=True)
+    # A key file of the user's own, with the backend's name in front.
+    own = folder / "openai-api-work"
+    own.write_text("sk-work\n")
+    own.chmod(0o600)
+    config_path.write_text(f'[backends.openai-api]\napi_key_file = "{own}"\n')
+    configure.save_key(config_path, "openai-api", "sk-new", select=False)
+    assert own.read_text() == "sk-work\n"
+    # A configuration that cannot be saved keeps the key in use.
+    config_path.parent.chmod(0o500)
+    try:
+        with pytest.raises(OSError):
+            configure.save_key(config_path, "openai-api", "sk-newer")
+    finally:
+        config_path.parent.chmod(0o700)
+    assert credential_path("openai-api").read_text() == "sk-new\n"
+    assert sorted(p.name for p in folder.iterdir()) == ["openai-api", "openai-api-work"]
 
 
 @pytest.mark.asyncio
@@ -140,6 +165,7 @@ PACKAGE = {"loaded_from": "/usr/lib/systemd/user/voxmasq.service", "managed": Fa
     [
         ("running", {**OURS, "active": "active"}, True, ("running", None)),
         ("running", {**OURS, "active": "inactive"}, True, ("outside", None)),
+        ("running", {**OURS, "current": False, "active": "active"}, True, ("outdated", "install")),
         ("running", {}, False, ("running", None)),
         ("not_running", {}, False, ("no_systemd", None)),
         ("not_running", {"loaded_from": None, "active": "inactive"}, True, ("missing", "install")),
@@ -148,7 +174,12 @@ PACKAGE = {"loaded_from": "/usr/lib/systemd/user/voxmasq.service", "managed": Fa
         ("not_running", {**PACKAGE, "active": "activating"}, True, ("starting", None)),
         ("not_running", {**PACKAGE, "active": "active"}, True, ("starting", "restart")),
         # Our unit runs a voxmasq that moved or was replaced: written again.
-        ("not_running", {**OURS, "current": False, "active": "failed"}, True, ("stopped", "install")),
+        (
+            "not_running",
+            {**OURS, "current": False, "active": "failed"},
+            True,
+            ("stopped", "install"),
+        ),
         ("mismatch", {**OURS, "current": False, "active": "active"}, True, ("mismatch", "install")),
         ("mismatch", {**PACKAGE, "active": "active"}, True, ("mismatch", "restart")),
         ("mismatch", {**PACKAGE, "active": "inactive"}, True, ("foreign", None)),

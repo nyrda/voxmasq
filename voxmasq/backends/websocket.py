@@ -9,11 +9,12 @@ from websockets.exceptions import WebSocketException
 from ..audio import float_to_pcm16
 from ..config import api_key
 
-# How long a key check waits after the session opened for the provider to refuse it.
-SETTLE_SECONDS = 1.5
-
 
 class WebSocketBackend:
+    # How long a key check waits after the session opened for the provider to refuse
+    # the key: providers that confirm the session or refuse at the upgrade need little.
+    key_settle_seconds = 1.5
+
     def __init__(self, options):
         self.options = options
         self.ws = None
@@ -36,7 +37,7 @@ class WebSocketBackend:
         try:
             # Some providers accept the connection and refuse the session right after.
             with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(asyncio.shield(self.done), SETTLE_SECONDS)
+                await asyncio.wait_for(asyncio.shield(self.done), self.key_settle_seconds)
             if self.done.done():
                 self.done.result()
                 raise RuntimeError(f"{self.label} ended the session at once")

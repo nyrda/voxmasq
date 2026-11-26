@@ -13,6 +13,8 @@ from pathlib import Path
 from . import aio
 
 APP_ID = "tools.keymasq.Voxmasq"
+# Adw.WrapBox arrived in 1.7.
+MINIMUM_ADWAITA = (1, 7)
 DATA = Path(__file__).with_name("data")
 
 
@@ -34,9 +36,21 @@ def main(argv=None):
 
     import gi
 
-    gi.require_version("Gtk", "4.0")
-    gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+    try:
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("Adw", "1")
+        from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+    except (ImportError, ValueError) as error:
+        print(f"voxmasq gui: GTK 4 or libadwaita is not installed: {error}", file=sys.stderr)
+        return 1
+    if (Adw.get_major_version(), Adw.get_minor_version()) < MINIMUM_ADWAITA:
+        print(
+            "voxmasq gui: the settings app needs libadwaita "
+            f"{'.'.join(map(str, MINIMUM_ADWAITA))} or newer, this system has "
+            f"{Adw.get_major_version()}.{Adw.get_minor_version()}",
+            file=sys.stderr,
+        )
+        return 1
 
     from ..config import config_path
     from . import strings
@@ -71,12 +85,19 @@ def main(argv=None):
         def do_command_line(self, command_line):
             # Arguments of a second start reach the running instance here.
             ours, _ = options.parse_known_args(command_line.get_arguments()[1:])
-            self.open(ours.setup)
+            wanted = (ours.config or config_path()).expanduser().absolute()
+            if self.store is not None and wanted != self.store.config_path.expanduser().absolute():
+                command_line.printerr(
+                    f"Voxmasq's settings are open for {self.store.config_path}; close them "
+                    f"to open {wanted}\n"
+                )
+                return 1
+            self.open(wanted, ours.setup)
             return 0
 
-        def open(self, setup=False):
+        def open(self, config, setup=False):
             if self.window is None:
-                self.store = Store(args.config or config_path())
+                self.store = Store(config)
                 self.window = Window(self, self.store, setup=setup)
                 self.store.start()
                 self.store.refresh_soon()
@@ -85,7 +106,12 @@ def main(argv=None):
             self.window.present()
 
     application = Application()
-    return application.run([argv[0], *(["--setup"] if args.setup else []), *rest])
+    forwarded = [
+        *(["--setup"] if args.setup else []),
+        "--config",
+        str(args.config or config_path()),
+    ]
+    return application.run([argv[0], *forwarded, *rest])
 
 
 if __name__ == "__main__":

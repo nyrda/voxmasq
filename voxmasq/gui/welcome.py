@@ -321,10 +321,10 @@ class RecognitionStep(Gtk.Box):
                 await store.select_choice(self.choice)
             else:
                 # Continues while the user finishes; selected once installed.
+                store.forget_pending(keep=self.choice.model)
                 store.download(self.choice.model, select=self.choice)
             return True
-        for entry in store.downloads.values():
-            entry.select = None
+        store.forget_pending()
         if self.form is None:
             await store.select_backend(self.provider)
             return True

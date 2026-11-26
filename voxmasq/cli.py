@@ -938,15 +938,19 @@ async def setup_push_to_talk(config):
             "`nix run` installs nothing. Install Voxmasq before using the hotkey."
         )
     bound = await asyncio.to_thread(keymasq.bindings)
-    if bound:
-        print(f"Push-to-talk: hold {bound[0].input.title} (profile {bound[0].profile})")
-        return
     report = await health.keymasq(config)
     if not report["reachable"]:
         note(
-            "Keymasq is not running, so no push-to-talk key was set. Get it from "
-            "https://github.com/nyrda/keymasq, then run `voxmasq push-to-talk set`."
+            "Keymasq is not running, and Voxmasq needs it to paste, type, and run the "
+            "push-to-talk key. Get it from https://github.com/nyrda/keymasq"
+            + ("." if bound else ", then run `voxmasq push-to-talk set`.")
         )
+    elif not report["connected"]:
+        note(f"{report['error']}; start keymasqd, the service Keymasq installs.")
+    if bound:
+        print(f"Push-to-talk: hold {bound[0].input.title} (profile {bound[0].profile})")
+        return
+    if not report["reachable"]:
         return
     try:
         await set_push_to_talk(config, 60)

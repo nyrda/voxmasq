@@ -1,11 +1,15 @@
 import asyncio
 import base64
 import json
+import logging
 
 from websockets.asyncio.client import connect
 
 from .websocket import WebSocketBackend
 
+# The handshake carries the key in a header, which websockets logs at DEBUG.
+LOG = logging.getLogger("voxmasq.mistral.websocket")
+LOG.setLevel(logging.INFO)
 MODEL = "voxtral-mini-transcribe-realtime-3"
 URL = "wss://{host}/v1/audio/transcriptions/realtime?model=" + MODEL
 # Regional endpoints keep inference in the EU and EFTA or in the US.
@@ -32,6 +36,7 @@ class Backend(WebSocketBackend):
             additional_headers={"Authorization": f"Bearer {self.key()}"},
             max_size=2**22,
             open_timeout=30,
+            logger=LOG,
         )
 
     async def _expect(self, kind):

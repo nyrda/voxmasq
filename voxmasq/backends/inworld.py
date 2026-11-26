@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import sys
 
 from websockets.asyncio.client import connect
@@ -8,6 +9,9 @@ from . import Transcript
 from .websocket import WebSocketBackend
 
 URL = "wss://api.inworld.ai/stt/v1/transcribe:streamBidirectional"
+# The handshake carries the key in a header, which websockets logs at DEBUG.
+LOG = logging.getLogger("voxmasq.inworld.websocket")
+LOG.setLevel(logging.INFO)
 MODEL = "inworld/inworld-stt-1"
 MAX_PROMPTS = 100
 # Besides letters and digits, Inworld rejects the whole request for any other character.
@@ -21,6 +25,9 @@ def usable(term):
 class Backend(WebSocketBackend):
     name = "inworld-api"
     label = "Inworld"
+    # Inworld accepts the connection and refuses a key with an error frame, about a
+    # second after the configuration; nothing confirms an accepted one.
+    key_settle_seconds = 5
 
     def __init__(self, options):
         super().__init__(options)
@@ -52,6 +59,7 @@ class Backend(WebSocketBackend):
             compression=None,
             max_size=2**22,
             open_timeout=30,
+            logger=LOG,
         )
 
     async def _handshake(self):

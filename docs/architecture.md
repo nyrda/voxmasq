@@ -884,10 +884,22 @@ The pages write the configuration through `configure.py` and `config.save`,
 keys to `credentials/BACKEND` with mode 0600, and push-to-talk through
 `keymasq.py`; the daemon notices the files. `firstrun.service` turns the
 daemon's answer and systemd's report into one of: running, running outside
-the service, starting, stopped, failed, missing, from another version, from
-another installation, or without systemd, with the fix, if any: `install`,
-`start`, or `restart`. A daemon of another protocol version is one from before
-an upgrade.
+the service, running from another installation's unit, starting, stopped,
+failed, missing, from another version, from another installation, or without
+systemd, with the fix, if any: `install`, `start`, or `restart`. A daemon of
+another protocol version is one from before an upgrade. "Try it" arms capture
+only while it shows in the focused window, since capture also takes dictations
+started by the push-to-talk key in other applications.
+
+A key is checked before anything is saved: the backend opens a session as a
+dictation does and closes it without audio. Providers that refuse a key at the
+WebSocket upgrade or confirm the session answer at once; Inworld refuses one
+with an error frame about a second later, so its check waits five seconds. The
+key is written to a hidden file in `credentials/` first, `config.toml` is
+saved, and only then does the file replace `credentials/BACKEND`, so a
+configuration that cannot be saved leaves the key in use as it was. A key
+file that `backend configure` staged as `BACKEND-UUID` is removed once
+unused.
 
 ### Push-to-talk capture
 

@@ -152,8 +152,10 @@ class RecognitionPage(Adw.PreferencesPage):
             self.update(self.store)
             return
         if self.store.models.get(choice.model, {}).get("installed"):
+            self.store.forget_pending()
             aio.spawn(self._apply(self.store.select_choice(choice)), on_error=self._failed)
         else:
+            self.store.forget_pending(keep=choice.model)
             self.store.download(choice.model, select=choice)
 
     def _pick_provider(self, name):
@@ -161,8 +163,7 @@ class RecognitionPage(Adw.PreferencesPage):
             self.update(self.store)
             return
         # A setup waiting for its download is no longer wanted.
-        for entry in self.store.downloads.values():
-            entry.select = None
+        self.store.forget_pending()
         if self.store.keys.get(name):
             aio.spawn(self._apply(self.store.select_backend(name)), on_error=self._failed)
         else:
@@ -274,6 +275,9 @@ class RecognitionPage(Adw.PreferencesPage):
                 key = "remove"
             elif store.models.get(choice.model, {}).get("downloaded"):
                 key = "resume"
+            elif current == choice:
+                # Selected, but its model was removed.
+                key = "download"
             else:
                 key = "none"
             if row.shown != key:
@@ -285,8 +289,12 @@ class RecognitionPage(Adw.PreferencesPage):
                             strings.CANCEL, lambda m=choice.model: store.cancel_download(m)
                         )
                     )
-                elif key in {"retry", "resume"}:
-                    label = strings.RETRY if key == "retry" else strings.DOWNLOAD_RESUME
+                elif key in {"retry", "resume", "download"}:
+                    label = {
+                        "retry": strings.RETRY,
+                        "resume": strings.DOWNLOAD_RESUME,
+                        "download": strings.DOWNLOAD,
+                    }[key]
                     row.action.append(
                         widgets.button(label, lambda c=choice: store.download(c.model, select=c))
                     )
