@@ -133,6 +133,71 @@ def key_timing(config, instructions):
     return down, pause
 
 
+def plan(config, text, instructions=()):
+    """What delivering the final text with these instructions does, without doing it:
+    the text as delivered, whether it is copied, and the Keymasq macro, if any."""
+    instructions = list(instructions)
+    if config.output != "keymasq":
+        return {"output": "stdout", "text": text, "insert": None, "copy": False, "macro": None}
+    insert = config.insert
+    paste_shortcut = config.paste_shortcut
+    settle = config.paste_settle_ms
+    # The last instruction that sets a value wins, as with the insert mode.
+    for instruction in instructions:
+        insert = instruction.get("insert", insert)
+        paste_shortcut = instruction.get("paste_shortcut", paste_shortcut)
+        settle = instruction.get("paste_settle_ms", settle)
+    before = "".join(i.get("before", "") for i in instructions)
+    after = "".join(i.get("after", "") for i in instructions)
+    text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    # Separate consecutive dictations, unless the controls already end this one.
+    spacing = config.value("keymasq", "trailing_space") and insert != "clipboard"
+    if text and spacing and not (before or after) and not text[-1].isspace():
+        text += " "
+    macro = None
+    if insert != "clipboard" and (text or before or after):
+        if not text:
+            body = ""
+        elif insert == "paste":
+            body = f"<shortcut:{paste_shortcut}>"
+            # Applications read pasted text asynchronously; let it land before Enter.
+            if after and settle:
+                body += f"<wait:{settle}>"
+        else:
+            body = literal_text(text)
+        macro = before + body + after
+    return {
+        "output": "keymasq",
+        "text": text,
+        "insert": insert if text else None,
+        "copy": bool(text),
+        "macro": macro,
+        "before": before,
+        "after": after,
+        "paste_shortcut": paste_shortcut if text and insert == "paste" else None,
+        "timing": key_timing(config, instructions),
+    }
+
+
+def report(plan):
+    """A plan without its text and macro, which holds the text when typed: how the text
+    goes out, whether it is copied, and the controls around it."""
+    if plan["output"] == "stdout":
+        return {"output": "stdout", "mode": "stdout" if plan["text"] else "none"}
+    mode = plan["insert"] or ("controls" if plan["macro"] else "none")
+    # Clipboard-only delivery sends no controls.
+    sends = plan["macro"] is not None
+    return {
+        "output": "keymasq",
+        "mode": mode,
+        "copy": plan["copy"],
+        "keymasq": sends,
+        "before": plan["before"] if sends else "",
+        "after": plan["after"] if sends else "",
+        "paste_shortcut": plan["paste_shortcut"],
+    }
+
+
 class Output:
     """Deliver one finished transcript: stdout, the clipboard, or clipboard plus Keymasq.
 
@@ -149,49 +214,30 @@ class Output:
     async def open(self):
         return self
 
+    def describe(self, text, instructions=()):
+        return report(plan(self.config, text, instructions))
+
     async def deliver(self, text, instructions=()):
-        if self.config.output != "keymasq":
+        planned = plan(self.config, text, instructions)
+        text = planned["text"]
+        if planned["output"] == "stdout":
             if text:
                 print(text, flush=True)
             self.chars = len(text)
             return
-        insert = self.config.insert
-        paste_shortcut = self.config.paste_shortcut
-        settle = self.config.paste_settle_ms
-        down, pause = key_timing(self.config, instructions)
-        # The last instruction that sets a value wins, as with the insert mode.
-        for instruction in instructions:
-            insert = instruction.get("insert", insert)
-            paste_shortcut = instruction.get("paste_shortcut", paste_shortcut)
-            settle = instruction.get("paste_settle_ms", settle)
-        before = "".join(i.get("before", "") for i in instructions)
-        after = "".join(i.get("after", "") for i in instructions)
-        text = text.replace("\r", " ").replace("\n", " ").replace("\t", " ")
-        # Separate consecutive dictations, unless the controls already end this one.
-        spacing = self.config.value("keymasq", "trailing_space") and insert != "clipboard"
-        if text and spacing and not (before or after) and not text[-1].isspace():
-            text += " "
         if text:
             await copy(text)
             self.chars = len(text)
-            self.inserted = insert
-        if insert == "clipboard" or not (text or before or after):
+            self.inserted = planned["insert"]
+        if planned["macro"] is None:
             return
-        if not text:
-            body = ""
-        elif insert == "paste":
-            body = f"<shortcut:{paste_shortcut}>"
-            # Applications read pasted text asynchronously; let it land before Enter.
-            if after and settle:
-                body += f"<wait:{settle}>"
-        else:
-            body = literal_text(text)
+        down, pause = planned["timing"]
         try:
             self.session = await Session().connect(self.config.keymasq_socket())
             response = await self.session.request(
                 {
                     "command": "type_text",
-                    "text": before + body + after,
+                    "text": planned["macro"],
                     "track": True,
                     "ordered": True,
                     "cancel_on_disconnect": True,
@@ -245,6 +291,20 @@ class LiveOutput:
         self.committed = ""
         self.final = False
         self.last_char = ""
+
+    def describe(self, text=None, instructions=()):
+        if self.config.output != "keymasq":
+            return {"output": "stdout", "mode": "stdout", "live": True}
+        return {
+            "output": "keymasq",
+            "mode": "type",
+            "live": True,
+            "copy": False,
+            "keymasq": True,
+            "before": self.before,
+            "after": self.after,
+            "paste_shortcut": None,
+        }
 
     async def open(self):
         if self.config.output == "keymasq":
@@ -374,3 +434,53 @@ class LiveOutput:
             # Ownership is connection-scoped. Closing also cancels a request
             # accepted by Keymasq whose acknowledgement we haven't received yet.
             await self.session.close()
+
+
+class CaptureOutput(Output):
+    """Final delivery for a captured dictation: what would happen is planned, and
+    nothing is printed, copied, or sent to Keymasq."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.planned = None
+
+    async def deliver(self, text, instructions=()):
+        self.planned = plan(self.config, text, instructions)
+        self.chars = len(self.planned["text"])
+        self.inserted = self.planned["insert"]
+
+
+class CaptureLive(LiveOutput):
+    """Live typing for a captured dictation: the text is kept in memory, bounded like
+    live typing, and nothing is printed or typed."""
+
+    def __init__(self, config, instructions=()):
+        super().__init__(config, instructions)
+        self.text = ""
+
+    async def open(self):
+        return self
+
+    def append(self, text):
+        if len(self.text) + len(text) > 16384:
+            raise RuntimeError("Transcript exceeded the text buffer limit")
+        self.text += text
+        self.chars = len(self.text)
+
+    def replace(self, text, *, final=False):
+        if len(text) > 16384:
+            raise RuntimeError("Transcript exceeded the text buffer limit")
+        self.text = text
+        self.chars = len(text)
+
+    def finish_dictation(self):
+        pass
+
+    async def drain(self):
+        pass
+
+    async def play_after(self):
+        pass
+
+    async def close(self):
+        pass

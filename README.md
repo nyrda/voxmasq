@@ -311,7 +311,8 @@ select Voxmasq. Hold it to dictate and release it to finish. See
 | --- | --- |
 | `voxmasq start` / `stop` / `toggle` | Start or stop recording; stop finishes recognition, correction, and pasting |
 | `voxmasq cancel` | Discard the dictation |
-| `voxmasq status` | Show the current state |
+| `voxmasq status` | Show the state, the backend, correction, and Keymasq |
+| `voxmasq try` | Capture the next dictation and print it instead of pasting it |
 
 After stop, Voxmasq copies the final text to the clipboard and primary
 selection, and Keymasq presses Shift+Insert. Under `[keymasq]`, set

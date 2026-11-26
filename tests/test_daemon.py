@@ -343,7 +343,7 @@ async def test_service_startup_defers_local_inference(
                 await asyncio.sleep(0.01)
         assert app.state == "idle"
         assert len(calls) == prepares
-        assert app.snapshot()["ready"] == bool(prepares)
+        assert app.snapshot()["backend"]["status"] == ("ready" if prepares else "unloaded")
         assert f"Voxmasq: dictation {dictation}; correction pi," in capsys.readouterr().err
     finally:
         app.shutdown.set()
@@ -503,6 +503,8 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
         file.write_text("[guild]\nsay = [")
         await until(lambda: "not loaded" in shown[-1])
         assert instructions()["guild"]["say"] == ["guild chat"]
+        # Status names the file that failed, for the settings app to show.
+        assert app.snapshot()["reload"]["file"] == "instructions.toml"
         # A phrase another instruction already uses keeps the previous ones too.
         file.write_text(
             '[guild]\nsay = ["copy"]\nbefore = "x"\n[copy]\nsay = ["copy"]\ninsert = "clipboard"\n'
@@ -510,6 +512,11 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
         await until(lambda: "share the phrase" in shown[-1])
         file.write_text('[guild]\nsay = ["clan chat"]\nbefore = "x"\n')
         await until(lambda: instructions()["guild"]["say"] == ["clan chat"])
+        assert app.snapshot()["reload"]["ok"]
+        # Each recording reads the vocabulary, but a broken one is reported when saved.
+        (tmp_path / "vocabulary.toml").write_text("terms = [")
+        await until(lambda: shown[-1].startswith("Vocabulary not loaded"))
+        assert app.snapshot()["reload"]["file"] == "vocabulary.toml"
     finally:
         app.shutdown.set()
         await task
@@ -533,6 +540,7 @@ async def test_saved_settings_apply_without_restart(tmp_path, watching):
         # An invalid file keeps the settings in use.
         app.path.write_text("backend = [")
         await until(lambda: "Configuration not loaded" in shown[-1])
+        assert app.snapshot()["reload"]["file"] == app.path.name
         assert app.config.value("correction", "engine") == "claude"
         app.path.write_text(text.replace("voxtral-api", "muse-api"))
         await until(lambda: app.config.backend == "muse-api")

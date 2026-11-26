@@ -40,6 +40,27 @@
   `#qwen-model`, and `#qwen-model-small` outputs, the package's `withModels`,
   and the modules' `qwenModels` option are gone, and `VOXMASQ_QWEN_MODELS`
   remains only to point development and tests at another models folder.
+- The control socket speaks a versioned protocol for the settings app and
+  other clients, with `voxmasq/client.py` as its asyncio client. Every
+  response carries the protocol version and errors carry a code, so a client
+  tells a missing daemon, another version, and a refused command apart.
+  `health` reports the backend, whether it is loaded, and the Qwen models
+  installed, the correction engine and whether its command is found, the
+  Keymasq session, the push-to-talk superkey, and the last reload of the
+  configuration folder, naming a file that failed to load, including
+  `vocabulary.toml`. `voxmasq status` shows it, and `doctor` uses the same
+  checks.
+- `voxmasq events` prints the daemon's event stream: states, drafts, results
+  with the final text, the instructions heard and their slot values, and how
+  the text was delivered, backend changes, and reloads. A subscriber that
+  stops reading is dropped and never delays dictation.
+- `voxmasq try` captures the next dictation, however it starts: the whole
+  pipeline runs with the overlay, but the final text goes to `try` instead of
+  Keymasq or stdout, with what delivery would have done.
+- `voxmasq correct` takes `--with` and `--json`, reports the instructions it
+  found with their phrases and slot values, runs in the daemon when one is
+  running, and runs the engine also while correction is off.
+  `voxmasq correction check` runs the engine once on a short draft.
 - Nix files moved to `packaging/nix/` and the unit template to
   `packaging/systemd/`. `scripts/check-arch.sh` builds and checks Voxmasq from
   source in an Arch Linux container.

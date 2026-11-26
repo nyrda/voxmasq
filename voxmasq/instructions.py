@@ -100,12 +100,13 @@ def parse(reply, catalog):
 
 
 def _quoted(keys, head, tail, reported, forward):
-    """Consume reported phrases from one edge; None if any does not match there."""
-    names = []
+    """Consume reported phrases from one edge; None if any does not match there.
+    Return the new edge and `(name, start, length)` in word positions, in spoken order."""
+    found = []
     for name, phrase in reported if forward else reversed(reported):
         want = words(phrase)
         start = head if forward else tail - len(want)
-        if forward and not names:
+        if forward and not found:
             # The model may quote the first start phrase without its lead-in, such as
             # "okay"; the lead-in goes with it.
             start = next(
@@ -114,12 +115,12 @@ def _quoted(keys, head, tail, reported, forward):
             )
         if start < head or keys[start : start + len(want)] != want:
             return None
-        names.append(name)
+        found.append((name, start, len(want)))
         if forward:
             head = start + len(want)
         else:
             tail -= len(want)
-    return (head if forward else tail), names if forward else names[::-1]
+    return (head if forward else tail), found if forward else found[::-1]
 
 
 def leads(text, reported):
@@ -130,7 +131,7 @@ def leads(text, reported):
 
 def _exact(keys, head, tail, choices, forward):
     """Consume configured phrases from one edge, longest first."""
-    names = []
+    found = []
     while True:
         best = None
         for name, entry in choices.items():
@@ -138,30 +139,31 @@ def _exact(keys, head, tail, choices, forward):
                 # A word in braces is a slot only for a prompt; otherwise it is a word.
                 want = pattern(phrase) if "prompt" in entry else words(phrase)
                 start = head if forward else tail - len(want)
-                found = keys[start : start + len(want)]
+                matched = keys[start : start + len(want)]
                 matches = (
                     start >= head
-                    and len(found) == len(want)
-                    and all(w in (None, k) for w, k in zip(want, found, strict=True))
+                    and len(matched) == len(want)
+                    and all(w in (None, k) for w, k in zip(want, matched, strict=True))
                 )
-                if matches and (best is None or len(want) > best[1]):
-                    best = (name, len(want))
+                if matches and (best is None or len(want) > best[2]):
+                    best = (name, start, len(want))
         if best is None:
-            return (head if forward else tail), names if forward else names[::-1]
-        names.append(best[0])
+            return (head if forward else tail), found if forward else found[::-1]
+        found.append(best)
         if forward:
-            head += best[1]
+            head += best[2]
         else:
-            tail -= best[1]
+            tail -= best[2]
 
 
-def resolve(text, catalog, starts=None, ends=None):
+def resolve(text, catalog, starts=None, ends=None, heard=None):
     """Remove instructions from the edges of text; return the rest and their names.
 
     `starts` and `ends` are the model's `(name, phrase)` pairs for the first and
     last chunk, in spoken order; only instructions for that edge are used. None,
     or pairs that do not match the text, use exact matching. A repeated
-    instruction is removed each time and named once.
+    instruction is removed each time and named once. A `heard` list receives each
+    removed `(name, phrase)`, the phrase as it reads in the text, in spoken order.
     """
     tokens = list(WORD.finditer(text))
     keys = [t.group().casefold() for t in tokens]
@@ -173,12 +175,17 @@ def resolve(text, catalog, starts=None, ends=None):
         found = reported is not None and _quoted(
             keys, head, tail, [(n, p) for n, p in reported if n in choices], forward
         )
-        edge, names = found or _exact(keys, head, tail, choices, forward)
+        edge, spans = found or _exact(keys, head, tail, choices, forward)
         if forward:
             head = edge
         else:
             tail = edge
-        edges.append(names)
+        edges.append(spans)
+    if heard is not None:
+        for name, start, length in edges[0] + edges[1]:
+            words_said = tokens[start : start + length]
+            phrase = text[words_said[0].start() : words_said[-1].end()] if words_said else ""
+            heard.append((name, phrase))
     begin = tokens[head - 1].end() if head else 0
     end = tokens[tail].start() if tail < len(tokens) else len(text)
     core = text[begin:end]
@@ -186,4 +193,31 @@ def resolve(text, catalog, starts=None, ends=None):
         core = core.lstrip(LEADING)
     if tail < len(tokens):
         core = core.rstrip().rstrip(TRAILING)
-    return core.strip(), list(dict.fromkeys(edges[0] + edges[1]))
+    names = [name for name, _, _ in edges[0] + edges[1]]
+    return core.strip(), list(dict.fromkeys(names))
+
+
+def slots(entry, phrase):
+    """The words said in place of the slots of an instruction's phrase, such as
+    {"language": "German"} for "translate to German"; empty without slots or a match.
+    Only a prompt has slots, as in exact matching."""
+    if "prompt" not in entry:
+        return {}
+    said = WORD.findall(phrase)
+    keys = [w.casefold() for w in said]
+    # The longest phrase first, as exact matching takes it.
+    for configured in sorted(entry["say"], key=lambda p: -len(TOKEN.findall(p))):
+        tokens = TOKEN.findall(configured)
+        if not any(SLOT.fullmatch(t) for t in tokens):
+            continue
+        want = pattern(configured)
+        # The phrase can include lead-in words, such as "and then".
+        for start in range(len(keys) - len(want) + 1):
+            window = keys[start : start + len(want)]
+            if all(w in (None, k) for w, k in zip(want, window, strict=True)):
+                return {
+                    token[1:-1]: said[start + index]
+                    for index, token in enumerate(tokens)
+                    if SLOT.fullmatch(token)
+                }
+    return {}

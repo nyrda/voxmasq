@@ -49,7 +49,9 @@ Vocabulary training collects raw text in memory and never corrects it.
 
 - `cli.py` parses commands and provides the interactive configuration and demo.
 - `config.py` validates and atomically saves Voxmasq settings and private credentials.
-- `daemon.py` owns the control socket, selected backend, and recording state.
+- `daemon.py` owns the control socket, selected backend, recording state, and event subscribers.
+- `client.py` is the control protocol's client, which the CLI uses and the settings app will.
+- `health.py` holds the checks `doctor` and the daemon's `health` share: Keymasq, the correction engine, and the superkey.
 - `watch.py` reads inotify events for a folder and reports changes once saves settle.
 - `recording.py` coordinates capture, backend, draft, correction, output, flush, and cancellation.
 - `audio.py` captures 16 or 24 kHz mono float PCM or replays a WAV with sample-count pacing.
@@ -202,7 +204,7 @@ compiles no shaders, so it warms up on one second only. The
 worker stays loaded between completed recordings by default. The local
 `idle_timeout_seconds` setting unloads it after an idle interval; zero disables
 unloading. The timer starts when recording/output completion returns the daemon to idle. Eviction and recording start share the control lock.
-An unloaded backend remains idle with `ready: false` and reloads on the next start.
+An unloaded backend remains idle with backend status `unloaded` and reloads on the next start.
 Cancelling reaps the worker to isolate pending native work.
 Switching to the API or shutting down reaps the worker and releases its GPU memory.
 
@@ -383,6 +385,246 @@ All descriptors limit recording to 60 seconds. The limit performs a
 normal stop/flush. Inworld can finalize speech segments during capture through
 its automatic turn detection. The local worker's context slides, but longer
 local recordings are not validated and not enabled by configuration.
+
+## Control protocol
+
+The daemon listens on `$XDG_RUNTIME_DIR/voxmasq/control.sock`. The directory
+is created with mode 0700 and the socket with mode 0600, so only the user's
+own processes connect. A client sends one JSON object on one line. Most
+commands get one response line, and the daemon closes the connection.
+`subscribe` and `training` keep it open and stream events, one JSON object per
+line. `voxmasq/client.py` implements the client side in plain asyncio and is
+what the CLI uses.
+
+### Versioning
+
+`PROTOCOL` in `client.py` is the protocol version, currently 1. It is raised
+whenever a request, response, or event changes shape. Every request from
+`client.py` carries `"protocol": 1`. The daemon refuses a request that names
+another version with code `protocol`, and accepts a request without one, as a
+shell script might send. The version is checked once per connection, so
+commands sent later on a stream need none. Every response, the `subscribed` reply, and
+training's `session` event carry the daemon's `protocol`. A client treats a
+missing or different value as a mismatch, so a settings app from another
+install says so instead of misreading the daemon. `version` in status is the
+daemon's package version, for display only.
+
+### Errors and timeouts
+
+A refused or failed command answers
+`{"status": "error", "code": CODE, "message": TEXT, "protocol": 1}`:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid` | The request is malformed, or a value in it is not accepted, such as an unknown instruction |
+| `busy` | A dictation, training session, backend switch, or other text correction is running |
+| `backend` | The backend is in its error state, and selecting it again recovers it |
+| `config_path` | The request names another configuration file than the daemon's |
+| `capture_taken` | Another client captures dictations already |
+| `protocol` | The request names another protocol version |
+| `timeout` | Waiting ended before the operation did, which may still complete |
+| `failed` | Anything else, with the message saying what |
+
+A `wait` that runs out answers `"status": "timeout"` with code `timeout`. The
+daemon waits at most 5 seconds for the request line and for each response
+write. `wait` takes `timeout` seconds, 30 by default and at most 3,600, and
+never cancels the recording. `client.py` gives up connecting after 2 seconds
+and waits for a response 5 seconds longer than the daemon's own limit, at
+least 95 seconds, or an hour and 10 seconds for `correct`. Requests are
+limited to 256 KiB, response and event lines to 1 MiB on the client.
+
+`client.py` raises `NotRunning` when no daemon listens, `ProtocolMismatch` for
+another version, `WaitTimeout` for a wait that ran out, and `Error` with the
+daemon's `code` for everything else. `NotRunning` and `ProtocolMismatch` are
+`Error`s too, with codes `not_running` and `protocol`.
+
+### Commands
+
+| Command | Fields | Response |
+| --- | --- | --- |
+| `status` | | The status object |
+| `health` | | The status object with `correction`, `keymasq`, `superkey`, `config_path`, and the Qwen models in `backend` |
+| `start` | `with`, `correction`, `wait`, `timeout` | The status object once accepted, or with `wait` once capture is ready |
+| `stop`, `cancel` | `wait`, `timeout` | The status object, with `wait` once the dictation ended |
+| `toggle` | `with`, `correction` | As `start` or `stop` |
+| `shutdown` | | The status object, then the daemon exits |
+| `correct` | `text`, `with`, `config_path` | The correction result |
+| `backend` | `backend`, `config_path` | Selects and reloads a backend, then the status object |
+| `configure` | `config`, `config_path`, `backend_name`, `restart` | Applies and saves a configuration, then the status object |
+| `subscribe` | `capture` | The `subscribed` event, then the event stream |
+| `training` | `config_path` | The private training session, see [vocabulary and training](#vocabulary-and-training) |
+
+`with` is a list of instruction names, each optionally with slot values as
+`NAME:SLOT=VALUE`, as `voxmasq start --with` takes them. `correction` is
+`true` or `false` and overrides the correction pass for one dictation.
+
+The status object:
+
+```json
+{
+  "status": "ok", "protocol": 1, "version": "0.1.0",
+  "state": "idle", "error": null, "output": "keymasq", "training": false,
+  "backend": {"name": "qwen-local", "status": "unloaded", "ready": false, "error": null},
+  "recording_id": null, "last_result": null, "capture": false,
+  "reload": {"ok": true, "file": null, "error": null, "changed": [], "at": 1795000000.0}
+}
+```
+
+`backend.status` is `ready`, `loading` while the daemon starts, switches, or
+a dictation loads the model, `unloaded` until the first dictation loads a
+local model or after the idle timeout, or `error` with `backend.error`. The
+top-level `error` is the last dictation's or backend's error. `last_result`
+holds the last dictation's metrics without its text. `capture` says whether a
+client captures dictations. `reload` is the last time the configuration
+folder was read: `ok`, or the `file` that failed, `config.toml`,
+`instructions.toml`, or `vocabulary.toml`, with the `error`, `changed`, which
+lists `settings` or `instructions` when they changed, and `at` in seconds
+since the epoch, null before the first read.
+
+`health` adds the checks `doctor` runs too:
+
+```json
+{
+  "backend": {"name": "qwen-local", "status": "ready", "ready": true, "error": null,
+              "model_installed": true,
+              "models": [{"name": "1.7b", "label": "Qwen3-ASR 1.7B", "size": 2810000000,
+                          "installed": true, "downloaded": 2810000000, "in_use": true,
+                          "path": "/home/user/.local/share/voxmasq/models/1.7b"}]},
+  "correction": {"enabled": true, "engine": "pi", "model": "openai-codex/gpt-6.1-terra",
+                 "command": "pi", "found": true, "path": "/usr/bin/pi", "error": null},
+  "keymasq": {"needed": true, "socket": "/run/user/1000/keymasq/session.sock",
+              "reachable": true, "connected": true, "version": null, "error": null},
+  "superkey": {"path": "/home/user/.config/keymasq/superkeys/voxmasq.toml", "installed": true},
+  "config_path": "/home/user/.config/voxmasq/config.toml"
+}
+```
+
+`backend.models` lists every Qwen model as `voxmasq model list --json` does:
+whether it is `installed`, the bytes `downloaded` of a partial download, and
+whether the settings may load it (`in_use`). `backend.model_installed` says
+whether `qwen-local` has a model it may load, and is null for a hosted
+backend. Downloads themselves run in the settings app through
+`voxmasq/models.py`, not over the socket. `correction` describes the configured engine
+also while the pass is off, with `found` telling whether its command is on the
+daemon's `PATH`. `keymasq` asks the Keymasq session for its status, within 2
+seconds, and reads only whether keymasqd is connected and its `version` when
+Keymasq reports one. `needed` is false when delivery does not use Keymasq,
+with stdout output or clipboard-only insertion. `superkey` says whether the
+push-to-talk superkey file exists. Which key runs it is Keymasq's mapping,
+which Voxmasq cannot see.
+
+### Text correction
+
+`correct` runs the correction pass with instruction matching on `text`, at
+most 16,384 characters, as if it were the draft of a dictation that just
+stopped, with the instructions in `with` chosen. Vocabulary replacements apply
+first. It runs the configured engine even while the correction pass is off,
+so the engine can be checked before turning it on, and it delivers nothing.
+The engine's provider receives the text. The daemon refuses it with `busy`
+during a dictation, training, a backend switch, or another text correction. A
+dictation started while it runs is not delayed, and the two run side by side.
+A Codex correction uses the daemon's running app server, as a dictation
+would. While it runs, saved settings wait to apply until it finishes, and
+`backend` or `configure` is refused with `busy`, so a changed engine cannot
+stop the app server it uses. pi and Claude Code start a session for the request, as every dictation
+does, and read the provider's cached prompt while it is warm. The daemon
+bounds the request at twice the correction's `timeout_seconds` plus 10
+seconds.
+
+```json
+{
+  "status": "ok", "protocol": 1,
+  "text": "Ich bin um fünf da.", "draft": "translate to German I'll be there at five",
+  "instructions": [{"name": "translate", "source": "spoken",
+                    "phrase": "translate to German", "slots": {"language": "German"}}],
+  "delivery": {"output": "keymasq", "mode": "paste", "copy": true, "keymasq": true,
+               "before": "", "after": "", "paste_shortcut": "shift+insert"},
+  "discarded": false, "engine": "pi", "model": "openai-codex/gpt-6.1-terra",
+  "warm_seconds": 1.2, "metrics": {"correction_seconds": 0.9, "correction_chunks": 1},
+  "error": null
+}
+```
+
+`instructions` lists the instructions that applied, in the order they act:
+`source` is `always`, `chosen` with the slot values given, or `spoken` with
+the `phrase` as it reads in the text and the words said for its slots.
+`delivery` is what delivery would do: `mode` is `paste`, `type`, `clipboard`,
+`controls` for instruction keys without text, `stdout`, or `none`, `copy`
+whether the text goes to the clipboard, `keymasq` whether a Keymasq request is
+sent, and `before` and `after` the instructions' controls that request plays,
+empty for clipboard-only delivery. `error` is the
+correction error, as `correction_error` in a dictation's metrics, and null on
+success. `metrics` are the correction metrics of a dictation.
+
+### Events
+
+`subscribe` answers with the status object as `"event": "subscribed"`, then
+streams events:
+
+| Event | Fields |
+| --- | --- |
+| `state` | `state`, `recording_id`, `training`, `captured`, `error` |
+| `draft` | `recording_id`, `captured`, `text`: the whole current draft |
+| `result` | `recording_id`, `status`, `error`, `captured`, `text`, `draft`, `instructions`, `delivery`, `metrics` |
+| `backend` | The status object's `backend`, when it changes |
+| `reload` | The status object's `reload`, after each read of the configuration folder |
+| `models` | `installed`, the names of the installed Qwen models, when a download or removal changed them |
+| `capture` | `armed`, when any client arms or disarms capture, and in reply to this client's own requests |
+| `error` | `code`, `message`, in reply to a refused request on the stream |
+| `closed` | `reason`, `shutdown` or `dropped`, and `message`, the last line before the daemon closes the stream |
+
+A `result` follows every dictation, also a cancelled or failed one. `status`
+is `completed`, `cancelled`, or `failed` with `error`. `text` is the final
+text with instructions removed, `draft` the draft it came from, and
+`instructions` as for `correct`. Both are null when the dictation ended
+before recognition finished. `delivery` adds `captured` and `delivered`,
+whether text or controls went out, which is false when the plan sends
+nothing, as after a discard. A dictation typed live, with correction off, has
+`"live": true` there, and its `text` is what was typed. `metrics` are the
+metrics of `last_result`. Training sends `state` events but never its text.
+
+Draft and result text go to every subscriber, since only the user's own
+processes can connect, the same trust as the clipboard. A captured
+dictation's drafts and full result go only to the capturing client, and other
+subscribers get a `result` with only its `recording_id`, `status`, `error`,
+and `captured`, so a client knows its own captured result by its `text`
+field.
+
+Publishing never waits for a subscriber. Each has a queue of 256 events, in
+which a new draft replaces a queued draft of the same dictation. A subscriber
+whose queue fills, or whose socket accepts no write for 5 seconds, is
+dropped: its connection is closed and nothing waits for it, so a stalled
+client never delays recording, correction, or delivery. On shutdown each
+subscriber gets `closed` with reason `shutdown`. Disconnecting ends the
+subscription and any capture it holds.
+
+### Capture
+
+Capture lets the settings app try dictation without delivering it. A
+subscriber arms capture with `"capture": true` in `subscribe`, or later by
+sending `{"command": "capture"}` on the stream, and disarms it with
+`{"command": "release"}`. Each answers with a `capture` event, or an `error`
+event with code `capture_taken` when another client holds it. In `subscribe`
+itself a taken capture is an error response, and the stream does not open.
+Only one client captures at a time.
+
+While capture is armed, every dictation that starts, by `voxmasq start`, the
+push-to-talk superkey, or `toggle`, runs the whole pipeline: the overlay,
+vocabulary, correction, and instructions. Its final text goes to the capturing
+client in the `result` event and nowhere else: nothing is printed, copied, or
+sent to Keymasq. The overlay ends with Captured. Instructions that only act on
+delivery, such as send, type, copy, or a discard, are reported in
+`instructions` and `delivery` as what would have happened, and not carried out.
+A discard reports `discarded` in the metrics and an empty text. A prompt, such
+as translate, changes the text as usual, because that is the correction pass.
+With correction off, the text is collected instead of typed live.
+
+Capture applies to dictations that start while it is armed, and stays with a
+dictation once it started. A dictation already running when capture is armed
+is delivered as usual. One that started captured is never delivered, also
+when its client disconnects or disarms before it ends. Its drafts and text
+then go to no one, and every subscriber gets the summary `result`. Capture ends when the client disarms it or its connection closes,
+including when the daemon drops it as a stalled subscriber.
 
 ## Configuration ownership
 
@@ -661,7 +903,7 @@ matcher buffers possible phrase prefixes and flushes at normal completion. Cance
 pending corrections. File reads run outside the event loop; CLI mutations use a
 file lock and atomic replacement.
 
-Training uses a private persistent control connection. The daemon reserves normal
+Training uses a private persistent control connection, the `training` command. The daemon reserves normal
 recording/configuration controls for its lifetime and reuses the existing backend
 and capture pipeline. A bounded in-memory output adapter collects raw recognition;
 no Keymasq connection is opened and no replacements are applied. Transcript results

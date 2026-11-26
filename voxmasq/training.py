@@ -4,6 +4,8 @@ import asyncio
 import json
 import uuid
 
+from .client import PROTOCOL
+
 
 class CaptureText:
     error = None
@@ -35,11 +37,13 @@ class CaptureText:
 
 
 async def serve(app, reader, writer, request):
+    from .daemon import CommandError
+
     async with app.lock:
         if request.get("config_path") != str(app.path.resolve()):
-            raise ValueError("Training must use the daemon's configuration file")
+            raise CommandError("Training must use the daemon's configuration file", "config_path")
         if app.training or app.state != "idle" or (app.active and not app.active.done()):
-            raise RuntimeError("Finish dictation or the other training session first")
+            raise CommandError("Finish dictation or the other training session first", "busy")
         app.training = True
     incoming = owned = None
     capture = None
@@ -50,7 +54,12 @@ async def serve(app, reader, writer, request):
 
     try:
         await send(
-            {"event": "session", "backend": app.config.backend, "microphone": app.config.microphone}
+            {
+                "event": "session",
+                "protocol": PROTOCOL,
+                "backend": app.config.backend,
+                "microphone": app.config.microphone,
+            }
         )
         incoming = asyncio.create_task(reader.readline())
         previous = None
@@ -80,6 +89,7 @@ async def serve(app, reader, writer, request):
                     app.stop_capture = asyncio.Event()
                     app.recording_id = uuid.uuid4().hex
                     app.recording = app.config
+                    app.captured_by = None
                     app.set_state("connecting")
                     owned = app.active = asyncio.create_task(app._record(sink=capture))
                 elif name in {"stop", "cancel"}:

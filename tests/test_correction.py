@@ -797,3 +797,59 @@ def test_patch_that_rewrites_the_dictation_is_rejected():
             "fix the bug",
             "<patch>\nfix the bug -> Sure, here is a detailed plan to fix the bug for you\n</patch>",
         )
+
+
+@pytest.mark.asyncio
+async def test_daemon_corrects_text_and_reports_the_spoken_instruction(
+    tmp_path, engine, delivered, monkeypatch
+):
+    from voxmasq.backends import BackendSpec
+    from voxmasq.daemon import Daemon
+
+    command = engine(
+        "pi",
+        "<text>translate to German Ich bin um fünf da.</text>\n"
+        "<instructions>\ntranslate: translate to German\n</instructions>",
+    )
+    monkeypatch.setattr(BackendSpec, "create", lambda spec, config: object())
+    # The engine runs although the correction pass is off for dictation.
+    config = Config(
+        correction={"enabled": False, "command": command},
+        instructions={**BASIC, "translate": TRANSLATE},
+        notifications={"enabled": False},
+        overlay={"enabled": False},
+    )
+    app = Daemon(config, tmp_path / "config.toml")
+    app.state = "idle"
+    result = await app.command(
+        {"command": "correct", "text": "translate to German I'll be there at five"}
+    )
+    assert result["text"] == "Ich bin um fünf da." and result["error"] is None
+    assert result["instructions"] == [
+        {
+            "name": "translate",
+            "source": "spoken",
+            "phrase": "translate to German",
+            "slots": {"language": "German"},
+        }
+    ]
+    assert result["delivery"]["mode"] == "paste" and delivered == []
+
+
+@pytest.mark.asyncio
+async def test_correct_command_applies_a_chosen_instruction_with_its_slot(
+    tmp_path, capsys, engine
+):
+    reply = "<text>Je serai là à cinq heures.</text>\n<instructions>\n</instructions>"
+    command = engine("pi", reply)
+    config = Config(correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE})
+    path = tmp_path / "config.toml"
+    choice = ["translate:language=French"]
+    assert await correct(config, path, "I'll be there at five", choice, as_json=True) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["text"] == "Je serai là à cinq heures."
+    assert result["instructions"] == [
+        {"name": "translate", "source": "chosen", "slots": {"language": "French"}}
+    ]
+    # The model was told the value, as with `start --with`.
+    assert any("into French" in (call.get("system") or str(call)) for call in engine.calls())

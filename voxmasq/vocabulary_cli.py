@@ -5,7 +5,6 @@ import sys
 import unicodedata
 
 from . import vocabulary as vocab
-from .config import runtime_dir
 
 
 async def ask(prompt):
@@ -56,19 +55,17 @@ def span(text, selection):
 
 class TrainingSession:
     async def connect(self, path):
+        from . import client
+
         try:
-            self.reader, self.writer = await asyncio.open_unix_connection(
-                str(runtime_dir() / "control.sock"),
-                limit=1024 * 1024,
+            self.reader, self.writer = await client.open_connection(
+                {"command": "training", "config_path": str(path.resolve())}
             )
-        except (FileNotFoundError, ConnectionRefusedError):
+        except client.NotRunning:
             raise RuntimeError("Start voxmasq.service before vocabulary training") from None
-        await self.send({"command": "training", "config_path": str(path.resolve())})
-        event = await self.receive()
+        event = client.check(await self.receive())
         if event.get("event") != "session":
-            raise RuntimeError(
-                "Daemon does not support vocabulary training; restart after upgrading"
-            )
+            raise RuntimeError("The daemon did not start a training session")
         print(f"Training with {event['backend']}\nMicrophone: {event['microphone']}")
         print("Training audio is not saved. Hosted backends send it to their provider.")
 
@@ -82,7 +79,10 @@ class TrainingSession:
             raise RuntimeError("Training connection closed")
         event = json.loads(line)
         if event.get("status") == "error":
-            raise RuntimeError(event.get("message", "Training failed"))
+            from . import client
+
+            client.check(event)
+            raise client.Error(event.get("message", "Training failed"), event.get("code"))
         return event
 
     async def capture(self):

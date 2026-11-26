@@ -133,7 +133,8 @@ service, or set `command` under `[correction]` to an absolute path.
 | `stop` | Stop capture, flush recognition, then correct and deliver the final text, or finish live typing |
 | `toggle` | Start while idle; stop while connecting/recording; no-op while finishing |
 | `cancel` | Stop and discard the dictation; with correction on nothing is pasted, with live typing already typed text remains |
-| `status --json` | Machine-readable state and last recording metrics, without transcript text |
+| `status` | The state, the backend and whether it is loaded, the correction engine and whether its command is found, the Keymasq session, the push-to-talk superkey, and a configuration file that failed to load |
+| `status --json` | The same as JSON, with the last recording's metrics but no transcript text, see [the control protocol](architecture.md#commands) |
 | `shutdown` | Cancel recording and exit the daemon |
 
 Controls require a running daemon. They acknowledge acceptance by default.
@@ -181,6 +182,33 @@ honor: instructions with a prompt, and ones that paste or only copy. The choices
 last for this dictation only. Bind them in Keymasq profiles to choose per
 application, see [Keymasq bindings](keymasq.md#per-application-choices).
 
+### Watching and trying dictation
+
+```sh
+voxmasq events            # states, drafts, results, backend changes, and reloads
+voxmasq events --json     # the same as JSON lines
+voxmasq try               # capture the next dictation and print it
+voxmasq try --json --timeout 60
+```
+
+`events` prints the daemon's [event stream](architecture.md#events) until
+you press Ctrl+C or the daemon stops: one line per state change, draft
+update, result with its final text, backend readiness change, and reload of
+the configuration folder, which names a file that failed to load.
+
+`try` captures the next dictation, however it is started: hold your
+push-to-talk key, or run `voxmasq start` and `voxmasq stop` elsewhere. The
+whole pipeline runs, with the overlay, correction, and instructions, but the
+final text goes to `try` instead of the focused application. It prints the
+draft while you speak and then the final text on stdout, with the draft, the
+instructions heard with their slot values, and what delivery would have done
+on stderr. Instructions that only change delivery, such as send, type, and
+copy, are reported and not carried out. `--json` prints the events instead,
+`--timeout` limits the wait for a dictation to the given seconds, 300 by
+default. Only one client captures at a time, so a second `try` fails while
+one waits. Capture ends when `try` exits. See
+[capture](architecture.md#capture).
+
 Exit status is 0 for success, 1 for an operational error, 2 for invalid CLI or
 configuration, 3 for a wait timeout, and 130 for an interrupted CLI. Interrupting
 a waiting control client leaves the daemon recording; use `cancel` explicitly.
@@ -209,6 +237,7 @@ voxmasq backend set voxtral-api
 voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
 voxmasq correction show
+voxmasq correction check
 voxmasq correction set --engine codex --model gpt-6.1-terra
 voxmasq correction off
 voxmasq instructions list
@@ -219,6 +248,7 @@ voxmasq settings
 | Command | What it does |
 | --- | --- |
 | `correction show` | Prints the correction settings in use, with defaults marked |
+| `correction check` | Runs the configured engine once on a short draft and prints the correction and how long it took, also while the pass is off. `--json` prints the whole result |
 | `correction set` | Changes `--engine`, `--model`, `--reasoning`, `--speed`, `--timeout`, or `--command`. The value `default` resets one. A new engine starts with its own model and reasoning level |
 | `correction on`, `correction off` | Turns the correction pass on, or off for live typing |
 | `instructions list` | Lists every [instruction](instructions.md) with its phrases and what it does, and names shipped ones missing from your file |
@@ -301,7 +331,7 @@ an explicit error state; no cloud fallback or automatic retranscription occurs.
 Select a backend again to retry. Cancelling local inference reaps its worker;
 the next recording captures and buffers audio while reloading. Stop during reload
 finishes captured speech once inference is ready; cancel discards it. An unloaded
-backend reports `idle` with `ready: false`, and accepts recording commands normally.
+backend reports `idle` with backend status `unloaded`, and accepts recording commands normally.
 
 ## Model commands
 
@@ -415,19 +445,31 @@ correction session.
 
 ```sh
 voxmasq correct "the draft to fix"
+voxmasq correct "translate to German I'll be there at five"
+voxmasq correct --with translate:language=French "I'll be there at five"
+voxmasq correct --json "the draft to fix"
 voxmasq overlay
 voxmasq overlay --style caption --state correcting
 ```
 
 `correct TEXT` runs the configured correction pass on one draft, as if it were
-the text of a recording that just stopped. It prints the result on stdout, with
-[instructions](instructions.md) removed, and a
-JSON report on stderr with the engine, model, `warm_seconds` for session
-startup and warm-up, the correction metrics, `correction_tier`, the service tier
-Codex used, and `instructions`, the names of any instructions it found. Vocabulary replacements apply to the text first,
-and terms and replacement targets are included as known terms. It does not need the daemon. Exit status is 1 when
-correction failed or a spoken prompt was not applied. The text is still printed. It sends the text to the
-engine's provider.
+the text of a recording that just stopped, and delivers nothing. It runs the
+configured engine also while the correction pass is off. `--with NAME` and
+`--with NAME:SLOT=VALUE` choose instructions as `start --with` does. It prints
+the result on stdout, with [instructions](instructions.md) removed, and a JSON
+report on stderr with the engine, model, `warm_seconds` for session startup
+and warm-up, the correction metrics, `correction_tier`, the service tier
+Codex used, `instructions`, each instruction that applied with how it was
+given, the phrase said, and its slot values, and `delivery`, what a dictation
+would have done with the text. `--json` prints the whole
+[result](architecture.md#text-correction) on stdout instead. Vocabulary
+replacements apply to the text first, and terms and replacement targets are
+included as known terms. With the daemon running, it corrects there, with the
+daemon's settings and its running Codex app server, and fails while a
+dictation or training runs. Without the daemon, or with another `--config`
+than the daemon's, it corrects in the command itself. Exit status is 1 when
+correction failed or a spoken prompt was not applied. The text is still
+printed. It sends the text to the engine's provider.
 
 `overlay` previews the overlay with synthetic speech and levels, without a
 microphone or daemon. `--style` selects `pill`, `wave`, `orb`, or `caption`,
