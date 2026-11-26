@@ -84,3 +84,6 @@
 levelbar.microphone-level trough { min-height: 6px; border-radius: 99px; }
 levelbar.microphone-level block { min-height: 6px; border-radius: 99px; }
 levelbar.microphone-level block.filled { background: var(--success-bg-color); }
+/* Resting while the app is in the background or a dictation runs: in place, so
+   nothing below it moves, but quiet. */
+levelbar.microphone-level.resting { opacity: 0.45; }

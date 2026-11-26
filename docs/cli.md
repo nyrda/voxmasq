@@ -317,12 +317,14 @@ it saves it, as `backend configure` does. Remove Key deletes the key Voxmasq
 saved, and warns first when the provider is the one in use, since dictation
 then stops until it has a key again.
 
-The microphone's level shows below its name while the page is on screen in the
-focused window. It reads the microphone through a `pw-record` stream of its
-own, 20 times a second, which PipeWire mixes beside any other, so it never
-takes the microphone from a dictation. It stops when the page is hidden, the
-window loses focus, or the daemon starts a dictation, and starts again after.
-When the level cannot be read, the meter is hidden.
+The microphone's level shows below its name while the page is on screen and
+the app has the focus, its own menus and dialogs included. It reads the
+microphone through a `pw-record` stream of its own, 20 times a second, which
+PipeWire mixes beside any other, so it never takes the microphone from a
+dictation. It stops when the page is hidden, the daemon starts a dictation,
+or, after a moment, another app takes the focus or the window is minimized,
+and starts again after. While it is stopped, or when the level cannot be read,
+the meter stays in its place, empty and dimmed.
 
 Correction says which engines are installed, as the daemon finds them on its
 `PATH`, and links to their setup. It installs and logs into none. Check
@@ -390,7 +392,7 @@ voxmasq microphone level
 voxmasq correction show
 voxmasq correction check
 voxmasq correction models
-voxmasq correction set --engine codex --model gpt-6.1-terra
+voxmasq correction set --engine codex --model gpt-6.1-sol
 voxmasq correction off
 voxmasq instructions list
 voxmasq instructions restore

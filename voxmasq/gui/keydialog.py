@@ -11,7 +11,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
 from .. import configure, doclinks
-from ..backends import BACKENDS, model_name
+from ..backends import BACKENDS
 from . import aio, strings, widgets
 
 
@@ -25,13 +25,15 @@ class ProviderIntro(Gtk.Box):
 
     Used by the dialog and inline in the first run."""
 
-    def __init__(self, backend, config):
+    def __init__(self, backend, store):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         spec = BACKENDS[backend]
-        options = config.options(backend) if config is not None else None
-        model = Gtk.Label(label=model_name(backend, options), wrap=True, xalign=0)
-        model.add_css_class("heading")
-        self.append(model)
+        self.backend = backend
+        self.model = Gtk.Label(label=store.model_name(backend), wrap=True, xalign=0)
+        self.model.add_css_class("heading")
+        self.append(self.model)
+        # The catalog may name the model once it was read.
+        store.listen(self._update)
         docs = doclinks.url(*doclinks.backend(backend))
         about = Gtk.Label(
             label=(
@@ -68,6 +70,9 @@ class ProviderIntro(Gtk.Box):
     def _open(self, _label, uri):
         widgets.open_uri(self, uri)
         return True
+
+    def _update(self, store):
+        self.model.set_label(store.model_name(self.backend))
 
 
 class KeyForm(Gtk.Box):
@@ -168,7 +173,7 @@ class KeyDialog(Adw.Dialog):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for side in ("top", "bottom", "start", "end"):
             getattr(box, f"set_margin_{side}")(18)
-        box.append(ProviderIntro(backend, store.config))
+        box.append(ProviderIntro(backend, store))
         self.form = KeyForm(backend, store.config)
         self.form.entry.connect("entry-activated", lambda *_: self._save())
         box.append(self.form)

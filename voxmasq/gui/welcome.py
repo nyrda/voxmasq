@@ -264,7 +264,7 @@ class TranscriptionStep(Gtk.Box):
             widgets.clear(self.form_slot)
             self.form = None
             if not self.welcome.store.keys.get(value):
-                self.form_slot.append(ProviderIntro(value, self.welcome.store.config))
+                self.form_slot.append(ProviderIntro(value, self.welcome.store))
                 self.form = KeyForm(value, self.welcome.store.config)
                 self.form.entry.connect("changed", lambda *_: self.welcome.refresh())
                 self.form_slot.append(self.form)

@@ -57,14 +57,26 @@ class Banner(Gtk.Revealer):
 
     def __init__(self):
         super().__init__(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN)
-        self.box = Gtk.Box(spacing=12)
+        # The message and its buttons share a line while they fit, and the buttons
+        # go below it, at the end, on a narrow window.
+        self.box = Adw.WrapBox(
+            child_spacing=12, line_spacing=6, justify=Adw.JustifyMode.FILL, justify_last_line=True
+        )
         self.box.add_css_class("keymasq-banner")
+        message = Gtk.Box(spacing=10, valign=Gtk.Align.CENTER)
         self.dot = Dot()
         self.dot.set("error")
-        self.text = Gtk.Label(xalign=0, wrap=True, hexpand=True, use_markup=True)
-        self.buttons = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-        self.box.append(self.dot)
-        self.box.append(self.text)
+        # In line with the text's first line.
+        self.dot.set_valign(Gtk.Align.START)
+        self.dot.set_margin_top(5)
+        # A natural width short of the window's, so the buttons fit beside it.
+        self.text = Gtk.Label(
+            xalign=0, wrap=True, hexpand=True, use_markup=True, max_width_chars=40
+        )
+        message.append(self.dot)
+        message.append(self.text)
+        self.buttons = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
+        self.box.append(message)
         self.box.append(self.buttons)
         self.set_child(self.box)
         self.shown = None
@@ -86,6 +98,135 @@ class Banner(Gtk.Revealer):
 
 def escape(text):
     return GLib.markup_escape_text(text)
+
+
+# Milliseconds the app may look unfocused before `AppFocus` counts it, so a popover
+# taking focus from its window or a brief flip does not.
+FOCUS_GRACE_MS = 400
+
+
+def focused_popover(window):
+    """The popover of `window` that shows and holds the focus, such as a menu, or None."""
+    focus = window.get_focus()
+    popover = focus.get_ancestor(Gtk.Popover) if focus is not None else None
+    return popover if popover is not None and popover.get_mapped() else None
+
+
+class AppFocus:
+    """Whether the user is in this app: one of its windows is active, or the focus is
+    in a popover of one. Popovers are surfaces of their own on Wayland, and some
+    compositors take the window's focus while one shows. Losing focus counts after
+    `FOCUS_GRACE_MS`, so moving it to the app's own popover or a brief flip never
+    does; a window minimized or on another workspace counts as not focused. A
+    popover that closes, as the compositor closes a menu when another app takes the
+    focus, is checked again.
+
+    `watch` follows the widget's application while the widget is mapped, and
+    `unwatch` stops; `on_change()` runs when `active` changes."""
+
+    def __init__(self, widget, on_change):
+        self.widget, self.on_change = widget, on_change
+        self.active = False
+        self.app = None
+        # Signal handlers by window, and the application's own.
+        self.handlers = {}
+        self.app_handlers = []
+        self.timer = None
+        # The popover that holds the focus, and its handler.
+        self.popover = None
+
+    def watch(self):
+        self.unwatch()
+        root = self.widget.get_root()
+        if not isinstance(root, Gtk.Window):
+            return
+        self.app = root.get_application()
+        for window in self.app.get_windows() if self.app is not None else [root]:
+            self._follow(window)
+        if root not in self.handlers:
+            self._follow(root)
+        if self.app is not None:
+            self.app_handlers = [
+                self.app.connect("window-added", lambda _, window: self._added(window)),
+                self.app.connect("window-removed", lambda _, window: self._removed(window)),
+            ]
+        self.active = self.focused()
+
+    def unwatch(self):
+        self._cancel()
+        self._hold(None)
+        for window in list(self.handlers):
+            self._removed(window, check=False)
+        for handler in self.app_handlers:
+            self.app.disconnect(handler)
+        self.app_handlers, self.app = [], None
+        self.active = False
+
+    def focused(self):
+        """Whether the app has the focus now, without the grace period."""
+        return any(
+            window.get_visible()
+            and not window.is_suspended()
+            and (window.is_active() or focused_popover(window) is not None)
+            for window in self.handlers
+        )
+
+    def _follow(self, window):
+        self.handlers[window] = [
+            window.connect(signal, lambda *_: self._check())
+            for signal in ("notify::is-active", "notify::suspended", "notify::focus-widget")
+        ]
+
+    def _added(self, window):
+        if window not in self.handlers:
+            self._follow(window)
+        self._check()
+
+    def _removed(self, window, check=True):
+        for handler in self.handlers.pop(window, []):
+            window.disconnect(handler)
+        if check:
+            self._check()
+
+    def _hold(self, popover):
+        """Check again once `popover` closed; it may close without moving the focus."""
+        if self.popover is not None and self.popover[0] is not popover:
+            self.popover[0].disconnect(self.popover[1])
+            self.popover = None
+        if popover is not None and self.popover is None:
+            handler = popover.connect("unmap", lambda *_: GLib.idle_add(self._idle_check))
+            self.popover = (popover, handler)
+
+    def _idle_check(self):
+        self._check()
+        return GLib.SOURCE_REMOVE
+
+    def _check(self):
+        if not self.handlers:
+            return
+        self._hold(
+            next(filter(None, (focused_popover(window) for window in self.handlers)), None)
+        )
+        if self.focused():
+            self._cancel()
+            self._set(True)
+        elif self.active and self.timer is None:
+            self.timer = GLib.timeout_add(FOCUS_GRACE_MS, self._expired)
+
+    def _expired(self):
+        self.timer = None
+        self._set(self.focused())
+        return GLib.SOURCE_REMOVE
+
+    def _cancel(self):
+        if self.timer is not None:
+            GLib.source_remove(self.timer)
+            self.timer = None
+
+    def _set(self, active):
+        if active != self.active:
+            self.active = active
+            self.on_change()
 
 
 def key_label(text, large=False):

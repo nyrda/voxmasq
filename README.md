@@ -359,13 +359,15 @@ and speed:
 
 | Tier | Model | Access | Fully right | Median wait |
 | --- | --- | --- | --- | --- |
-| **S** | GPT-6.1 Sol, the default | ChatGPT subscription through pi | 87% | 2.3 s |
+| **S** | GPT-6.1 Sol | ChatGPT subscription through pi | 87% | 2.3 s |
 | **S** | Sonnet 5.5 | Claude subscription through Claude Code, or Anthropic API through pi | 85 to 87% | 1.5 s |
 | **S** | Opus 5.5 | Same as Sonnet; as accurate, but slower and dearer | 86 to 87% | 2.0 s |
 | **S** | DeepSeek V4.1 Flash | OpenRouter API through pi, about $0.30 per 1,000 dictations | 84 to 86% | 0.8 to 1.1 s |
 | **A** | Grok 4.5 | xAI subscription through pi | 85% | 2.1 s |
 
-The default needs only `pi` logged in with the `openai-codex` provider. To use
+The default is GPT-6.1 Terra through pi, which needs only `pi` logged in with
+the `openai-codex` provider. It has not been through the benchmark, so it has
+no row above: in daily use it is nearly as accurate as Sol and faster. To use
 Claude Code, which defaults to Sonnet 5.5:
 
 ```sh
@@ -373,9 +375,9 @@ voxmasq correction set --engine claude
 ```
 
 With a ChatGPT subscription you can also use Codex, `--engine codex`, which
-runs GPT-6.1 Sol on the Fast tier. `--speed ultrafast` is faster still, on
-plans that offer it or through pi with an OpenAI API key. `voxmasq correction
-show` prints the settings in use.
+runs GPT-6.1 Terra on the Fast tier. `--speed ultrafast` is faster still with
+GPT-6.1 Sol, on plans that offer it or through pi with an OpenAI API key.
+`voxmasq correction show` prints the settings in use.
 
 Test it with `voxmasq correct "the draft I want to check"`. Without an engine,
 dictation still works and pastes the uncorrected draft. See

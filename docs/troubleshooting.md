@@ -12,7 +12,7 @@ systemctl --user status voxmasq.service
 
 The journal names the active providers when the daemon starts, after each
 configuration change, and at the start of each recording, for example
-`Voxmasq: recording with dictation qwen-local; correction pi, model openai-codex/gpt-6.1-sol, reasoning low, fast`.
+`Voxmasq: recording with dictation qwen-local; correction pi, model openai-codex/gpt-6.1-terra, reasoning low, fast`.
 Training recordings name only the dictation backend, since they skip correction.
 `fast` or `ultrafast` means pi or Codex requests that tier, which only OpenAI
 providers get. If your plan lacks Ultrafast, Codex logs

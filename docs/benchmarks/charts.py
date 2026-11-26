@@ -127,7 +127,7 @@ def backends_chart():
             text(fixed - 12, y + 4, f"{row['corrected_wer']:.1f}%", 12, "ink", "end", 600, True),
         ]
     parts.append(
-        text(0, height - 6, "Correction with GPT-6.1 Sol, the default. Voxmasq benchmark, "
+        text(0, height - 6, "Correction with GPT-6.1 Sol, then the default. Voxmasq benchmark, "
              "October 2026.", 11, "muted")
     )
     return width, height, "Word error rate by speech backend, before and after correction", parts
@@ -173,8 +173,6 @@ def models_chart():
             ]
             continue
         name = f"{m['label']} · {m['access'].replace('OpenRouter API, ', 'OpenRouter, ')}"
-        if m["id"] == "gpt-6.1-sol/low/fast":
-            name += " (default)"
         seconds = m["median_seconds"]
         parts += [
             text(label_w - 14, mid, name, 13, anchor="end"),

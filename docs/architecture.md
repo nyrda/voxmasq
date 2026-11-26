@@ -955,12 +955,25 @@ and `key_url`, and links to the docs from `doclinks.py`, which builds each from
 one base URL. The level comes from `audio.levels`, a `pw-record` stream of 50 ms
 frames at 16 kHz, each turned into its peak on a scale from -50 dB to full scale.
 PipeWire mixes the stream beside any other, so it never takes the microphone
-from a dictation. The page runs it only while it is mapped in the active window
-and the store's `dictating` is false, which `state` events set from
+from a dictation. The page runs it only while it is mapped, the app has the
+focus, and the store's `dictating` is false, which `state` events set from
 `connecting` until `draining` ends, and cancels it otherwise, which ends
-`pw-record`. A stream that fails hides the meter until the page shows again.
-Vercel AI Gateway's model picker lists the catalog's streaming models by
-`vercel.streaming_models`, keeping only their ID and name.
+`pw-record`. `widgets.AppFocus` decides the focus: one of the application's
+windows is active and not suspended, or the focus is in a popover of one,
+since popovers are surfaces of their own on Wayland and some compositors take
+the window's activation while one shows. That popover closing, as the
+compositor closes a menu when another app takes the focus, is checked again.
+A loss counts after 400 ms, so a brief flip neither stops nor restarts the
+stream. The meter is always shown,
+so the rows below never move, and rests empty and dimmed while it is stopped
+and after a stream failed, until the page shows again. Vercel AI Gateway's
+model picker lists the catalog's streaming models by
+`vercel.streaming_models`, keeping only their ID and name. The store keeps
+their names, so every page names a model other than the default the same
+way. It reads the catalog once in the background when a page first asks for
+such a model's name, and the pages show the ID until then or when it cannot
+be read. The picker reads the catalog again when it opens, or shares a read
+that runs.
 
 Correction, Instructions, Vocabulary, and Output follow Home and Transcription.
 Each page reads the store and writes through the same functions as the CLI

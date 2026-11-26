@@ -22,6 +22,7 @@ import weakref
 from dataclasses import dataclass, field
 
 from .. import appimage, client, configure, firstrun, health, keymasq, models, service, vocabulary
+from ..backends import BACKENDS, model_name, vercel
 from ..config import Config, load
 from . import aio
 
@@ -106,6 +107,11 @@ class Store:
         self.capture_error = None
         # Whether the daemon runs a dictation now, which the level meter waits for.
         self.dictating = False
+        # Display names of Vercel AI Gateway's models, from its public catalog once
+        # read, the models already looked up, and the last read of the catalog.
+        self.vercel_names = {}
+        self._vercel_asked = set()
+        self._vercel_lookup = None
         self._listeners = []
         self._event_listeners = []
         self._capture_wanted = 0
@@ -318,6 +324,42 @@ class Store:
             aio.spawn(subscription.capture() if after else subscription.release())
         if not after:
             self.capture_error = None
+
+    # Model names
+
+    def model_name(self, backend):
+        """The model `backend` transcribes with, as every page names it. A Vercel AI
+        Gateway model other than the default is named by the catalog, looked up once
+        in the background, and by its ID until then or when it cannot be read."""
+        options = self.config.options(backend) if self.config is not None else None
+        if backend == "vercel-api" and options is not None:
+            model = options["model"]
+            default = BACKENDS[backend].fields["model"].default
+            if model != default and model not in self._vercel_asked:
+                self._vercel_asked.add(model)
+                if model not in self.vercel_names:
+                    aio.spawn(
+                        self.vercel_models(),
+                        on_error=lambda error: log.info(
+                            "The Vercel AI Gateway catalog cannot be read: %s", aio.message(error)
+                        ),
+                    )
+        return model_name(backend, options, self.vercel_names)
+
+    async def vercel_models(self):
+        """The catalog's streaming models, read again unless a read runs, which every
+        caller then shares. Their names are kept for every page."""
+        if self._vercel_lookup is None or self._vercel_lookup.done():
+            self._vercel_lookup = aio.spawn(self._read_vercel(), on_error=lambda _: None)
+        return await asyncio.shield(self._vercel_lookup)
+
+    async def _read_vercel(self):
+        found = await aio.blocking(vercel.streaming_models)
+        names = {model: entry["name"] for model, entry in found.items()}
+        if any(self.vercel_names.get(model) != name for model, name in names.items()):
+            self.vercel_names.update(names)
+            self.changed()
+        return found
 
     # Model downloads
 
