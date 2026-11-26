@@ -9,6 +9,14 @@ KEYMASQ_URL = "https://github.com/nyrda/keymasq"
 WEBSITE = "https://github.com/nyrda/voxmasq"
 ISSUES = "https://github.com/nyrda/voxmasq/issues"
 
+# Choosing a model or microphone
+PICKER_SEARCH = "Search"
+PICKER_CURRENT = "Current choice"
+PICKER_MORE = "{count} more match. Type more words to narrow the list."
+PICKER_NONE = "Nothing matches."
+PICKER_OTHERS = "Other"
+PICKER_COUNT = "{count} models"
+
 # Window and navigation
 HOME = "Home"
 HOME_STATUS = "Status"
@@ -64,6 +72,14 @@ PROVIDER_GROUP = "With a provider"
 PROVIDER_DESCRIPTION = "Uses your API key."
 MICROPHONE_GROUP = "Microphone"
 MICROPHONE_DEFAULT = "System default"
+MICROPHONE_DEFAULT_NOW = "System default, now {name}"
+MICROPHONE_DEFAULT_ITEM = "Now {name}"
+MICROPHONE_DEFAULT_DETAIL = "Follows the microphone chosen in your system’s sound settings"
+MICROPHONE_LOADING = "Looking for microphones…"
+MICROPHONE_TAG_DEFAULT = "Default"
+MICROPHONE_UNLISTED = "Not connected now"
+MICROPHONE_NONE = "PipeWire lists no microphones."
+MICROPHONE_FAILED = "{error}. Is PipeWire running?"
 MICROPHONE_SAVED = "Microphone changed"
 LOCAL_UNAVAILABLE = "This installation of Voxmasq cannot recognize speech on this computer."
 MODEL_SIZE = "{size}"
@@ -237,31 +253,27 @@ ENGINE_URLS = {
 ENGINE_ORDER = ("claude", "codex", "pi")
 CORRECTION_MODEL = "Model"
 MODEL_DEFAULT = "Engine default"
-MODEL_OTHER = "Other…"
-# Models worth choosing for each engine, besides its default.
-ENGINE_MODELS = {
-    "claude": {"claude-opus-5-5": "Opus 5.5"},
-    "codex": {"gpt-6-astra": "GPT-6 Astra"},
-    "pi": {
-        "openai/gpt-6.1-sol": "GPT-6.1 Sol with an OpenAI API key",
-        "anthropic/claude-sonnet-5-5": "Sonnet 5.5 with an Anthropic API key",
-        "openrouter/deepseek/deepseek-v4.1-flash": "DeepSeek V4.1 Flash on OpenRouter",
-        "xai/grok-4.5": "Grok 4.5",
-    },
-}
-MODEL_DIALOG = "Choose a Model"
-MODEL_DIALOG_HINT = "Any model the engine accepts, as you would pass it to {engine}."
-MODEL_FIELD = "Model"
+MODEL_DEFAULT_DETAIL = "{model}, Voxmasq’s choice for {engine}"
+MODEL_DEFAULT_ROW = "Engine default: {model}"
+MODEL_LOADING = "Asking {engine} for its models…"
+MODEL_OTHER = "Other model ID"
+MODEL_OTHER_HINT = "Any model {engine} accepts, as you would pass it to {engine}."
 CORRECTION_SPEED = "Speed"
 CORRECTION_SPEED_DETAIL = "OpenAI’s service tier. Faster tiers use more of your plan."
 SPEEDS = {"standard": "Standard", "fast": "Fast", "ultrafast": "Ultrafast"}
-CORRECTION_CHECK = "Check correction"
+CORRECTION_CHECK = "Check Correction"
+CORRECTION_CHECK_DETAIL = (
+    "Corrects a short sentence with {engine} and {model}, the way a dictation would. "
+    "Check it after you change the engine or the model."
+)
 CORRECTION_CHECK_BUTTON = "Check"
-CORRECTION_CHECK_DETAIL = "Corrects a short sentence with {engine}."
+CORRECTION_UNCHECKED = "Not checked yet"
+CORRECTION_UNCHECKED_DETAIL = "Takes a few seconds"
 CORRECTION_CHECKING = "Checking…"
-CORRECTION_WORKS = "✓ Works"
-CORRECTION_FAILS = "Failed"
-CORRECTION_SECONDS = "Corrected in {seconds:.1f} s"
+CORRECTION_CHECKING_DETAIL = "Asking {engine} to correct a sentence"
+CORRECTION_WORKS = "Correction works"
+CORRECTION_WORKS_DETAIL = "{model} corrected it in {seconds:.1f} s: “{text}”"
+CORRECTION_FAILS = "Correction failed"
 CORRECTION_CHANGED = "Correction changed"
 
 # Instructions

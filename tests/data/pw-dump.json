@@ -1,0 +1,122 @@
+[
+ {
+  "id": 45,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "props": {
+    "media.class": "Audio/Source",
+    "node.name": "echo_cancel_source",
+    "node.description": "Echo-Cancel Source",
+    "node.virtual": true,
+    "node.group": "echo-cancel-3926-31",
+    "node.link-group": "echo-cancel-3926-31"
+   }
+  }
+ },
+ {
+  "id": 48,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "props": {
+    "media.class": "Audio/Source",
+    "node.name": "output.gated-deepfilter",
+    "node.description": "Filtered Microphone",
+    "node.virtual": true,
+    "node.group": "filter-chain-3926-32",
+    "node.link-group": "filter-chain-3926-32"
+   }
+  }
+ },
+ {
+  "id": 50,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "props": {
+    "media.class": "Audio/Sink",
+    "node.name": "input.loopback-1",
+    "node.description": "loopback-1",
+    "node.virtual": true,
+    "node.group": "loopback-3926-33",
+    "node.link-group": "loopback-3926-33"
+   }
+  }
+ },
+ {
+  "id": 58,
+  "type": "PipeWire:Interface:Metadata",
+  "metadata": [
+   {
+    "subject": 0,
+    "key": "default.audio.sink",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "alsa_output.usb-Apogee_Groove-00.analog-stereo"
+    }
+   },
+   {
+    "subject": 0,
+    "key": "default.audio.source",
+    "type": "Spa:String:JSON",
+    "value": {
+     "name": "output.gated-deepfilter"
+    }
+   }
+  ]
+ },
+ {
+  "id": 68,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "device.bus": "usb",
+    "device.description": "Yeti Stereo Microphone",
+    "device.vendor.name": "Blue Microphones",
+    "device.form-factor": "microphone",
+    "media.class": "Audio/Device"
+   }
+  }
+ },
+ {
+  "id": 69,
+  "type": "PipeWire:Interface:Device",
+  "info": {
+   "props": {
+    "device.bus": "pci",
+    "device.description": "Starship/Matisse HD Audio Controller",
+    "device.vendor.name": "Advanced Micro Devices, Inc. [AMD]",
+    "media.class": "Audio/Device"
+   }
+  }
+ },
+ {
+  "id": 80,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "props": {
+    "media.class": "Audio/Source",
+    "node.name": "alsa_input.usb-Blue_Microphones_Yeti_Stereo_Microphone_REV8-00.analog-stereo",
+    "node.description": "Yeti Stereo Microphone Analog Stereo",
+    "node.nick": "Yeti Stereo Microphone",
+    "device.id": 68,
+    "device.api": "alsa",
+    "device.bus": "usb",
+    "device.form-factor": "microphone"
+   }
+  }
+ },
+ {
+  "id": 82,
+  "type": "PipeWire:Interface:Node",
+  "info": {
+   "props": {
+    "media.class": "Audio/Source",
+    "node.name": "alsa_input.pci-0000_0e_00.4.analog-stereo",
+    "node.description": "Starship/Matisse HD Audio Controller Analog Stereo",
+    "node.nick": "ALC1220 Analog",
+    "device.id": 69,
+    "device.api": "alsa",
+    "device.bus": "pci"
+   }
+  }
+ }
+]

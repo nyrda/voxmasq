@@ -1,5 +1,6 @@
 import array
 import asyncio
+import contextlib
 import json
 import math
 import sys
@@ -13,6 +14,7 @@ RATE = 16000
 
 
 async def microphones():
+    """PipeWire's microphones, as `sources` describes them."""
     process = await asyncio.create_subprocess_exec(
         tool("pw-dump"), stdout=asyncio.subprocess.PIPE, env=host_environment()
     )
@@ -22,17 +24,98 @@ async def microphones():
         await terminate(process)
     if process.returncode:
         raise RuntimeError("Cannot list PipeWire microphones")
-    sources = []
-    for node in json.loads(stdout):
-        props = (node.get("info") or {}).get("props", {})
-        if props.get("media.class") == "Audio/Source" and props.get("node.name"):
-            sources.append(
-                {
-                    "name": props["node.name"],
-                    "description": props.get("node.description", props["node.name"]),
-                }
+    return sources(json.loads(stdout))
+
+
+# How a device is connected, by `device.bus`.
+BUSES = {"usb": "USB", "pci": "Built-in", "bluetooth": "Bluetooth", "firewire": "FireWire"}
+# What a device is, by `device.form-factor`.
+FORMS = {
+    "microphone": "microphone",
+    "webcam": "webcam",
+    "headset": "headset",
+    "handset": "handset",
+    "hands-free": "hands-free set",
+    "headphone": "headphones",
+}
+
+
+def sources(dump):
+    """The audio sources in a `pw-dump`, each a dict:
+
+    - `name`: the node name that `microphone` takes.
+    - `description`: the name PipeWire shows, such as "Yeti Stereo Microphone Analog
+      Stereo".
+    - `detail`: what tells it from the others: how it is connected or that it is a
+      virtual source, such as a filter, then the card or vendor where the description
+      does not say it, and the node name for sources whose descriptions are equal.
+    - `default`: whether it is the system's default microphone now.
+    """
+    devices, default, nodes = {}, None, []
+    for item in dump:
+        props = (item.get("info") or {}).get("props") or {}
+        if item.get("type") == "PipeWire:Interface:Device":
+            devices[item.get("id")] = props
+        elif item.get("type") == "PipeWire:Interface:Metadata":
+            for entry in item.get("metadata") or []:
+                if entry.get("key") == "default.audio.source":
+                    value = entry.get("value")
+                    if isinstance(value, str):
+                        with contextlib.suppress(ValueError):
+                            value = json.loads(value)
+                    if isinstance(value, dict):
+                        default = value.get("name")
+        elif props.get("media.class") == "Audio/Source" and props.get("node.name"):
+            nodes.append(props)
+    found = []
+    for props in nodes:
+        name = props["node.name"]
+        description = props.get("node.description") or props.get("node.nick") or name
+        device = devices.get(props.get("device.id")) or {}
+        found.append(
+            {
+                "name": name,
+                "description": description,
+                "detail": source_detail(props, device, description),
+                "default": name == default,
+            }
+        )
+    counts = {}
+    for source in found:
+        counts[source["description"]] = counts.get(source["description"], 0) + 1
+    for source in found:
+        if counts[source["description"]] > 1:
+            source["detail"] = " · ".join(filter(None, (source["detail"], source["name"])))
+    return found
+
+
+def source_detail(props, device, description):
+    if props.get("node.virtual") or not (props.get("device.api") or device):
+        group = str(props.get("node.link-group") or props.get("node.group") or "")
+        made = None
+        if group.startswith("filter-chain"):
+            made = "filter chain"
+        elif group.startswith("echo-cancel"):
+            made = "echo cancellation"
+        return " · ".join(filter(None, ("Virtual source", made)))
+    bus = props.get("device.bus") or device.get("device.bus")
+    form = props.get("device.form-factor") or device.get("device.form-factor")
+    kind = " ".join(filter(None, (BUSES.get(bus), FORMS.get(form, "audio input"))))
+    kind = kind[:1].upper() + kind[1:]
+    shown = description.lower()
+    extra = next(
+        (
+            value
+            for value in (
+                props.get("node.nick"),
+                device.get("device.vendor.name"),
+                device.get("device.description"),
             )
-    return sources
+            if value and value.lower() not in shown
+        ),
+        None,
+    )
+    return " · ".join(filter(None, (kind, extra)))
 
 
 def pcm16_to_float(data):

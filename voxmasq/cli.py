@@ -12,7 +12,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import __version__, client, models
+from . import __version__, client, configure, engines, models
 from .audio import microphones
 from .backends import BACKENDS
 from .client import control
@@ -144,7 +144,9 @@ def parser():
     m = sub.add_parser("microphone", help="List and select the microphone").add_subparsers(
         dest="action", required=True
     )
-    m.add_parser("list")
+    m.add_parser(
+        "list", help="Show each microphone, how it is connected, and the default"
+    ).add_argument("--json", action="store_true")
     m.add_parser("set").add_argument("name", nargs="?")
     c = sub.add_parser("correction", help="Show and change the correction pass").add_subparsers(
         dest="action", required=True
@@ -155,6 +157,11 @@ def parser():
     c.add_parser("check", help="Run the configured engine once on a short draft").add_argument(
         "--json", action="store_true"
     )
+    s = c.add_parser("models", help="List the models an engine offers, as the engine reports them")
+    s.add_argument("search", nargs="?", help="Show only models whose name or ID has these words")
+    s.add_argument("--engine", choices=ENGINES, help="Another engine than the configured one")
+    s.add_argument("--refresh", action="store_true", help="Ask the engine again")
+    s.add_argument("--json", action="store_true")
     s = c.add_parser(
         "set", help="Change the engine, model, or other settings; `default` resets one"
     )
@@ -550,11 +557,18 @@ async def use_setup(config, choice):
     config.validate()
 
 
-async def choose_microphone():
+async def choose_microphone(as_json=False):
     sources = await microphones()
-    print("auto: PipeWire default")
+    if as_json:
+        print(json.dumps(sources))
+        return sources
+    default = next((s["description"] for s in sources if s["default"]), None)
+    print("auto: System default" + (f", now {default}" if default else ""))
     for source in sources:
-        print(f"{source['description']}\n  {source['name']}")
+        mark = " (default)" if source["default"] else ""
+        print(f"{source['name']}: {source['description']}{mark}")
+        if source["detail"]:
+            print(f"  {source['detail']}")
     return sources
 
 
@@ -860,14 +874,54 @@ async def check_correction(config, path, as_json=False):
     started = time.monotonic()
     result = await run_correction(config, path, CHECK_TEXT)
     seconds = round(time.monotonic() - started, 3)
+    hint = engines.advice(result["engine"], result["error"]) if result["error"] else None
     if as_json:
-        print(json.dumps({"ok": not result["error"], "seconds": seconds, **result}))
+        print(json.dumps({"ok": not result["error"], "seconds": seconds, "advice": hint, **result}))
     elif result["error"]:
         note(f"{result['engine']} {result['model']}: {result['error']}")
+        if hint:
+            note(hint)
     else:
         print(f"{result['engine']} {result['model']}: corrected in {seconds:.1f} s")
         print(f"  {CHECK_TEXT}\n  {result['text']}")
     return 1 if result["error"] else 0
+
+
+async def list_models(config, engine=None, search=None, refresh=False, as_json=False):
+    """Print the models an engine offers, the configured engine's by default."""
+    configured = config.value("correction", "engine")
+    engine = engine or configured
+    ours = engine == configured
+    command = (config.correction.get("command") or engine) if ours else engine
+    current = config.correction.get("model") if ours else None
+    listing = await engines.offered(engine, command, current, refresh)
+    if search:
+        listing["models"] = [
+            m
+            for m in listing["models"]
+            if engines.matches(search, m["id"], m["name"], m["provider"], m["detail"])
+        ]
+    if as_json:
+        print(json.dumps(listing))
+        return 1 if listing["error"] else 0
+    in_use = configure.correction_model(config) if ours else None
+    mark = " (in use)" if in_use == listing["default"] else ""
+    print(f"default: {listing['default']}{mark}")
+    group = None
+    for model in listing["models"]:
+        heading = model["provider"] or "Configured"
+        if heading != group:
+            group = heading
+            print(f"\n{heading}")
+        mark = " (in use)" if model["id"] == in_use else ""
+        detail = model["detail"] if model["detail"] != model["id"] else ""
+        print(f"  {model['id']}: {model['name']}{mark}" + (f"\n    {detail}" if detail else ""))
+    if listing["note"]:
+        note(listing["note"])
+    if listing["error"]:
+        note(listing["error"])
+        note("Any model the engine accepts still works: voxmasq correction set --model ID")
+    return 1 if listing["error"] else 0
 
 
 def open_gui(args):
@@ -1255,6 +1309,8 @@ async def dispatch(args):
             return 0
         if args.action == "check":
             return await check_correction(config, args.config, args.json)
+        if args.action == "models":
+            return await list_models(config, args.engine, args.search, args.refresh, args.json)
         if args.action == "set":
             timeout = args.timeout
             if timeout not in (None, "default"):
@@ -1314,7 +1370,7 @@ async def dispatch(args):
         return await apply_config(config, args.config, restart=True)
     if args.command == "microphone":
         if args.action == "list":
-            await choose_microphone()
+            await choose_microphone(args.json)
             return 0
         await pick_microphone(config, args.name)
         return await apply_config(config, args.config)

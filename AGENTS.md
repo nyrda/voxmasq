@@ -77,7 +77,8 @@ for lifecycle and protocol details.
 - `voxmasq/gui/`: the settings app. `state.py` is the store the pages read,
   kept current from the files, systemd, and one daemon subscription; `aio.py`
   runs asyncio on GLib's main loop; `strings.py` holds every text it shows;
-  one module per page, dialog, and the first run (`welcome.py`), and
+  one module per page, dialog, and the first run (`welcome.py`), `picker.py`
+  for the searchable model and microphone pickers, and
   `appimage.py` for the AppImage's install page and updates. Everything it
   does is also a CLI command.
 - `voxmasq/appimage.py`: the AppImage launcher's interface as the settings app
@@ -100,6 +101,9 @@ for lifecycle and protocol details.
   in-process by the CLI and the settings app, and `voxmasq model`.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   the shared Codex app server, and the pi priority-tier extension.
+- `voxmasq/engines.py`: the models each correction engine offers, asked of the
+  engine, for `voxmasq correction models` and the settings app's model picker,
+  and what to do about a failed check.
 - `voxmasq/instructions.py`, `voxmasq/defaults/`: the model's prompt sections
   for instructions and edge matching, and the shipped instructions, one file
   each, that make up a missing `instructions.toml`.

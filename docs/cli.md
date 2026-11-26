@@ -286,9 +286,10 @@ not the daemon runs:
 | Home and first run: Try it | `voxmasq try` |
 | Recognition: a setup on this computer, download, cancel, remove | `voxmasq model use SETUP`, `model download`, Ctrl+C, `model remove` |
 | Recognition: a provider, Add Key, region | `voxmasq backend configure NAME`, `backend set NAME` |
-| Recognition: microphone | `voxmasq microphone set NAME` |
+| Recognition: microphone | `voxmasq microphone list`, `microphone set NAME` |
 | Push-to-talk: press the key | `voxmasq push-to-talk set`, `push-to-talk show` |
 | Correction: on or off, engine, model, speed | `voxmasq correction on`, `off`, `set --engine`, `--model`, `--speed` |
+| Correction: the model picker and its search | `voxmasq correction models [SEARCH]` |
 | Correction: Check correction | `voxmasq correction check` |
 | Instructions: the list, New, Save, Delete | `voxmasq instructions list`, `instructions set NAME`, `remove NAME` |
 | Instructions: a new name in the editor | `voxmasq instructions rename OLD NEW` |
@@ -370,6 +371,7 @@ voxmasq microphone list
 voxmasq microphone set 'PIPEWIRE_NODE_NAME'
 voxmasq correction show
 voxmasq correction check
+voxmasq correction models
 voxmasq correction set --engine codex --model gpt-6.1-terra
 voxmasq correction off
 voxmasq instructions list
@@ -380,7 +382,8 @@ voxmasq settings
 | Command | What it does |
 | --- | --- |
 | `correction show` | Prints the correction settings in use, with defaults marked |
-| `correction check` | Runs the configured engine once on a short draft and prints the correction and how long it took, also while the pass is off. `--json` prints the whole result |
+| `correction check` | Runs the configured engine once on a short draft and prints the correction and how long it took, also while the pass is off. A failure prints the engine's error and what to do about it. `--json` prints the whole result with `advice` |
+| `correction models [SEARCH]` | Lists the models the configured engine offers, as the engine reports them, and marks the one in use. `--engine` lists another engine's, `--refresh` asks again instead of using the list kept for five minutes, and `--json` prints the list with `error`, why the engine could not list, and `note`. See [choosing a model](correction.md#choose-a-model) |
 | `correction set` | Changes `--engine`, `--model`, `--reasoning`, `--speed`, `--timeout`, or `--command`. The value `default` resets one. A new engine starts with its own model and reasoning level |
 | `correction on`, `correction off` | Turns the correction pass on, or off for live typing |
 | `instructions list` | Lists every [instruction](instructions.md) with its phrases and what it does, and names shipped ones missing from your file |
@@ -391,8 +394,11 @@ Commands that write `config.toml` keep its comments, order, and layout, and
 write only what you chose. A change that leaves the backend alone keeps a
 loaded local model loaded.
 
-`microphone set` validates the name against `pw-dump` sources; `auto` always
-selects the PipeWire default.
+`microphone list` prints each PipeWire source's node name and description,
+then how it is connected or that it is a virtual source such as a filter, its
+card or vendor, and which one is the system default now. `--json` prints the
+same. `microphone set` validates the name against these sources, and `auto`
+always selects the PipeWire default.
 
 Use generic field assignment for noninteractive configuration:
 

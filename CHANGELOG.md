@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The settings app's model and microphone pickers show the choice in full and
+  open a dialog with search, the current choice checked, and a line about each
+  choice. Model lists come from the engines instead of a fixed list: Codex's
+  `model/list`, the models of providers pi can use, and Claude Code's aliases
+  for its newest models. `voxmasq correction models` prints the same, and a
+  model typed by hand or no longer listed is kept. Codex's Speed offers only
+  the tiers the model has. Microphones show how they are connected or that
+  they are virtual, their card or vendor, and the system default, as
+  `voxmasq microphone list` now does.
+- Check Correction is a step of its own on the Correction page. It shows how
+  long the check took with which model, or the engine's error with what to do,
+  as `voxmasq correction check` now also prints. Claude Code's errors, such as
+  a missing login, reach the message instead of a generic failure.
 - Voxmasq ships as an x86_64 AppImage, built in an Arch container with pinned
   AnyLinux helpers and verified before release. It bundles Python, the
   settings app with GTK 4 and libadwaita, the native overlay with Inter's font
