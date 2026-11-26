@@ -105,11 +105,11 @@ def escape(text):
 FOCUS_GRACE_MS = 400
 
 
-def popover_focused(window):
-    """Whether the focus is in a popover of `window` that shows, such as a menu."""
+def focused_popover(window):
+    """The popover of `window` that shows and holds the focus, such as a menu, or None."""
     focus = window.get_focus()
     popover = focus.get_ancestor(Gtk.Popover) if focus is not None else None
-    return popover is not None and popover.get_mapped()
+    return popover if popover is not None and popover.get_mapped() else None
 
 
 class AppFocus:
@@ -117,7 +117,9 @@ class AppFocus:
     in a popover of one. Popovers are surfaces of their own on Wayland, and some
     compositors take the window's focus while one shows. Losing focus counts after
     `FOCUS_GRACE_MS`, so moving it to the app's own popover or a brief flip never
-    does; a window minimized or on another workspace counts as not focused.
+    does; a window minimized or on another workspace counts as not focused. A
+    popover that closes, as the compositor closes a menu when another app takes the
+    focus, is checked again.
 
     `watch` follows the widget's application while the widget is mapped, and
     `unwatch` stops; `on_change()` runs when `active` changes."""
@@ -130,6 +132,8 @@ class AppFocus:
         self.handlers = {}
         self.app_handlers = []
         self.timer = None
+        # The popover that holds the focus, and its handler.
+        self.popover = None
 
     def watch(self):
         self.unwatch()
@@ -150,6 +154,7 @@ class AppFocus:
 
     def unwatch(self):
         self._cancel()
+        self._hold(None)
         for window in list(self.handlers):
             self._removed(window, check=False)
         for handler in self.app_handlers:
@@ -159,12 +164,11 @@ class AppFocus:
 
     def focused(self):
         """Whether the app has the focus now, without the grace period."""
-        windows = list(self.handlers)
         return any(
             window.get_visible()
             and not window.is_suspended()
-            and (window.is_active() or popover_focused(window))
-            for window in windows
+            and (window.is_active() or focused_popover(window) is not None)
+            for window in self.handlers
         )
 
     def _follow(self, window):
@@ -184,7 +188,25 @@ class AppFocus:
         if check:
             self._check()
 
+    def _hold(self, popover):
+        """Check again once `popover` closed; it may close without moving the focus."""
+        if self.popover is not None and self.popover[0] is not popover:
+            self.popover[0].disconnect(self.popover[1])
+            self.popover = None
+        if popover is not None and self.popover is None:
+            handler = popover.connect("unmap", lambda *_: GLib.idle_add(self._idle_check))
+            self.popover = (popover, handler)
+
+    def _idle_check(self):
+        self._check()
+        return GLib.SOURCE_REMOVE
+
     def _check(self):
+        if not self.handlers:
+            return
+        self._hold(
+            next(filter(None, (focused_popover(window) for window in self.handlers)), None)
+        )
         if self.focused():
             self._cancel()
             self._set(True)

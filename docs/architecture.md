@@ -961,8 +961,10 @@ focus, and the store's `dictating` is false, which `state` events set from
 `pw-record`. `widgets.AppFocus` decides the focus: one of the application's
 windows is active and not suspended, or the focus is in a popover of one,
 since popovers are surfaces of their own on Wayland and some compositors take
-the window's activation while one shows. A loss counts after 400 ms, so a
-brief flip neither stops nor restarts the stream. The meter is always shown,
+the window's activation while one shows. That popover closing, as the
+compositor closes a menu when another app takes the focus, is checked again.
+A loss counts after 400 ms, so a brief flip neither stops nor restarts the
+stream. The meter is always shown,
 so the rows below never move, and rests empty and dimmed while it is stopped
 and after a stream failed, until the page shows again. Vercel AI Gateway's
 model picker lists the catalog's streaming models by
@@ -970,7 +972,8 @@ model picker lists the catalog's streaming models by
 their names, so every page names a model other than the default the same
 way. It reads the catalog once in the background when a page first asks for
 such a model's name, and the pages show the ID until then or when it cannot
-be read.
+be read. The picker reads the catalog again when it opens, or shares a read
+that runs.
 
 Correction, Instructions, Vocabulary, and Output follow Home and Transcription.
 Each page reads the store and writes through the same functions as the CLI

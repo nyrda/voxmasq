@@ -108,7 +108,7 @@ class Store:
         # Whether the daemon runs a dictation now, which the level meter waits for.
         self.dictating = False
         # Display names of Vercel AI Gateway's models, from its public catalog once
-        # read, the models already looked up, and the lookup that runs.
+        # read, the models already looked up, and the last read of the catalog.
         self.vercel_names = {}
         self._vercel_asked = set()
         self._vercel_lookup = None
@@ -337,10 +337,8 @@ class Store:
             default = BACKENDS[backend].fields["model"].default
             if model != default and model not in self._vercel_asked:
                 self._vercel_asked.add(model)
-                if model not in self.vercel_names and (
-                    self._vercel_lookup is None or self._vercel_lookup.done()
-                ):
-                    self._vercel_lookup = aio.spawn(
+                if model not in self.vercel_names:
+                    aio.spawn(
                         self.vercel_models(),
                         on_error=lambda error: log.info(
                             "The Vercel AI Gateway catalog cannot be read: %s", aio.message(error)
@@ -349,7 +347,13 @@ class Store:
         return model_name(backend, options, self.vercel_names)
 
     async def vercel_models(self):
-        """Read the catalog's streaming models, and keep their names for every page."""
+        """The catalog's streaming models, read again unless a read runs, which every
+        caller then shares. Their names are kept for every page."""
+        if self._vercel_lookup is None or self._vercel_lookup.done():
+            self._vercel_lookup = aio.spawn(self._read_vercel(), on_error=lambda _: None)
+        return await asyncio.shield(self._vercel_lookup)
+
+    async def _read_vercel(self):
         found = await aio.blocking(vercel.streaming_models)
         names = {model: entry["name"] for model, entry in found.items()}
         if any(self.vercel_names.get(model) != name for model, name in names.items()):

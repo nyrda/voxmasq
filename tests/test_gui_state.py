@@ -31,7 +31,13 @@ async def test_every_page_names_a_vercel_model_by_one_catalog_read(
     store.listen(lambda changed: changes.append(changed))
     # The ID until the catalog is read, and the name for every page after.
     assert store.model_name("vercel-api") == MODEL
-    await asyncio.wait([store._vercel_lookup])
+    # The picker opening during the pages' lookup shares its read.
+    if readable:
+        assert MODEL in await store.vercel_models()
+    else:
+        with pytest.raises(OSError):
+            await store.vercel_models()
+    await asyncio.sleep(0)
     assert store.model_name("vercel-api") == ("Grok STT" if readable else MODEL)
     store.model_name("vercel-api")  # asked again: no second read
     assert reads == [MODEL]
