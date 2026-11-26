@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Settings saved while the local model is missing apply at once. Before, the
+  daemon kept the previous settings until the model was downloaded.
 - The settings app has the pages Correction, Instructions, Vocabulary, and
   Output. Correction turns the correction pass on or off, picks the engine,
   saying which are installed and where to get the others, the model, and the

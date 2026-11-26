@@ -158,7 +158,9 @@ differ from what the backend last validated, it recreates qwen-local once
 idle: a missing model that arrived ends the error state, `auto` picks again,
 and a removed model in use sets the error state at once. The backend also
 picks again before loading the worker when its chosen model's folder is
-gone.
+gone. Settings saved while the model is missing still apply: the backend
+stays in the error state and says which model to download, and the reload
+counts as loaded.
 
 ### The worker
 

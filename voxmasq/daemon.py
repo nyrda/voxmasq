@@ -584,9 +584,18 @@ class Daemon:
             or config.backend != self.config.backend
             or config.options() != self.config.options()
         )
+        unavailable = None
         if restart:
             candidate = BACKENDS[config.backend].create(config)
-            candidate.validate()
+            try:
+                candidate.validate()
+            except Exception as error:
+                # A command fails as asked. A saved file is valid, but its backend
+                # cannot start yet, such as while its model downloads: the other
+                # settings still apply, and the backend reports why it is not ready.
+                if persist:
+                    raise
+                unavailable = error
             self.set_state("switching")
             await self.backend.close()
             self.backend = candidate
@@ -598,6 +607,12 @@ class Daemon:
             self.indicator = Indicator(config.indicator()) if config.indicator() else None
         self.config = config
         self.notifications.enabled = config.value("notifications", "enabled")
+        if unavailable is not None:
+            print(f"Voxmasq: {providers(config)}", file=sys.stderr, flush=True)
+            self.preparing = asyncio.create_task(self.prepare_correction(self.preparing))
+            self.error = str(unavailable)
+            self.set_state("error")
+            return
         try:
             if restart:
                 await self.initialize_backend()
