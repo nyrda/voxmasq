@@ -3,10 +3,10 @@
 ## Project
 
 Voxmasq is a Linux streaming dictation app, shipped as an AppImage, packaged
-with Nix, or built from source with CMake, Cargo, and `python -m build`. It
-has a `voxmasq` CLI, a GTK 4 and libadwaita settings app run as `voxmasq gui`
-with a first run, and a `voxmasq.service` systemd user service running
-`voxmasq daemon`. The AppImage installs itself per user without root, from
+with Nix and for the AUR, or built from source with CMake, Cargo, and
+`python -m build`. It has a `voxmasq` CLI, a GTK 4 and libadwaita settings
+app run as `voxmasq gui` with a first run, and a `voxmasq.service` systemd
+user service running `voxmasq daemon`. The AppImage installs itself per user without root, from
 its settings app or `--install`, and updates itself from signed releases.
 Keymasq is required: it delivers the text and runs the push-to-talk key,
 which Voxmasq binds in a Keymasq profile named Voxmasq.
@@ -133,12 +133,20 @@ for lifecycle and protocol details.
   the launcher's commands and output, which the settings app reads.
   `voxmasq/process.py` gives every program Voxmasq starts the host's
   environment without the AppImage's.
-- `.github/workflows/`: `check.yml` runs the Nix checks, and `appimage.yml`
-  builds and verifies the AppImage and attaches it to the release of a `v*` tag.
+- `.github/workflows/`: `check.yml` runs the Nix checks, `appimage.yml`
+  builds and verifies the AppImage and attaches it to the release of a `v*` tag,
+  and `aur.yml` builds the AUR packages and, on a `v*` tag, attaches their
+  release assets and publishes them to the AUR.
 - `scripts/build-native.sh`: builds the worker and the overlay without Nix
   into a prefix, for `scripts/check-arch.sh` and the AppImage alike.
+- `packaging/aur/`: the AUR packages `voxmasq`, built from the tag's source,
+  and `voxmasq-bin`, from the release's wheel and native tarball, with
+  `aur.sh`, which builds, checks, and publishes them, and a README for
+  maintainers.
 - `scripts/check-arch.sh`: the build from source and its checks in an Arch
   container.
+- `scripts/release-attach.sh`: attaches files to a tag's GitHub release,
+  creating it first, for every release job.
 - `tests/`: pytest suite.
 - `docs/`, `examples/`: architecture, usage, the correction pass, benchmarks,
   validation, and sample configuration. `docs/benchmarks/charts.py` redraws the
@@ -171,6 +179,12 @@ for lifecycle and protocol details.
   temporary bin folder, and a `systemctl` stand-in, never against the user's
   own `voxmasq.service`, `~/.local/bin/voxmasq`, settings, or Keymasq
   profiles.
+- For changes to `packaging/aur/` or to what the packages install, build both
+  packages with `packaging/aur/aur.sh` in an Arch container, see
+  `packaging/aur/README.md`, and keep both PKGBUILDs' dependencies equal and
+  their `pkgver` on the project version, which `tests/test_aur.py` checks. A
+  new dependency in the README's runtime table goes into both PKGBUILDs.
+  Never tag or publish to the AUR from a branch.
 - Nix is one packaging method. Keep the app working without it: runtime
   lookups go through `voxmasq/locations.py`, and Nix-only wiring such as
   `VK_ADD_DRIVER_FILES` stays in the Nix wrapper.

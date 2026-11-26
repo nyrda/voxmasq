@@ -149,7 +149,7 @@ and for access, pricing, languages, and privacy.
 | You need | Notes |
 | --- | --- |
 | x86_64 Linux with PipeWire and Wayland | No aarch64 package |
-| The AppImage, Nix with flakes, or a build from source | See [install](#install) |
+| The AppImage, Nix with flakes, the AUR on Arch Linux, or a build from source | See [install](#install) |
 | For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested |
 | For `qwen-local` without a GPU: the small model on the CPU | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
 | For `qwen-local`: 1.2 to 2.8 GB of disk space | For the model, which Voxmasq downloads on first run |
@@ -160,8 +160,9 @@ and for access, pricing, languages, and privacy.
 
 ## Install
 
-Install the AppImage on any distribution, install with Nix, or build from
-source. There are no deb, AUR, or Flatpak packages yet.
+Install the AppImage on any distribution, install with Nix, install from the
+AUR on Arch Linux, or build from source. There are no deb or Flatpak packages
+yet.
 
 ### AppImage
 
@@ -238,6 +239,29 @@ On NixOS or Home Manager, import the flake's module and set
 
 To try Voxmasq without installing, run
 `nix run github:nyrda/voxmasq -- demo`.
+
+### On Arch Linux
+
+The AUR has two packages that install the same files. `voxmasq` builds from
+the release's source, which takes about 7 minutes on an 8-core laptop, most of
+it for the Vulkan worker. `voxmasq-bin` installs the release's prebuilt
+worker and overlay with its Python package. Install one with your AUR helper:
+
+```sh
+yay -S voxmasq       # or voxmasq-bin
+```
+
+Both depend on [Keymasq](https://aur.archlinux.org/packages/keymasq), also
+in the AUR. For `qwen-local`, install your GPU's Vulkan driver, such as
+`vulkan-radeon`, `vulkan-intel`, or `nvidia-utils`. `inter-font` gives the
+overlay its typeface, and `pi-coding-agent`, `claude-code`, or `openai-codex`
+runs the correction pass. The packages install the service as
+`/usr/lib/systemd/user/voxmasq.service`. The settings app's first run starts
+it, or start it yourself:
+
+```sh
+systemctl --user enable --now voxmasq.service
+```
 
 ### From source
 

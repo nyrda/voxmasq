@@ -51,7 +51,11 @@ are linked statically into the one binary, so a package of it ships their
 license files too. The Nix overlay package installs them under
 `share/doc/voxmasq-overlay/crates`, one folder per crate, the AppImage under
 `share/licenses/voxmasq-overlay/crates` with `crates.txt` naming each crate's
-version and license, and other packages can collect them from `cargo vendor`. Every package that ships Inter's font
+version and license, the AUR packages under
+`/usr/share/licenses/PKGNAME/crates` with `crates.tsv` listing each crate's
+declared license, and other packages can collect them from `cargo vendor`.
+The AUR packages also install llama.cpp's license with those of the code it
+vendors, from its archive. Every package that ships Inter's font
 file ships its license beside it as `LICENSE.Inter.txt`.
 
 In the Nix packages, Python, PipeWire, Mesa's Vulkan drivers, the Vulkan

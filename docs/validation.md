@@ -42,6 +42,12 @@ without a GPU, and runs the pytest suite against the installed package.
 `scripts/check-arch.sh --overlay` then shows the overlay from the container on
 the host's Wayland desktop for 20 seconds.
 
+For changes to the AUR packages, `packaging/aur/aur.sh container build`
+builds `voxmasq` from a tarball of the checkout, the release assets from it,
+and `voxmasq-bin` from those, runs namcap on both, and installs and tries each
+in an Arch container, as the AUR workflow does on pull requests, see
+[AUR packages](../packaging/aur/README.md).
+
 The automated tests cover configuration, private credentials, API streaming,
 clipboard copy with tracked Keymasq paste or typing, live typing with Backspace
 revisions, literal text, disconnect without replay, recording controls, backend switching, sample tails, recording

@@ -28,6 +28,14 @@
   `pw-record`, `pw-dump`, `wl-copy`, and `notify-send`.
 - `scripts/build-native.sh` builds the worker and the overlay without Nix, for
   `scripts/check-arch.sh` and the AppImage alike.
+- Arch Linux packages in the AUR: `voxmasq`, built from the release's source,
+  and `voxmasq-bin`, from the release's prebuilt wheel and native tarball,
+  which skips building the Vulkan worker. Both install the worker and overlay
+  in `/usr/lib/voxmasq`, the user unit, the settings app's desktop entry, and
+  the licenses of llama.cpp and the overlay's crates. Each `v*` tag attaches
+  `voxmasq-VERSION-py3-none-any.whl` and
+  `voxmasq-native-VERSION-x86_64.tar.zst` to its GitHub release and publishes
+  both packages to the AUR.
 
 - Settings saved while the local model is missing apply at once. Before, the
   daemon kept the previous settings until the model was downloaded.
