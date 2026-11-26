@@ -243,12 +243,24 @@ INSTRUCTIONS_HEADER = """\
 CONTROLS = re.compile(r"(?:\\<|<[^>]*>|[^<])*")
 
 
+# The modifier names Keymasq's shortcuts take.
+SHORTCUT_MODIFIERS = {"ctrl", "control", "shift", "alt", "super", "meta", "win"}
+
+
 def shortcut(value):
     """A Keymasq shortcut without its angle brackets, such as shift+insert.
 
-    Keymasq needs modifiers and a key; it checks their names when it plays the shortcut."""
-    parts = value.split("+")
-    return len(parts) >= 2 and all(parts) and not any(c in value for c in "<> ")
+    Keymasq needs modifiers it knows and one other key; it checks the key's name when
+    it plays the shortcut."""
+    # Keymasq reads them in any case.
+    parts = value.lower().split("+")
+    return (
+        len(parts) >= 2
+        and all(parts)
+        and not any(c in value for c in "<> ")
+        and set(parts[:-1]) <= SHORTCUT_MODIFIERS
+        and parts[-1] not in SHORTCUT_MODIFIERS
+    )
 
 
 def check_table(name, table, fields):

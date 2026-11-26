@@ -52,11 +52,19 @@ async def keymasq(config):
 
 
 def correction(config):
-    """The correction engine in use, and whether its command is found."""
+    """The correction engine in use, and whether its command is found; `engines`
+    says the same of each engine, the one in use with its configured command."""
+    from .config import ENGINES
+
     settings = config.corrector()
     engine = config.value("correction", "engine")
     command = config.correction.get("command") or engine
     path = shutil.which(command)
+    engines = {}
+    for name in ENGINES:
+        program = command if name == engine else name
+        found = path if name == engine else shutil.which(program)
+        engines[name] = {"command": program, "found": found is not None, "path": found}
     report = {
         "enabled": settings is not None,
         "engine": engine,
@@ -64,6 +72,7 @@ def correction(config):
         "command": command,
         "found": path is not None,
         "path": path,
+        "engines": engines,
         "error": None,
     }
     if path is None:

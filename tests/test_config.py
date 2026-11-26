@@ -160,6 +160,9 @@ def test_misplaced_or_invalid_instructions_are_rejected(tmp_path, name, text, er
         Config(instructions={"send": {"paste_shortcut": "<ctrl+v>"}}),
         Config(instructions={"send": {"paste_shortcut": "ctrl+"}}),
         Config(keymasq={"paste_shortcut": "v"}),
+        # Keymasq knows no such modifier, and a shortcut ends with a key that is not one.
+        Config(keymasq={"paste_shortcut": "vctrl+a"}),
+        Config(keymasq={"paste_shortcut": "ctrl+shift"}),
         Config(instructions={"send": {"paste_settle_ms": -1}}),
         Config(instructions={"party": {"before": "/p ", "down_ms": 5000}}),
         # Instructions without phrases can still be chosen at start, so they are checked.
@@ -703,6 +706,40 @@ async def test_correction_command_changes_the_engine_and_its_settings(tmp_path, 
         await run(path, "correction", "set", "--reasoning", "minimal")
     # The comments are still there.
     assert "# How the overlay looks." in path.read_text()
+
+
+@pytest.mark.asyncio
+async def test_output_command_writes_only_what_was_chosen(tmp_path, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text(COMMENTED)
+    assert (
+        await run(
+            path,
+            "output",
+            "set",
+            "--insert",
+            "type",
+            "--overlay-position",
+            "top",
+            "--no-notifications",
+            # The default, not in the file: nothing to write.
+            "--trailing-space",
+        )
+        == 0
+    )
+    config = load(path)
+    assert config.keymasq == {"insert": "type"}
+    assert config.overlay == {"style": "wave", "position": "top"}
+    assert config.notifications == {"enabled": False}
+    assert 'position = "top" # default' not in capsys.readouterr().out
+    # Keymasq reads a shortcut in any case.
+    assert (
+        await run(path, "output", "set", "--insert", "default", "--paste-shortcut", "Ctrl+V") == 0
+    )
+    assert load(path).keymasq == {"paste_shortcut": "Ctrl+V"}
+    with pytest.raises(ValueError, match="paste_shortcut"):
+        await run(path, "output", "set", "--paste-shortcut", "v")
+    assert "# How the overlay looks.\n[overlay]" in path.read_text()
 
 
 @pytest.mark.asyncio

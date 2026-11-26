@@ -3,6 +3,7 @@ through the Keymasq session's capture."""
 
 import asyncio
 import json
+import shlex
 import tomllib
 
 import pytest
@@ -146,6 +147,167 @@ def test_a_renamed_superkey_is_bound_by_its_new_name(keymasq_config):
     # Keymasq binds superkeys by the name inside their file.
     assert mapping["superkey_name"] == "Dictate"
     assert [b.profile for b in keymasq.bindings()] == ["Voxmasq"]
+
+
+def superkey_commands(path):
+    actions = tomllib.loads(path.read_text())["actions"]
+    return [shlex.split(actions[key][0]["cmd"]) for key in ("overload_down", "overload_up")]
+
+
+def test_an_instruction_key_dictates_with_it_from_the_same_profile(keymasq_config):
+    back = keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"})
+    thumb = keymasq.resolve({"hardware_id": "1532:00b4", "source": "if02", "evdev": "key_f5"})
+    profile = keymasq.set_push_to_talk(back)
+    path = keymasq.set_instruction_key("translate", {"language": "Brazilian Portuguese"}, thumb)
+    assert path == keymasq_config / "superkeys/voxmasq_translate.toml"
+    assert tomllib.loads(path.read_text())["name"] == "Voxmasq translate"
+    assert superkey_commands(path) == [
+        ["/usr/bin/voxmasq", "start", "--with", "translate:language=Brazilian Portuguese"],
+        ["/usr/bin/voxmasq", "stop", "--wait"],
+    ]
+    mapping = tomllib.loads(profile.read_text())["devices"]["1532:00b4"]["mapping"]
+    assert {button: action["superkey_name"] for button, action in mapping.items()} == {
+        "btn_side": "Voxmasq",
+        "extra_1": "Voxmasq translate",
+    }
+    ((key,),) = keymasq.instruction_keys().values()
+    assert key.ours and key.slots == {"language": "Brazilian Portuguese"}
+    assert [b.input.title for b in key.bindings] == ["Thumb 1 on Razer Naga V2 HyperSpeed"]
+    # The profile with both bindings is still Voxmasq's, so push-to-talk can move.
+    assert keymasq.bindings()[0].ours
+    # Push-to-talk on the instruction's button takes it over: one input, one action.
+    keymasq.set_push_to_talk(thumb)
+    assert keymasq.instruction_keys()["translate"][0].bindings == ()
+    assert [b.input.button for b in keymasq.bindings()] == ["extra_1"]
+
+
+def test_an_instruction_key_follows_a_rename_and_goes_with_its_binding(keymasq_config):
+    thumb = keymasq.resolve({"hardware_id": "1532:00b4", "source": "if02", "evdev": "key_f5"})
+    keymasq.set_push_to_talk(keymasq.resolve({"hardware_id": "2dc8:6012", "evdev": "btn_a"}))
+    keymasq.set_instruction_key("send", target=thumb)
+    keymasq.rename_instruction_key("send", "post")
+    assert not (keymasq_config / "superkeys/voxmasq_send.toml").exists()
+    (key,) = keymasq.instruction_keys()["post"]
+    assert key.ours and key.superkey == "Voxmasq post"
+    assert [b.input.button for b in key.bindings] == ["extra_1"]
+    assert keymasq.remove_instruction_key("post")
+    assert keymasq.instruction_keys() == {}
+    # Push-to-talk stays bound.
+    assert [b.input.button for b in keymasq.bindings()] == ["a"]
+    assert not keymasq.remove_instruction_key("post")
+
+
+def test_instruction_keys_the_user_changed_or_uses_are_left_alone(keymasq_config):
+    path = keymasq.set_instruction_key("send")
+    changed = path.read_text().replace("stop --wait", "stop")
+    path.write_text(changed)
+    with pytest.raises(keymasq.SuperkeyChanged):
+        keymasq.set_instruction_key("send")
+    with pytest.raises(keymasq.SuperkeyChanged):
+        keymasq.remove_instruction_key("send")
+    assert path.read_text() == changed
+    # Still listed, as the user's own.
+    assert not keymasq.instruction_keys()["send"][0].ours
+
+    path = keymasq.set_instruction_key("copy")
+    # Bound in a profile of the user's: removing it would leave that button blocked.
+    desktop = keymasq_config / "profiles/Desktop.toml"
+    desktop.write_text(
+        desktop.read_text()
+        + '[devices."2dc8:6012".mapping.a]\naction = "superkey"\nsuperkey_name = "Voxmasq copy"\n'
+    )
+    with pytest.raises(keymasq.ProfileChanged, match="Desktop"):
+        keymasq.remove_instruction_key("copy")
+    assert path.exists()
+    # A rename keeps the name the user binds and runs the new instruction.
+    keymasq.rename_instruction_key("copy", "clip")
+    assert tomllib.loads(path.read_text())["name"] == "Voxmasq copy"
+    assert superkey_commands(path)[0][-1] == "clip"
+
+
+def test_instruction_keys_follow_every_rename_and_any_launcher(keymasq_config, monkeypatch):
+    # An AppImage is voxmasq by another name.
+    monkeypatch.setenv("VOXMASQ_EXECUTABLE", "/opt/Voxmasq-x86_64.AppImage")
+    path = keymasq.set_instruction_key("translate", {"language": "German"}, correction=True)
+    assert superkey_commands(path)[0][:3] == [
+        "/opt/Voxmasq-x86_64.AppImage",
+        "start",
+        "--correction",
+    ]
+    (key,) = keymasq.instruction_keys()["translate"]
+    assert key.ours
+    # Names that differ only in case share a file.
+    assert keymasq.rename_instruction_key("translate", "Translate") == path
+    assert superkey_commands(path)[0][-1] == "Translate:language=German"
+    # A profile of the user's runs it through a combo: it keeps its name, and later
+    # renames still find it.
+    desktop = keymasq_config / "profiles/Desktop.toml"
+    desktop.write_text(
+        desktop.read_text()
+        + '[devices."2dc8:6012".combos.chord]\naction = "superkey"\n'
+        + 'superkey_name = "Voxmasq Translate"\n'
+    )
+    keymasq.rename_instruction_key("Translate", "dolmetsch")
+    keymasq.rename_instruction_key("dolmetsch", "uebersetzen")
+    (key,) = keymasq.instruction_keys()["uebersetzen"]
+    assert key.ours and key.superkey == "Voxmasq Translate" and key.path == str(path)
+    assert "--correction" in superkey_commands(path)[0]
+    with pytest.raises(keymasq.ProfileChanged, match="Desktop"):
+        keymasq.remove_instruction_key("uebersetzen")
+
+
+def test_a_second_input_added_in_keymasq_makes_the_profile_the_users(keymasq_config):
+    path = keymasq.set_push_to_talk(
+        keymasq.resolve({"hardware_id": "1532:00b4", "evdev": "btn_side"})
+    )
+    text = path.read_text() + (
+        '\n[devices."2dc8:6012"]\nalways_grab_all = false\n\n'
+        '[devices."2dc8:6012".mapping.a]\naction = "superkey"\nsuperkey_name = "Voxmasq"\n'
+    )
+    path.write_text(text)
+    with pytest.raises(keymasq.ProfileChanged):
+        keymasq.set_push_to_talk(keymasq.resolve({"hardware_id": "2dc8:6012", "evdev": "btn_a"}))
+    assert path.read_text() == text
+
+
+def test_an_instruction_whose_key_the_user_binds_is_not_removed(keymasq_config):
+    from voxmasq import configure
+
+    instructions = keymasq_config.parent / "voxmasq/instructions.toml"
+    configure.save_instruction(
+        instructions, "post", {"say": ["post it"], "at": "end", "after": "x"}
+    )
+    keymasq.set_instruction_key("post")
+    desktop = keymasq_config / "profiles/Desktop.toml"
+    desktop.write_text(
+        desktop.read_text()
+        + '[devices."2dc8:6012".mapping.a]\naction = "superkey"\nsuperkey_name = "Voxmasq post"\n'
+    )
+    before = instructions.read_text()
+    with pytest.raises(keymasq.ProfileChanged, match="Desktop"):
+        configure.remove_instruction(instructions, "post")
+    assert instructions.read_text() == before
+
+
+@pytest.mark.asyncio
+async def test_instruction_key_command_checks_the_values_before_writing(keymasq_config):
+    config = keymasq_config.parent / "voxmasq/config.toml"
+
+    async def run(*arguments):
+        return await cli.dispatch(cli.parser().parse_args(["--config", str(config), *arguments]))
+
+    for values, error in (
+        ([], "needs a value"),
+        (["--value", "lang=German"], "has no slot"),
+    ):
+        with pytest.raises(ValueError, match=error):
+            await run("instructions", "key", "translate", *values)
+    await run("instructions", "set", "scratch", "--say", "scratch that", "--discard")
+    with pytest.raises(ValueError, match="only said"):
+        await run("instructions", "key", "scratch")
+    assert not (keymasq_config / "superkeys").exists()
+    assert await run("instructions", "key", "translate", "--value", "language=German") == 0
+    assert keymasq.instruction_keys()["translate"][0].slots == {"language": "German"}
 
 
 @pytest.mark.parametrize(

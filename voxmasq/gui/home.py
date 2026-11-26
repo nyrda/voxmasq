@@ -174,7 +174,16 @@ class HomePage(Adw.PreferencesPage):
                 )
             else:
                 values = ("ok", strings.CORRECTION_ON.format(engine=engine), None)
-            widgets.set_status(self.correction, "correction", *values, [])
+            widgets.set_status(
+                self.correction,
+                "correction",
+                *values,
+                [
+                    widgets.button(
+                        strings.RECOGNITION_CHANGE, lambda: self.window.show_page("correction")
+                    )
+                ],
+            )
 
         self._update_push(store)
 

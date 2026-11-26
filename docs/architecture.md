@@ -513,7 +513,11 @@ since the epoch, null before the first read.
                           "installed": true, "downloaded": 2810000000, "in_use": true,
                           "path": "/home/user/.local/share/voxmasq/models/1.7b"}]},
   "correction": {"enabled": true, "engine": "pi", "model": "openai-codex/gpt-6.1-terra",
-                 "command": "pi", "found": true, "path": "/usr/bin/pi", "error": null},
+                 "command": "pi", "found": true, "path": "/usr/bin/pi", "error": null,
+                 "engines": {"pi": {"command": "pi", "found": true, "path": "/usr/bin/pi"},
+                             "claude": {"command": "claude", "found": false, "path": null},
+                             "codex": {"command": "codex", "found": true,
+                                       "path": "/usr/bin/codex"}}},
   "keymasq": {"needed": true, "socket": "/run/user/1000/keymasq/session.sock",
               "reachable": true, "connected": true, "version": null, "error": null},
   "superkey": {"path": "/home/user/.config/keymasq/superkeys/voxmasq.toml", "installed": true},
@@ -528,7 +532,8 @@ whether `qwen-local` has a model it may load, and is null for a hosted
 backend. Downloads themselves run in the settings app through
 `voxmasq/models.py`, not over the socket. `correction` describes the configured engine
 also while the pass is off, with `found` telling whether its command is on the
-daemon's `PATH`. `keymasq` asks the Keymasq session for its status, within 2
+daemon's `PATH`, and `engines` says the same of each engine, the one in use by
+its configured `command`. `keymasq` asks the Keymasq session for its status, within 2
 seconds, and reads only whether keymasqd is connected and its `version` when
 Keymasq reports one. `needed` is false when delivery does not use Keymasq,
 with stdout output or clipboard-only insertion. `superkey` says whether the
@@ -917,6 +922,43 @@ saved, and only then does the file replace `credentials/BACKEND`, so a
 configuration that cannot be saved leaves the key in use as it was. A key
 file that `backend configure` staged as `BACKEND-UUID` is removed once
 unused.
+
+### Pages
+
+Correction, Instructions, Vocabulary, and Output follow Home and Recognition.
+Each page reads the store and writes through the same functions as the CLI
+command its table in [the CLI docs](cli.md#settings-app) names, in a thread:
+`configure.change_correction` and `change_output` for `config.toml`,
+`configure.save_instruction`, `rename_instruction`, and `remove_instruction`
+for `instructions.toml`, `vocabulary.update` and `set_terms` for
+`vocabulary.toml`, and `keymasq.set_instruction_key` for an own key. The store
+runs one write at a time and reads everything again after it. Correction's
+check and the instruction test send `correct` to the daemon and, without one,
+run the same correction in a thread with its own event loop. Teach a word holds
+a `training` session through `client.training` while its dialog is open.
+
+`instructions.toml` is edited one table at a time under a lock file beside it.
+The instructions with the change are checked as the daemon checks the file,
+then tomlkit sets or removes only the keys that differ in that table, or adds a
+new table at the end. A rename changes the table's header line in place, and a
+delete removes the table with the comment right above it and keeps the blank
+lines and comments that lead into the next one. The text is parsed again and
+must read back as exactly the instructions expected, in order, before it
+replaces the file, or nothing is written. The editor passes the table as
+it read it, so a table changed in the file meanwhile is not overwritten.
+
+An own key is a superkey that runs `voxmasq start --with NAME` and
+`voxmasq stop --wait`, with the slot values as `NAME:SLOT=VALUE`. Voxmasq
+recognizes the superkeys that dictate with an instruction by their commands,
+from any installation of `voxmasq`, and counts one as its own only while it
+holds exactly what Voxmasq writes, at `superkeys/voxmasq_NAME.toml` or under
+the name it kept through a rename while another profile ran it. The Voxmasq
+profile binds inputs to the push-to-talk superkey and to own keys. It counts as
+Voxmasq's while every mapping in it runs one of those superkeys, each from one
+input, and it holds nothing else. One input runs one superkey, and a profile
+left without mappings is removed. A superkey that another profile runs, in a
+mapping or a combo, is never deleted, so an instruction whose key one runs is
+not deleted either.
 
 ### Push-to-talk capture
 

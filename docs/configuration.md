@@ -152,6 +152,11 @@ voxmasq correction set --model default    # back to the engine's default
 voxmasq correction off                    # type live instead
 ```
 
+The settings app's Correction page does the same: the switch, the engine,
+which says whether each is installed, the model, and the speed where it
+applies, and Check correction, which corrects a short sentence as `voxmasq
+correction check` does.
+
 A model and reasoning level belong to their engine, so `--engine` starts the
 new engine with its own defaults unless you name them in the same command.
 See [the correction pass](correction.md) to choose a model for the login you
@@ -159,6 +164,11 @@ have, for every key, and for cost and privacy. Test it with
 `voxmasq correct "the draft I want to check"`.
 
 ## Overlay
+
+```sh
+voxmasq output set --overlay-position top
+voxmasq output set --no-overlay
+```
 
 ```toml
 [overlay]
@@ -182,7 +192,8 @@ key is ignored.
 
 The daemon shows desktop notifications when listening, finishing, finished,
 cancelled, or in error. While the overlay runs, it replaces all but error
-notifications. Notifications never contain transcript text. To turn them off:
+notifications. Notifications never contain transcript text. To turn them off,
+run `voxmasq output set --no-notifications`, or set:
 
 ```toml
 [notifications]
@@ -193,6 +204,10 @@ enabled = false
 
 `[keymasq]` controls how the final text reaches applications: `insert`
 (`paste`, `type`, or `clipboard`), `paste_shortcut`, `paste_settle_ms`, and
-`trailing_space`. `output = "stdout"` at the top level prints transcripts
+`trailing_space`. `voxmasq output set` and the settings app's Output page
+change `insert`, `paste_shortcut`, and `trailing_space`, and the overlay and
+notifications, see [output commands](cli.md#output-commands). A paste shortcut
+is modifiers and a key, such as `ctrl+shift+v`, with modifiers such as `ctrl`,
+`shift`, `alt`, or `super`. `output = "stdout"` at the top level prints transcripts
 instead; under systemd that puts them in the journal. See
 [paste and typing](keymasq.md#paste-and-typing).

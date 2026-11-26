@@ -220,3 +220,65 @@ async def subscribe(capture=False):
         await close(writer)
         raise
     return Subscription(reader, writer, hello)
+
+
+class Training:
+    """The daemon's private training session. Recordings started here use the
+    daemon's backend and microphone, and their raw text comes back only here, in
+    `result` events; `state` events say when a recording listens. Closing the
+    connection cancels a recording and frees the daemon."""
+
+    def __init__(self, reader, writer, session):
+        self.reader, self.writer, self.session = reader, writer, session
+
+    async def send(self, command):
+        try:
+            self.writer.write((json.dumps({"command": command}) + "\n").encode())
+            await asyncio.wait_for(self.writer.drain(), CONNECT_SECONDS)
+        except TimeoutError:
+            raise Error("The daemon did not take the request in time", "timeout") from None
+        except OSError as error:
+            raise Error(f"The connection to the daemon failed: {error}") from None
+
+    async def start(self):
+        await self.send("start")
+
+    async def stop(self):
+        await self.send("stop")
+
+    async def cancel(self):
+        await self.send("cancel")
+
+    async def next(self):
+        """The next event; raises Error when the session ends or fails."""
+        event = await read(self.reader)
+        if event is None:
+            raise Error("The training session closed")
+        if event.get("status") == "error":
+            check(event)
+            raise Error(event.get("message", "Training failed"), event.get("code"))
+        return event
+
+    async def close(self):
+        await close(self.writer)
+
+
+async def training(config_path):
+    """Open a training session for the daemon's configuration file. Raises Error
+    with code `busy` during a dictation or another training session."""
+    reader, writer = await open_connection(
+        {"command": "training", "config_path": str(config_path.resolve())}
+    )
+    try:
+        session = await read(reader, CONNECT_SECONDS + 5)
+        if session is None:
+            raise Error("The daemon closed the connection without a response")
+        check(session)
+        if session.get("status") == "error":
+            raise Error(session.get("message", "Training failed"), session.get("code"))
+        if session.get("event") != "session":
+            raise Error("The daemon did not start a training session")
+    except BaseException:
+        await close(writer)
+        raise
+    return Training(reader, writer, session)

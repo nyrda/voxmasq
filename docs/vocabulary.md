@@ -37,16 +37,33 @@ voxmasq vocabulary test "I configured key mask yesterday."
 voxmasq vocabulary remove "key mask"
 ```
 
+```sh
+voxmasq vocabulary term add PipeWire
+voxmasq vocabulary term remove PipeWire
+```
+
 `add` refuses to change an existing mapping to a different target unless you pass
-`--force`. These commands work without the daemon. Writes are atomic and preserve
-other rules, the terms, and your comments and layout. Files created by the CLI have mode
-600. `list` shows the terms too; add or remove terms by editing the file.
+`--force`. A term already in the list, in any case, is not added twice. These
+commands work without the daemon. Writes are atomic and preserve other rules,
+the terms, and your comments and layout. Files created by the CLI have mode
+600. `list` shows the terms too.
+
+The settings app's Vocabulary page shows the terms as chips you remove with
+their ✕, the replacements as heard → written, a field that previews the
+replacements on a sentence, as `test` does, and **Teach a word**, the guided
+training below in a dialog. It writes the file as the commands do.
 
 Hand-editing TOML is supported. Changes apply to the next recording without a
 service restart. Each recording uses a fixed snapshot of its rules. Invalid
 vocabulary prevents normal dictation until corrected; it is not silently ignored.
 
 ## Guided training
+
+In the settings app, **Teach a word** records each take with a Record and Stop
+button, and you tap the misheard words instead of typing their numbers. A
+repetition starts with all its words marked, a sentence with none. The dialog
+then lists the replacements found, to keep or leave out, and saves the ones
+kept. Closing it ends the training session.
 
 Start the daemon, then run:
 

@@ -22,9 +22,10 @@ class Capture(Gtk.Box):
     """Listens for one input while on screen and keeps the last one pressed.
 
     `on_change(input)` is called with the keymasq.Input, or None when listening
-    starts again."""
+    starts again. With `auto` false it listens only once its button is pressed, for
+    a dialog where the user also types."""
 
-    def __init__(self, store, on_change=None):
+    def __init__(self, store, on_change=None, auto=True):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.add_css_class("capture-box")
         self.set_halign(Gtk.Align.CENTER)
@@ -48,8 +49,18 @@ class Capture(Gtk.Box):
         self.again.set_halign(Gtk.Align.CENTER)
         self.again.set_visible(False)
         self.append(self.again)
-        self.connect("map", lambda *_: self.input is None and self.listen())
+        self.connect(
+            "map", lambda *_: self.input is None and (self.listen() if auto else self.idle())
+        )
         self.connect("unmap", lambda *_: self.stop())
+
+    def idle(self):
+        """Wait for the button before listening."""
+        self.stop()
+        self.prompt.set_visible(False)
+        self.spinner.set_visible(False)
+        self.again.set_label(strings.OWN_KEY_LISTEN)
+        self.again.set_visible(True)
 
     def show_input(self, value):
         """Show an input chosen before, such as the one bound now."""
@@ -59,6 +70,7 @@ class Capture(Gtk.Box):
         self.key.set_visible(True)
         self.spinner.set_visible(False)
         self.prompt.set_visible(False)
+        self.again.set_label(strings.PTT_AGAIN)
         self.again.set_visible(True)
 
     def listen(self):
@@ -103,6 +115,7 @@ class Capture(Gtk.Box):
     def _failed(self, error):
         self.task = None
         self.spinner.set_visible(False)
+        self.again.set_label(strings.PTT_AGAIN)
         self.again.set_visible(True)
         self._note(strings.PTT_FAILED.format(error=aio.message(error)))
 

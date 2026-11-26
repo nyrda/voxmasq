@@ -8,13 +8,21 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from .. import __version__, firstrun, keymasq
 from . import aio, strings, widgets
+from .correction import CorrectionPage
 from .home import HomePage
+from .instructions import InstructionsPage
+from .output import OutputPage
 from .recognition import RecognitionPage
+from .vocabulary import VocabularyPage
 from .welcome import Welcome
 
 PAGES = (
-    ("home", strings.HOME, "user-home-symbolic"),
-    ("recognition", strings.RECOGNITION, "voxmasq-microphone-symbolic"),
+    ("home", strings.HOME, "user-home-symbolic", HomePage),
+    ("recognition", strings.RECOGNITION, "voxmasq-microphone-symbolic", RecognitionPage),
+    ("correction", strings.CORRECTION, "document-edit-symbolic", CorrectionPage),
+    ("instructions", strings.INSTRUCTIONS, "chat-message-new-symbolic", InstructionsPage),
+    ("vocabulary", strings.VOCABULARY, "accessories-dictionary-symbolic", VocabularyPage),
+    ("output", strings.OUTPUT, "insert-text-symbolic", OutputPage),
 )
 
 
@@ -62,7 +70,7 @@ class Window(Adw.ApplicationWindow):
         view.add_top_bar(header)
         self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.sidebar.add_css_class("navigation-sidebar")
-        for name, title, icon in PAGES:
+        for name, title, icon, _ in PAGES:
             row = Gtk.ListBoxRow()
             row.name = name
             box = Gtk.Box(spacing=12, margin_start=6, margin_end=6, margin_top=4, margin_bottom=4)
@@ -82,6 +90,7 @@ class Window(Adw.ApplicationWindow):
         menu = Gio.Menu()
         menu.append(strings.MENU_SETUP, "win.setup")
         menu.append(strings.MENU_FOLDER, "win.folder")
+        menu.append(strings.MENU_CONFIG, "win.config")
         menu.append(strings.MENU_ABOUT, "win.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         view.add_top_bar(header)
@@ -92,10 +101,7 @@ class Window(Adw.ApplicationWindow):
         self.pages = Gtk.Stack(
             transition_type=Gtk.StackTransitionType.CROSSFADE, hhomogeneous=False
         )
-        self.page_widgets = {
-            "home": HomePage(self, self.store),
-            "recognition": RecognitionPage(self, self.store),
-        }
+        self.page_widgets = {name: page(self, self.store) for name, _, _, page in PAGES}
         for name, page in self.page_widgets.items():
             self.pages.add_named(page, name)
         view.set_content(self.pages)
@@ -107,6 +113,7 @@ class Window(Adw.ApplicationWindow):
         for name, callback in (
             ("setup", lambda *_: self.show_setup()),
             ("folder", lambda *_: self._open_folder()),
+            ("config", lambda *_: self._open_config()),
             ("about", lambda *_: self._about()),
         ):
             action = Gio.SimpleAction(name=name)
@@ -121,9 +128,9 @@ class Window(Adw.ApplicationWindow):
 
     def show_page(self, name):
         self.pages.set_visible_child_name(name)
-        title = next(title for page, title, _ in PAGES if page == name)
+        title = next(title for page, title, *_ in PAGES if page == name)
         self.content.set_title(title)
-        for index, (page, _, _) in enumerate(PAGES):
+        for index, (page, *_) in enumerate(PAGES):
             if page == name:
                 self.sidebar.select_row(self.sidebar.get_row_at_index(index))
         self.split.set_show_content(True)
@@ -156,6 +163,11 @@ class Window(Adw.ApplicationWindow):
     def _open_folder(self):
         folder = Gio.File.new_for_path(str(self.store.config_path.parent))
         Gtk.FileLauncher(file=folder).launch(self, None, None, None)
+
+    def _open_config(self):
+        # Before the first change there is no file yet; its folder shows that.
+        path = self.store.config_path
+        widgets.launch_file(self, path if path.exists() else path.parent)
 
     def _about(self):
         about = Adw.AboutDialog(

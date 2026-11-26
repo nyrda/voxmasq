@@ -240,12 +240,32 @@ not the daemon runs:
 | Recognition: a provider, Add Key, region | `voxmasq backend configure NAME`, `backend set NAME` |
 | Recognition: microphone | `voxmasq microphone set NAME` |
 | Push-to-talk: press the key | `voxmasq push-to-talk set`, `push-to-talk show` |
+| Correction: on or off, engine, model, speed | `voxmasq correction on`, `off`, `set --engine`, `--model`, `--speed` |
+| Correction: Check correction | `voxmasq correction check` |
+| Instructions: the list, New, Save, Delete | `voxmasq instructions list`, `instructions set NAME`, `remove NAME` |
+| Instructions: a new name in the editor | `voxmasq instructions rename OLD NEW` |
+| Instructions: Restore Shipped | `voxmasq instructions restore` |
+| Instructions: Own key | `voxmasq instructions key NAME`, `--value SLOT=VALUE`, `--press`, `--remove` |
+| Instructions: Test | `voxmasq correct TEXT` |
+| Vocabulary: terms | `voxmasq vocabulary term add TERM`, `term remove TERM` |
+| Vocabulary: replacements and their test | `voxmasq vocabulary add`, `remove`, `test` |
+| Vocabulary: Teach a word | `voxmasq vocabulary teach WORD` |
+| Output: delivery, overlay, notifications | `voxmasq output show`, `output set` |
 
 Picking a setup whose model is not installed downloads it first and selects
 it once installed, as `model use` does, while the download continues in the
 background. Closing the app stops a download, which resumes from where it
 stopped next time. Add Key checks the key with the provider before it saves it,
 as `backend configure` does.
+
+Correction says which engines are installed, as the daemon finds them on its
+`PATH`, and links to their setup. It installs and logs into none. Check
+correction corrects a short sentence, in the daemon or, without one, in the
+app. The instruction editor checks a change with the checks the daemon runs on
+the whole file before it saves, and keeps fields it does not show, such as key
+timing, which **Open File** edits. Teach a word needs the daemon, as `vocabulary
+teach` does. Output leaves fine timing to `config.toml`, which the menu's
+**Open Config File** opens.
 
 ## Push-to-talk commands
 
@@ -528,14 +548,71 @@ microphone or daemon, at the configured position and margin. `--state` holds one
 recording, correcting, and done. Press Ctrl+C to close it. It needs a Wayland
 compositor with wlr-layer-shell and says so when that is missing.
 
-`[correction]` has its own [commands](#configuration-commands). There are
-none for `[overlay]`, `[keymasq]`, and `[notifications]`: edit them in
-`config.toml`, and they apply when you save. See the
-[example configuration](../examples/config.toml).
+`[correction]` has its own [commands](#configuration-commands), and the
+output settings their own [output commands](#output-commands). Edit the rest of
+`[overlay]` and `[keymasq]`, such as the timing, in `config.toml`, and it
+applies when you save. See the [example configuration](../examples/config.toml).
+
+## Output commands
+
+```sh
+voxmasq output show
+voxmasq output set --insert type
+voxmasq output set --paste-shortcut ctrl+v --no-trailing-space
+voxmasq output set --no-overlay --overlay-position top --no-notifications
+voxmasq output set --insert default
+```
+
+`output show` prints `[keymasq]`, `[overlay]`, and `[notifications]` as
+`settings` does. `output set` changes how the text goes in, `--insert` with
+`paste`, `type`, or `clipboard`, the `--paste-shortcut`, and
+`--trailing-space`, whether the overlay shows and at the `top` or `bottom`,
+and desktop `--notifications`. `default` resets a value, and a value equal to
+its default is written only where the file has the key already. Like
+`correction set`, it applies the change to a running daemon or saves it.
+
+## Instruction commands
+
+```sh
+voxmasq instructions list
+voxmasq instructions set search --say "look up" --before "<shortcut:ctrl+l><wait:100>" --after "<enter>"
+voxmasq instructions set formal --say formal --prompt "Rewrite the text formally." --no-stream
+voxmasq instructions set search --after "" --insert type
+voxmasq instructions rename search lookup
+voxmasq instructions remove lookup
+voxmasq instructions key translate --value language=German --press
+voxmasq instructions key translate --remove
+voxmasq instructions restore
+```
+
+`instructions set NAME` adds an instruction or changes the fields named,
+leaving the rest of its table as it is. `--say` replaces the phrases, once for
+each, and `--no-say` removes them. `--at`, `--prompt`, `--insert`, `--before`,
+and `--after` set a field, and an empty value or `default` removes it.
+`--always`, `--stream`, and `--discard` turn a flag on or off with their `--no-`
+forms. The result is checked as the daemon checks the whole file, and nothing is
+written when it would not load. Only the table changes: comments and the other
+tables stay as they are. `rename` keeps the table where it stands, with the
+comment above it, and `remove` deletes it with that comment. Both take the
+instruction's own key along, and `remove` refuses while a profile of yours runs
+that key.
+
+`instructions key NAME` writes a Keymasq superkey named **Voxmasq NAME** that
+dictates with the instruction applied while held, as `start --with NAME` and
+`stop --wait`. `--value SLOT=VALUE` fills each word in braces of its prompt,
+checked as `start --with` checks it. `--press` waits for one input, as
+`push-to-talk set` does, and binds it in the Voxmasq profile. Without it, bind
+the superkey in Keymasq. Running it again replaces the superkey Voxmasq wrote,
+and `--remove` deletes it with its binding. A superkey or profile changed in
+Keymasq is left alone, and so is one that a profile of yours binds. `list`
+ends with the own keys and what is bound to them. See
+[own keys](keymasq.md#own-keys-for-instructions).
 
 ## Vocabulary commands
 
 `vocabulary add SOURCE TARGET`, `remove SOURCE`, `list`, and `test TEXT` manage
 or preview corrections without inference. `add --force` overwrites a conflicting
-rule. `vocabulary teach PHRASE` opens guided training through the running daemon.
+rule. `vocabulary term add TERM` and `term remove TERM` change the terms, which
+ignore case when matched, and keep the rest of the file. `vocabulary teach
+PHRASE` opens guided training through the running daemon.
 See [Vocabulary](vocabulary.md) for the complete workflow and file format.

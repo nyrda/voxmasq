@@ -17,7 +17,7 @@ import time
 import weakref
 from dataclasses import dataclass, field
 
-from .. import client, configure, firstrun, health, keymasq, models, service
+from .. import client, configure, firstrun, health, keymasq, models, service, vocabulary
 from ..config import Config, load
 from . import aio
 
@@ -67,6 +67,11 @@ class Store:
         self.service = None
         self.recognition = None
         self.bindings = []
+        # Superkeys that dictate with an instruction, by instruction.
+        self.instruction_keys = {}
+        # (replacements, terms) from vocabulary.toml, or the error reading it.
+        self.vocabulary = None
+        self.vocabulary_error = None
         # Whether each hosted backend has a key it can use.
         self.keys = {}
         # The models installed and the bytes of partial downloads, by name.
@@ -82,7 +87,7 @@ class Store:
         self._refresh_again = False
         self._wake = asyncio.Event()
         self._tasks = []
-        # One change of config.toml at a time: each reads, changes, and saves it whole.
+        # One change of the files at a time: each reads, changes, and saves one whole.
         self._config_lock = asyncio.Lock()
         # Set once everything was read the first time.
         self.loaded = asyncio.Event()
@@ -180,6 +185,20 @@ class Store:
             lambda: {name: models.status(name, self.config) for name in models.MODELS}
         )
         self.bindings = await aio.blocking(keymasq.bindings)
+        self.instruction_keys = await aio.blocking(keymasq.instruction_keys)
+        try:
+            self.vocabulary = await aio.blocking(vocabulary.load, self.vocabulary_path)
+            self.vocabulary_error = None
+        except (OSError, ValueError) as error:
+            self.vocabulary, self.vocabulary_error = None, aio.message(error)
+
+    @property
+    def vocabulary_path(self):
+        return vocabulary.path_for(self.config_path)
+
+    @property
+    def instructions_path(self):
+        return configure.instructions_path(self.config_path)
 
     async def _poll(self):
         while True:
@@ -319,10 +338,25 @@ class Store:
 
     # Configuration changes, written to the files; the daemon notices them.
 
-    async def _change(self, function, *args):
+    async def _change(self, function, *args, **kwargs):
         async with self._config_lock:
-            self.config = await aio.blocking(function, self.config_path, *args)
+            self.config = await aio.blocking(function, self.config_path, *args, **kwargs)
         await self.refresh()
+
+    async def write(self, function, *args, **kwargs):
+        """Run a change of instructions.toml, vocabulary.toml, or Keymasq's files, one
+        at a time, then read everything again; return what it returns."""
+        try:
+            async with self._config_lock:
+                return await aio.blocking(function, *args, **kwargs)
+        finally:
+            await self.refresh()
+
+    async def change_correction(self, **changes):
+        await self._change(configure.change_correction, **changes)
+
+    async def change_output(self, **changes):
+        await self._change(configure.change_output, **changes)
 
     def forget_pending(self, keep=None):
         """A setup picked later wins over one waiting for its download, which goes on."""

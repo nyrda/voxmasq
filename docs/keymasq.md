@@ -83,8 +83,10 @@ another input, or add the device or button in Keymasq first, with **Add New
 Device** or **Add Inputs**. The profile's priority, -1, puts it below your own
 profiles at their default 0, so a mapping of yours on the same input wins.
 
-Voxmasq replaces the profile only while it holds exactly what Voxmasq writes,
-which includes the same profile saved again by Keymasq's app. Once you change it
+The profile also holds the inputs bound to [own keys](#own-keys-for-instructions)
+of instructions. Voxmasq replaces the profile only while it holds exactly what
+Voxmasq writes, inputs bound to its own superkeys and nothing else, which
+includes the same profile saved again by Keymasq's app. Once you change it
 in Keymasq, such as its priority or another mapping, Voxmasq leaves it alone and
 asks you to change the key there. `voxmasq push-to-talk show` lists every input
 bound to the Voxmasq superkey, in this profile or in your own, which also work.
@@ -142,6 +144,47 @@ Bind it to your push-to-talk key in the game's profile and keep the
 dictation in a chat application, and `--with send` presses Enter after
 each one. The choices are made when recording starts, so if you switch
 applications during a recording, the first application's choices apply.
+
+### Own keys for instructions
+
+An instruction can have a key of its own: holding it dictates with the
+instruction applied, without saying it, such as a key that always translates
+into German. The instruction editor's **Own key** in the settings app, or
+`voxmasq instructions key`, writes the superkey `superkeys/voxmasq_NAME.toml`,
+named **Voxmasq NAME**:
+
+```toml
+name = "Voxmasq translate"
+mode = "overload"
+
+[[actions.overload_down]]
+action = "exec"
+cmd = "/home/you/.nix-profile/bin/voxmasq start --with translate:language=German"
+
+[[actions.overload_up]]
+action = "exec"
+cmd = "/home/you/.nix-profile/bin/voxmasq stop --wait"
+```
+
+A prompt with a word in braces, such as `{language}`, needs a value for each,
+which the superkey passes as `NAME:SLOT=VALUE`. For an instruction with a prompt
+it also passes `--correction`, so the key works while the correction pass is
+off. Press an input to bind it in
+the Voxmasq profile, next to push-to-talk, or bind the superkey yourself in a
+profile of your own, such as one for a single game. One input runs one
+superkey: pressing the push-to-talk input for an instruction moves it there,
+and the other way round.
+
+Voxmasq replaces or removes the superkey only while it holds exactly what
+Voxmasq writes, from any installation of `voxmasq`. One you changed in
+Keymasq stays, and the settings app says it is set up in Keymasq. Renaming the
+instruction renames its superkey and the binding in the Voxmasq profile, and
+deleting it removes both. A superkey that a profile of yours runs, in a
+mapping or a combo, is never deleted, since Keymasq would block that button:
+deleting the instruction is refused until you remove it there, and a rename
+keeps the superkey's name and only changes the instruction it runs. Own keys
+dictate with the default configuration, so instructions edited with `--config`
+elsewhere leave them alone.
 
 Text goes to whichever application has focus when Keymasq plays the request.
 Voxmasq does not switch or pin focus. With correction on, nothing is sent

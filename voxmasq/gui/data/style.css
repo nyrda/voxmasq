@@ -47,3 +47,23 @@
 .step.current, .step.done { opacity: 1; }
 .step.current label.step-name { font-weight: bold; }
 .choice-card { padding: 12px; }
+
+/* Vocabulary terms. */
+.chip {
+  border-radius: 99px;
+  background: alpha(currentColor, 0.08);
+  padding: 1px 2px;
+}
+.chip button { min-width: 24px; min-height: 24px; padding: 0; }
+.chips-row { padding: 10px 12px; }
+
+/* Text areas in the instruction editor. */
+.prompt-view { padding: 10px 12px; background: none; }
+.result-box { padding: 12px; }
+
+/* The words of a training take, tapped to mark the misheard ones. */
+.take-word { padding: 2px 10px; }
+
+/* A segmented choice in a row: its height and padding as an action row's. */
+.toggle-row { min-height: 50px; }
+.toggle-row.narrow { padding: 8px 0; }

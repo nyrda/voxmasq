@@ -115,6 +115,53 @@ async def correct_text(config, text, *, names=(), mappings=None, terms=()):
     }
 
 
+# What a correction check corrects: a short draft with a mistake to fix.
+CHECK_TEXT = "this is a short check of the correction pass, it's fixes the grammar"
+
+
+async def daemon_correction(path, text, names=()):
+    """Correct text in the running daemon, with its warm Codex server and settings.
+    Returns its result, or None when no daemon runs or it uses another configuration
+    file. Raises ValueError for a request it refuses and RuntimeError when it fails."""
+    from .client import control
+
+    request = {
+        "command": "correct",
+        "text": text,
+        "with": list(names),
+        "config_path": str(path.resolve()),
+    }
+    response = await control(request, optional=True)
+    if response is None or response.get("code") == "config_path":
+        return None
+    if response.get("status") != "ok":
+        message = response.get("message", "Correction failed")
+        raise ValueError(message) if response.get("code") == "invalid" else RuntimeError(message)
+    return response
+
+
+async def local_correction(config, path, text, names=()):
+    """Correct text here, as the daemon would, with the vocabulary beside `path`."""
+    from .correction import retire
+    from .vocabulary import load as load_vocabulary
+    from .vocabulary import path_for
+
+    mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(path))
+    try:
+        return await correct_text(config, text, names=names, mappings=mappings, terms=terms)
+    finally:
+        await retire()
+
+
+async def run_correction(config, path, text, names=()):
+    """Correct text in the running daemon, or here when no daemon runs or it uses
+    another configuration file."""
+    result = await daemon_correction(path, text, names)
+    if result is not None:
+        return result
+    return await local_correction(config, path, text, names)
+
+
 async def record(
     config,
     backend,
