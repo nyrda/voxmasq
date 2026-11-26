@@ -36,15 +36,33 @@ ERRORS = {
 }
 
 
-def catalog():
-    """Transcription model IDs in the public catalog, mapped to whether they stream."""
+def transcription_models():
+    """The transcription models in the public catalog, as its entries."""
     with urllib.request.urlopen(CATALOG, timeout=15) as response:
         models = json.load(response)["data"]
-    return {
-        m["id"]: STREAMING_TAG in (m.get("tags") or [])
-        for m in models
-        if m.get("type") == "transcription"
-    }
+    return [m for m in models if isinstance(m, dict) and m.get("type") == "transcription"]
+
+
+def catalog():
+    """Transcription model IDs in the public catalog, mapped to whether they stream."""
+    return {m["id"]: STREAMING_TAG in (m.get("tags") or []) for m in transcription_models()}
+
+
+def streaming_models():
+    """The streaming models in the public catalog, by ID, each a dict of `id`, `name`,
+    the catalog's display name, and `creator`, the part of the ID before the slash.
+
+    Only these neutral facts are kept: the catalog's descriptions also rank models."""
+    found = {}
+    for m in transcription_models():
+        model = m.get("id")
+        if not isinstance(model, str) or not MODEL.fullmatch(model):
+            continue
+        if STREAMING_TAG not in (m.get("tags") or []):
+            continue
+        name = m.get("name") if isinstance(m.get("name"), str) and m["name"].strip() else model
+        found[model] = {"id": model, "name": name.strip(), "creator": model.split("/")[0]}
+    return dict(sorted(found.items()))
 
 
 def join(prefix, text):

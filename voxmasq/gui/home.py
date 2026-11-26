@@ -7,7 +7,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw
 
 from .. import models
-from ..backends import BACKENDS
+from ..backends import BACKENDS, model_name
 from . import aio, strings, widgets
 from .appimage import update_status
 from .pushtotalk import PushToTalkDialog
@@ -33,11 +33,11 @@ ACTIONS = {
 }
 
 
-def recognition_status(store):
-    """(dot, title, subtitle) for the recognition in use."""
+def transcription_status(store):
+    """(dot, title, subtitle) for the transcription in use."""
     recognition, config = store.recognition, store.config
     if recognition is None or config is None:
-        return "idle", strings.RECOGNITION, None
+        return "idle", strings.TRANSCRIPTION, None
     backend = (store.health or {}).get("backend") or {}
     if recognition.backend == "qwen-local":
         choice = recognition.choice
@@ -50,24 +50,26 @@ def recognition_status(store):
             return (
                 "warning",
                 title,
-                strings.RECOGNITION_DOWNLOADING.format(
+                strings.TRANSCRIPTION_DOWNLOADING.format(
                     label=models.MODELS[model].label, percent=widgets.percent(download.share)
                 ),
             )
         if recognition.problem == "worker":
-            return "error", strings.RECOGNITION_NO_WORKER, None
+            return "error", strings.TRANSCRIPTION_NO_WORKER, None
         if recognition.problem == "model":
-            return "error", strings.RECOGNITION_NO_MODEL, title
+            return "error", strings.TRANSCRIPTION_NO_MODEL, title
     else:
         title = BACKENDS[recognition.backend].provider or recognition.backend
         if recognition.problem == "key":
-            return "error", strings.RECOGNITION_NO_KEY.format(provider=title), None
+            return "error", strings.TRANSCRIPTION_NO_KEY.format(provider=title), None
     if backend.get("status") == "error":
-        return "error", title, strings.RECOGNITION_ERROR.format(error=backend.get("error") or "")
+        return "error", title, strings.TRANSCRIPTION_ERROR.format(error=backend.get("error") or "")
     if backend.get("status") == "loading":
-        return "warning", title, strings.RECOGNITION_LOADING
+        return "warning", title, strings.TRANSCRIPTION_LOADING
     if recognition.backend == "qwen-local" and recognition.choice is None and model:
         return "ok", title, models.MODELS[model].label
+    if recognition.backend != "qwen-local":
+        return "ok", title, model_name(recognition.backend, config.options(recognition.backend))
     return "ok", title, None
 
 
@@ -79,7 +81,7 @@ class HomePage(Adw.PreferencesPage):
         self.add(status)
         self.service = widgets.status_row()
         self.keymasq = widgets.status_row()
-        self.recognition = widgets.status_row()
+        self.transcription = widgets.status_row()
         self.correction = widgets.status_row()
         self.push = widgets.status_row()
         # Only for the installed AppImage, which updates itself.
@@ -88,7 +90,7 @@ class HomePage(Adw.PreferencesPage):
         for row in (
             self.service,
             self.keymasq,
-            self.recognition,
+            self.transcription,
             self.correction,
             self.push,
             self.updates,
@@ -158,18 +160,14 @@ class HomePage(Adw.PreferencesPage):
                 else [widgets.button(strings.KEYMASQ_CHECK, store.wake)],
             )
 
-        dot, title, subtitle = recognition_status(store)
+        dot, title, subtitle = transcription_status(store)
         widgets.set_status(
-            self.recognition,
-            "recognition",
+            self.transcription,
+            "transcription",
             dot,
             title,
             subtitle,
-            [
-                widgets.button(
-                    strings.RECOGNITION_CHANGE, lambda: self.window.show_page("recognition")
-                )
-            ],
+            [widgets.button(strings.CHANGE, lambda: self.window.show_page("transcription"))],
         )
 
         correction = store.correction
@@ -189,11 +187,7 @@ class HomePage(Adw.PreferencesPage):
                 self.correction,
                 "correction",
                 *values,
-                [
-                    widgets.button(
-                        strings.RECOGNITION_CHANGE, lambda: self.window.show_page("correction")
-                    )
-                ],
+                [widgets.button(strings.CHANGE, lambda: self.window.show_page("correction"))],
             )
 
         self._update_push(store)

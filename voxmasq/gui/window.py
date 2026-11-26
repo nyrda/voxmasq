@@ -18,13 +18,13 @@ from .correction import CorrectionPage
 from .home import HomePage
 from .instructions import InstructionsPage
 from .output import OutputPage
-from .recognition import RecognitionPage
+from .transcription import TranscriptionPage
 from .vocabulary import VocabularyPage
 from .welcome import Welcome
 
 PAGES = (
     ("home", strings.HOME, "user-home-symbolic", HomePage),
-    ("recognition", strings.RECOGNITION, "voxmasq-microphone-symbolic", RecognitionPage),
+    ("transcription", strings.TRANSCRIPTION, "voxmasq-microphone-symbolic", TranscriptionPage),
     ("correction", strings.CORRECTION, "document-edit-symbolic", CorrectionPage),
     ("instructions", strings.INSTRUCTIONS, "chat-message-new-symbolic", InstructionsPage),
     ("vocabulary", strings.VOCABULARY, "accessories-dictionary-symbolic", VocabularyPage),

@@ -948,7 +948,21 @@ unused.
 
 ### Pages
 
-Correction, Instructions, Vocabulary, and Output follow Home and Recognition.
+Transcription shows the microphone first, with its level, then the setups on
+this computer and the providers, each named by its model. Model names, consoles,
+and key pages come from the backend descriptors, `model_name`, `console_url`,
+and `key_url`, and links to the docs from `doclinks.py`, which builds each from
+one base URL. The level comes from `audio.levels`, a `pw-record` stream of 50 ms
+frames at 16 kHz, each turned into its peak on a scale from -50 dB to full scale.
+PipeWire mixes the stream beside any other, so it never takes the microphone
+from a dictation. The page runs it only while it is mapped in the active window
+and the store's `dictating` is false, which `state` events set from
+`connecting` until `draining` ends, and cancels it otherwise, which ends
+`pw-record`. A stream that fails hides the meter until the page shows again.
+Vercel AI Gateway's model picker lists the catalog's streaming models by
+`vercel.streaming_models`, keeping only their ID and name.
+
+Correction, Instructions, Vocabulary, and Output follow Home and Transcription.
 Each page reads the store and writes through the same functions as the CLI
 command its table in [the CLI docs](cli.md#settings-app) names, in a thread:
 `configure.change_correction` and `change_output` for `config.toml`,

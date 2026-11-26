@@ -1,6 +1,8 @@
-"""Adding a provider's key: pasted, checked with the provider, then saved privately."""
+"""Setting up a provider: what it runs and where, how to get a key, then the key,
+pasted, checked with the provider, and saved privately."""
 
 import os
+import urllib.parse
 
 import gi
 
@@ -8,9 +10,64 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from .. import configure
-from ..backends import BACKENDS
+from .. import configure, doclinks
+from ..backends import BACKENDS, model_name
 from . import aio, strings, widgets
+
+
+def link_markup(url, text):
+    return f'<a href="{widgets.escape(url)}">{widgets.escape(text)}</a>'
+
+
+class ProviderIntro(Gtk.Box):
+    """The model, where it is hosted with a link to its section in the docs, and
+    numbered steps to get a key, the first linking to the provider's console.
+
+    Used by the dialog and inline in the first run."""
+
+    def __init__(self, backend, config):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        spec = BACKENDS[backend]
+        options = config.options(backend) if config is not None else None
+        model = Gtk.Label(label=model_name(backend, options), wrap=True, xalign=0)
+        model.add_css_class("heading")
+        self.append(model)
+        docs = doclinks.url(*doclinks.backend(backend))
+        about = Gtk.Label(
+            label=(
+                widgets.escape(strings.PROVIDER_HOSTING[backend])
+                + " "
+                + link_markup(docs, strings.KEY_DOCS.format(provider=spec.provider) + " ↗")
+            ),
+            use_markup=True,
+            wrap=True,
+            xalign=0,
+        )
+        about.add_css_class("dim-label")
+        about.connect("activate-link", self._open)
+        self.append(about)
+        site = urllib.parse.urlsplit(spec.console).netloc
+        steps = (
+            widgets.escape(strings.KEY_SIGN_UP).format(site=link_markup(spec.console, site + " ↗")),
+            widgets.escape(strings.PROVIDER_KEY_STEP[backend]),
+            widgets.escape(strings.KEY_PASTE.format(provider=spec.provider)),
+        )
+        listing = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_top=8)
+        for number, step in enumerate(steps, 1):
+            line = Gtk.Box(spacing=6)
+            mark = Gtk.Label(label=f"{number}.", valign=Gtk.Align.START)
+            mark.add_css_class("dim-label")
+            mark.add_css_class("numeric")
+            line.append(mark)
+            text = Gtk.Label(label=step, use_markup=True, wrap=True, xalign=0, hexpand=True)
+            text.connect("activate-link", self._open)
+            line.append(text)
+            listing.append(line)
+        self.append(listing)
+
+    def _open(self, _label, uri):
+        widgets.open_uri(self, uri)
+        return True
 
 
 class KeyForm(Gtk.Box):
@@ -93,11 +150,12 @@ class KeyForm(Gtk.Box):
 
 
 class KeyDialog(Adw.Dialog):
-    """`on_done(saved)` runs once the dialog closes."""
+    """Set up a provider, or change its key. `on_done(saved)` runs once the dialog
+    closes."""
 
     def __init__(self, window, store, backend, on_done=None, select=True):
         provider = BACKENDS[backend].provider
-        super().__init__(title=strings.KEY_TITLE.format(provider=provider), content_width=440)
+        super().__init__(title=provider, content_width=460)
         self.window, self.store, self.backend = window, store, backend
         self.on_done, self.saved, self.task = on_done, False, None
         self.select = select
@@ -110,20 +168,15 @@ class KeyDialog(Adw.Dialog):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         for side in ("top", "bottom", "start", "end"):
             getattr(box, f"set_margin_{side}")(18)
-        hint = Gtk.Label(label=strings.KEY_HINT, wrap=True, xalign=0)
-        hint.add_css_class("dim-label")
-        box.append(hint)
+        box.append(ProviderIntro(backend, store.config))
         self.form = KeyForm(backend, store.config)
         self.form.entry.connect("entry-activated", lambda *_: self._save())
         box.append(self.form)
-        link = widgets.button(
-            strings.KEY_GET,
-            lambda: widgets.open_uri(self.window, BACKENDS[backend].key_url),
-            link=True,
+        scrolled = Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True
         )
-        link.set_halign(Gtk.Align.START)
-        box.append(link)
-        view.set_content(box)
+        scrolled.set_child(box)
+        view.set_content(scrolled)
         self.set_child(view)
         self.set_focus(self.form.entry)
         self.connect("closed", self._closed)

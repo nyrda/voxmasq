@@ -128,6 +128,63 @@ def source_detail(props, device, description):
     return " · ".join(filter(None, (kind, extra)))
 
 
+# The level meter reads 50 ms of 16 kHz mono float samples at a time, and shows
+# the loudest sample of each on a scale from FLOOR_DB to full scale.
+LEVEL_RATE = 16000
+LEVEL_MS = 50
+FLOOR_DB = -50.0
+
+
+def level(data):
+    """How loud float32 samples are: 0 at or below FLOOR_DB, 1 at full scale, in
+    between by their peak in decibels, as meters show it."""
+    samples = array.array("f")
+    samples.frombytes(data[: len(data) - len(data) % 4])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    peak = max((abs(value) for value in samples if math.isfinite(value)), default=0.0)
+    if peak <= 0:
+        return 0.0
+    return min(1.0, max(0.0, 1 - 20 * math.log10(peak) / FLOOR_DB))
+
+
+async def levels(microphone):
+    """Yield the microphone's level 20 times a second until the caller stops, from a
+    `pw-record` stream of its own. PipeWire mixes it beside other streams, so it
+    never takes the microphone from a dictation. Raises RuntimeError when the stream
+    cannot be opened or ends."""
+    size = LEVEL_RATE * LEVEL_MS // 1000 * 4
+    process = await asyncio.create_subprocess_exec(
+        tool("pw-record"),
+        "--raw",
+        "--rate",
+        str(LEVEL_RATE),
+        "--channels",
+        "1",
+        "--format",
+        "f32",
+        "--latency",
+        f"{LEVEL_MS}ms",
+        "--properties",
+        '{ "node.name": "voxmasq-level", "node.description": "Voxmasq level meter" }',
+        "--target",
+        microphone,
+        "-",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+        env=host_environment(),
+    )
+    try:
+        while True:
+            try:
+                data = await process.stdout.readexactly(size)
+            except asyncio.IncompleteReadError:
+                raise RuntimeError("The microphone's level cannot be read") from None
+            yield level(data)
+    finally:
+        await terminate(process)
+
+
 def pcm16_to_float(data):
     samples = array.array("h")
     samples.frombytes(data)

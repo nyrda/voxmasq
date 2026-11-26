@@ -1,8 +1,9 @@
-"""The first run: Keymasq, recognition, push-to-talk, and trying it.
+"""The first run: Keymasq, transcription, push-to-talk, and trying it.
 
 It opens for a new user and from the menu, and can be skipped. Each step shows
 what is set up already. The model download started in step 2 continues while
-the user finishes, and the setup is selected once it is installed. Step 4 starts
+the user finishes, and the setup is selected once it is installed. A provider
+without a key shows the same setup as its dialog on the Transcription page. Step 4 starts
 the service, installing its unit when systemd has none.
 """
 
@@ -16,9 +17,9 @@ from .. import firstrun, models
 from ..backends import BACKENDS
 from ..locations import qwen_worker
 from . import aio, strings, widgets
-from .keydialog import KeyForm
+from .keydialog import KeyForm, ProviderIntro
 from .pushtotalk import Capture, save
-from .recognition import PROVIDERS
+from .transcription import PROVIDERS, provider_subtitle
 from .tryit import TryIt
 
 
@@ -104,7 +105,7 @@ class KeymasqStep(Gtk.Box):
         return bool(report and report["reachable"] and report["connected"])
 
     def ready(self, store):
-        # Recognition can be set up while Keymasq is installed; push-to-talk waits.
+        # Transcription can be set up while Keymasq is installed; push-to-talk waits.
         return store.keymasq is not None
 
     def update(self, store):
@@ -147,7 +148,7 @@ class KeymasqStep(Gtk.Box):
         return True
 
 
-class RecognitionStep(Gtk.Box):
+class TranscriptionStep(Gtk.Box):
     def __init__(self, welcome):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         self.welcome = welcome
@@ -196,20 +197,10 @@ class RecognitionStep(Gtk.Box):
             row = radio_row(BACKENDS[name].provider, "", group)
             group = group or row.radio
             row.radio.connect("toggled", lambda r, n=name: r.get_active() and self._pick(n))
-            row.add_suffix(
-                widgets.button(
-                    strings.KEY_GET,
-                    lambda n=name: widgets.open_uri(self, BACKENDS[n].key_url),
-                    link=True,
-                )
-            )
             providers.append(row)
             self.provider_rows[name] = row
-        self.form_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        provider_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        hint = Gtk.Label(label=strings.KEY_HINT, wrap=True, xalign=0)
-        hint.add_css_class("dim-label")
-        provider_box.append(hint)
+        self.form_slot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        provider_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         provider_box.append(providers)
         provider_box.append(self.form_slot)
         self.lists.add_named(provider_box, "provider")
@@ -273,6 +264,7 @@ class RecognitionStep(Gtk.Box):
             widgets.clear(self.form_slot)
             self.form = None
             if not self.welcome.store.keys.get(value):
+                self.form_slot.append(ProviderIntro(value, self.welcome.store.config))
                 self.form = KeyForm(value, self.welcome.store.config)
                 self.form.entry.connect("changed", lambda *_: self.welcome.refresh())
                 self.form_slot.append(self.form)
@@ -290,16 +282,16 @@ class RecognitionStep(Gtk.Box):
         )
         for choice, row in self.choice_rows.items():
             status = store.models.get(choice.model, {})
-            size = models.size_text(choice.size)
+            kind, size = models.MODELS[choice.model].kind, models.size_text(choice.size)
             if status.get("installed"):
-                text = strings.MODEL_DOWNLOADED.format(size=size)
+                text = strings.MODEL_DOWNLOADED.format(kind=kind, size=size)
             elif choice.device == "cpu":
-                text = strings.MODEL_SIZE_CPU.format(size=size)
+                text = strings.MODEL_SIZE_CPU.format(kind=kind, size=size)
             else:
-                text = strings.MODEL_SIZE.format(size=size)
+                text = strings.MODEL_SIZE.format(kind=kind, size=size)
             row.set_subtitle(widgets.escape(text))
         for name, row in self.provider_rows.items():
-            row.set_subtitle(widgets.escape(strings.KEY_SAVED if store.keys.get(name) else ""))
+            row.set_subtitle(widgets.escape(provider_subtitle(name, store)))
 
     def ready(self, store):
         if not self.preselected or store.config is None:
@@ -468,7 +460,7 @@ class Welcome(Adw.Bin):
         )
         self.step_widgets = [
             KeymasqStep(self),
-            RecognitionStep(self),
+            TranscriptionStep(self),
             PushStep(self),
             TryStep(self),
         ]

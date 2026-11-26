@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- The settings app's Recognition page is now Transcription, also in the first
+  run and on Home. The microphone comes first, with a live level meter read
+  from a PipeWire stream of its own while the page is on screen and no
+  dictation runs, and `voxmasq microphone level` shows the same. Every choice
+  names its model: the local setups are Qwen3-ASR 1.7B or 0.6B on the GPU or
+  the CPU, and each provider shows its model and whether a key is saved, as
+  `voxmasq backend list` now does. Vercel AI Gateway's Model button picks one
+  of the streaming models in its public catalog, which
+  `voxmasq backend models vercel-api` lists. Each provider's menu opens its
+  console and its section in the docs, changes its key, or removes it, as
+  `voxmasq backend remove-key` does, which refuses the backend in use unless
+  forced. A provider without a key opens one setup, the same as in the first
+  run: its model, where it is hosted, the steps to get a key, and the key.
 - The settings app's model and microphone pickers show the choice in full and
   open a dialog with search, the current choice checked, and a line about each
   choice. Model lists come from the engines instead of a fixed list: Codex's

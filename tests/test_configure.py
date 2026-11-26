@@ -238,3 +238,84 @@ def test_speed_is_offered_where_it_reaches_openai(engine, model, applies):
 )
 def test_a_pressed_paste_shortcut_reads_as_keymasq_writes_it(modifiers, key, text):
     assert configure.shortcut_text(modifiers, key) == text
+
+
+def private(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o600)
+    return path
+
+
+def test_removing_a_key_deletes_what_voxmasq_saved(config_path):
+    staged = private(credential_path("voxtral-api").with_name("voxtral-api-" + "1" * 32), "sk-a")
+    default = private(credential_path("voxtral-api"), "sk-b")
+    config_path.write_text(
+        f'backend = "qwen-local"\n\n[backends.voxtral-api]\n# Mine\nregion = "eu"\n'
+        f'api_key_file = "{staged}"\n'
+    )
+    configure.remove_key(config_path, "voxtral-api")
+    assert not staged.exists() and not default.exists()
+    config = load(config_path)
+    assert not configure.has_key(config, "voxtral-api")
+    assert config.options("voxtral-api")["region"] == "eu"
+    assert "# Mine" in config_path.read_text()
+    with pytest.raises(ValueError, match="No key is saved"):
+        configure.remove_key(config_path, "voxtral-api")
+
+
+def test_the_key_in_use_is_removed_only_on_purpose(config_path, monkeypatch):
+    key = private(credential_path("voxtral-api"), "sk-a")
+    configure.select_backend(config_path, "voxtral-api")
+    with pytest.raises(ValueError, match="transcribes with Mistral now"):
+        configure.remove_key(config_path, "voxtral-api")
+    assert key.exists()
+    # A key from the environment keeps the backend working without the file.
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-env")
+    configure.remove_key(config_path, "voxtral-api")
+    assert not key.exists()
+    monkeypatch.delenv("MISTRAL_API_KEY")
+    private(key, "sk-a")
+    configure.remove_key(config_path, "voxtral-api", force=True)
+    # The selection stays, and the status says what is missing.
+    assert firstrun.recognition(load(config_path)).problem == "key"
+
+
+def test_a_key_voxmasq_did_not_write_stays(config_path, tmp_path, monkeypatch):
+    own = private(tmp_path / "my-key", "sk-mine")
+    config_path.write_text(f'[backends.voxtral-api]\napi_key_file = "{own}"\n')
+    with pytest.raises(ValueError, match="Voxmasq did not write"):
+        configure.remove_key(config_path, "voxtral-api")
+    assert own.exists()
+    config_path.write_text("")
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-env")
+    with pytest.raises(ValueError, match="MISTRAL_API_KEY in the environment"):
+        configure.remove_key(config_path, "voxtral-api")
+
+
+@pytest.mark.asyncio
+async def test_backend_list_names_each_model_and_key(config_path, monkeypatch, capsys):
+    from voxmasq import cli
+    from voxmasq.backends import BACKENDS
+
+    for spec in BACKENDS.values():
+        if spec.api_key_env:
+            monkeypatch.delenv(spec.api_key_env, raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
+    config_path.write_text(
+        'backend = "openai-api"\n\n[backends.vercel-api]\nmodel = "spacexai/grok-stt"\n'
+    )
+    args = cli.parser().parse_args(["--config", str(config_path), "backend", "list", "--json"])
+    assert await cli.dispatch(args) == 0
+    rows = {row["name"]: row for row in json.loads(capsys.readouterr().out)}
+    for name, spec in BACKENDS.items():
+        assert rows[name]["model"], f"{name} names no model"
+        assert rows[name]["provider"] == (spec.provider or None)
+    assert (rows["openai-api"]["key"], rows["openai-api"]["in_use"]) == (True, True)
+    assert (rows["voxtral-api"]["key"], rows["voxtral-api"]["in_use"]) == (False, False)
+    # A model other than the default is shown by its ID, which the catalog names.
+    assert rows["vercel-api"]["model"] == rows["vercel-api"]["model_id"] == "spacexai/grok-stt"
+    args = cli.parser().parse_args(["--config", str(config_path), "backend", "list"])
+    assert await cli.dispatch(args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "openai-api: GPT Live Transcribe, hosted by OpenAI, key saved (in use)" in lines

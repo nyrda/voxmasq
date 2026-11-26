@@ -34,6 +34,8 @@ POLL_SECONDS = 10
 UPDATE_POLL_SECONDS = 60 * 60
 # Events after which the status shown may differ.
 REFRESHING = {"backend", "reload", "models", "subscribed"}
+# Daemon states of a dictation, from connecting until its text is delivered.
+DICTATING = {"connecting", "recording", "flushing", "correcting", "draining"}
 
 
 @dataclass
@@ -102,6 +104,8 @@ class Store:
         self.downloads = {}
         self.capture_armed = False
         self.capture_error = None
+        # Whether the daemon runs a dictation now, which the level meter waits for.
+        self.dictating = False
         self._listeners = []
         self._event_listeners = []
         self._capture_wanted = 0
@@ -276,10 +280,11 @@ class Store:
             await self._gone("not_running", None)
 
     async def _gone(self, state, error):
-        changed = self.daemon != state
+        changed = self.daemon != state or self.dictating
         self.daemon = state
         self.daemon_error = aio.message(error) if error else None
         self.capture_armed = False
+        self.dictating = False
         if changed:
             await self.refresh()
         await asyncio.sleep(RETRY_SECONDS)
@@ -292,10 +297,13 @@ class Store:
         elif kind == "error" and event.get("code") == "capture_taken":
             self.capture_armed = False
             self.capture_error = "taken"
+        dictating = self.dictating
+        if kind in {"state", "subscribed"}:
+            self.dictating = event.get("state") in DICTATING
         self._call(self._event_listeners, event)
         if kind in REFRESHING:
             await self.refresh()
-        elif kind in {"capture", "error"}:
+        elif kind in {"capture", "error"} or self.dictating != dictating:
             self.changed()
 
     # Capture for "Try it"
@@ -410,6 +418,12 @@ class Store:
 
     async def save_key(self, backend, key, changes, select=True):
         await self._change(configure.save_key, backend, key, changes, select)
+
+    async def remove_key(self, backend, force=False):
+        await self._change(configure.remove_key, backend, force=force)
+
+    async def change_backend(self, backend, **changes):
+        await self._change(configure.change_backend, backend, **changes)
 
     async def remove_model(self, name, force=False):
         await aio.blocking(models.remove, name, config=self.config, force=force)

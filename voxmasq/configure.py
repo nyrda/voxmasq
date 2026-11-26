@@ -116,6 +116,71 @@ def save_key(path, backend, key, changes=None, select=True):
     return config
 
 
+def remove_key(path, backend, force=False):
+    """Delete the key Voxmasq saved for `backend`: `credentials/BACKEND` and a key file
+    `backend configure` staged there, and the `api_key_file` that names it. Refuses
+    the backend in use unless `force`, since it then has no key, and a key read from
+    a file of the user's own or only from the environment, which Voxmasq did not
+    write. A key in the environment, which overrides the file, stays."""
+    spec = BACKENDS[backend]
+    if not spec.provider:
+        raise ValueError(f"{backend} uses no key")
+    config = load(path)
+    default = credential_path(backend)
+    table = config.backends.get(backend, {})
+    configured = table.get("api_key_file")
+    files = [default]
+    if configured:
+        own = Path(configured).expanduser()
+        if own != default and not (
+            own.parent == default.parent
+            and re.fullmatch(rf"{re.escape(backend)}-[0-9a-f]{{32}}", own.name)
+        ):
+            raise ValueError(
+                f"{spec.provider}'s key is read from {own}, which Voxmasq did not write. "
+                f"Delete it or remove api_key_file from [backends.{backend}] yourself"
+            )
+        files.append(own)
+    environment = bool(spec.api_key_env and os.environ.get(spec.api_key_env))
+    if not any(file.exists() for file in files):
+        if environment:
+            raise ValueError(
+                f"{spec.provider}'s key comes from {spec.api_key_env} in the environment. "
+                "Unset it there"
+            )
+        raise ValueError(f"No key is saved for {spec.provider}")
+    if config.backend == backend and not force and not environment:
+        raise ValueError(
+            f"Voxmasq transcribes with {spec.provider} now, which would stop working. "
+            "Choose another backend first, or remove the key with --force"
+        )
+    if configured:
+        table = {key: value for key, value in table.items() if key != "api_key_file"}
+        if table:
+            config.backends[backend] = table
+        else:
+            config.backends.pop(backend, None)
+        save(config, path)
+    for file in files:
+        file.unlink(missing_ok=True)
+    return config
+
+
+def change_backend(path, backend, **changes):
+    """Change `backend`'s settings, such as Vercel's `model`, leaving out those at
+    their default, as `voxmasq backend configure --set` does without a key."""
+    fields = BACKENDS[backend].fields
+    config = load(path)
+    table = {**config.backends.get(backend, {}), **changes}
+    table = {key: value for key, value in table.items() if value != fields[key].default}
+    if table:
+        config.backends[backend] = table
+    else:
+        config.backends.pop(backend, None)
+    save(config, path)
+    return config
+
+
 def select_backend(path, backend):
     """Select `backend`, as `voxmasq backend set` does."""
     config = load(path)

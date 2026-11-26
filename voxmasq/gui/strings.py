@@ -1,7 +1,9 @@
 """Every text the settings app shows, in one place for a later translation.
 
 Templates take their values with `str.format`. Labels of the model setups come
-from `voxmasq.models.CHOICES` and provider names from the backend descriptors.
+from `voxmasq.models.CHOICES`, and provider and model names, consoles, and key
+pages from the backend descriptors. Links to the docs come from
+`voxmasq.doclinks`.
 """
 
 APP_NAME = "Voxmasq"
@@ -20,7 +22,7 @@ PICKER_COUNT = "{count} models"
 # Window and navigation
 HOME = "Home"
 HOME_STATUS = "Status"
-RECOGNITION = "Recognition"
+TRANSCRIPTION = "Transcription"
 MENU_SETUP = "Set Up Again…"
 MENU_FOLDER = "Open Settings Folder"
 MENU_ABOUT = "About Voxmasq"
@@ -65,15 +67,35 @@ SERVICE_INSTALL = "Install"
 SERVICE_STARTED = "The service is running"
 SERVICE_FAILED_TOAST = "The service could not be started: {error}"
 
-# Recognition, on Home and its page
+# Transcription, on Home and its page
 LOCAL_GROUP = "On this computer"
 LOCAL_DESCRIPTION = "Downloads a speech model once."
+LOCAL_ABOUT = (
+    "Qwen3-ASR by Alibaba’s Qwen team. Runs offline, your audio never leaves your computer."
+)
+LOCAL_DOCS = "About local models"
 PROVIDER_GROUP = "With a provider"
 PROVIDER_DESCRIPTION = "Uses your API key."
+PROVIDER_ABOUT = "Your audio goes to the provider and you pay them by usage."
+PROVIDER_DOCS = "About providers and privacy"
+PROVIDER_KEY_SAVED = "{model} · key saved"
+PROVIDER_NO_KEY = "{model} · no key yet"
+PROVIDER_SET_UP = "Set Up…"
+PROVIDER_MODEL = "Model…"
+PROVIDER_MORE = "More for {provider}"
+PROVIDER_CONSOLE = "Open Console ↗"
+PROVIDER_DOCS_LINK = "About This Provider ↗"
+PROVIDER_MODELS_TITLE = "Vercel AI Gateway Model"
+PROVIDER_MODELS_LOADING = "Reading Vercel AI Gateway’s model catalog…"
+PROVIDER_MODELS_FAILED = "The model catalog cannot be read: {error}"
+PROVIDER_MODELS_NOTE = "The streaming transcription models in Vercel AI Gateway’s public catalog."
+PROVIDER_MODEL_SAVED = "Vercel AI Gateway uses {model}"
+PROVIDER_MODEL_UNLISTED = "Not in the catalog now"
 MICROPHONE_GROUP = "Microphone"
+MICROPHONE_CHANGE = "Change…"
 MICROPHONE_DEFAULT = "System default"
-MICROPHONE_DEFAULT_NOW = "System default, now {name}"
 MICROPHONE_DEFAULT_ITEM = "Now {name}"
+MICROPHONE_LEVEL = "Input level"
 MICROPHONE_DEFAULT_DETAIL = "Follows the microphone chosen in your system’s sound settings"
 MICROPHONE_LOADING = "Looking for microphones…"
 MICROPHONE_TAG_DEFAULT = "Default"
@@ -81,10 +103,10 @@ MICROPHONE_UNLISTED = "Not connected now"
 MICROPHONE_NONE = "PipeWire lists no microphones."
 MICROPHONE_FAILED = "{error}. Is PipeWire running?"
 MICROPHONE_SAVED = "Microphone changed"
-LOCAL_UNAVAILABLE = "This installation of Voxmasq cannot recognize speech on this computer."
-MODEL_SIZE = "{size}"
-MODEL_SIZE_CPU = "{size} · no GPU needed"
-MODEL_DOWNLOADED = "{size} · downloaded"
+LOCAL_UNAVAILABLE = "This installation of Voxmasq cannot transcribe on this computer."
+MODEL_SIZE = "{kind} · {size}"
+MODEL_SIZE_CPU = "{kind} · {size} · no GPU needed"
+MODEL_DOWNLOADED = "{kind} · {size} · downloaded"
 MODEL_PROGRESS = "{done} of {total}"
 MODEL_CHECKING = "Checking the download…"
 MODEL_SHARED = "Uses the small model download"
@@ -101,28 +123,47 @@ DOWNLOAD = "Download"
 DOWNLOAD_RESUME = "Resume"
 CANCEL = "Cancel"
 RETRY = "Try Again"
-KEY_SAVED = "Key saved"
-KEY_GET = "Get a key"
-KEY_ADD = "Add Key"
 KEY_CHANGE = "Change Key"
-RECOGNITION_SAVED = "Recognition changed"
-RECOGNITION_ON = "{label}"
-RECOGNITION_NO_MODEL = "No speech model yet"
-RECOGNITION_NO_KEY = "{provider} needs a key"
-RECOGNITION_NO_WORKER = "Local recognition is not installed"
-RECOGNITION_LOADING = "Loading the speech model"
-RECOGNITION_ERROR = "Recognition failed: {error}"
-RECOGNITION_DOWNLOADING = "Downloading {label}: {percent}"
-RECOGNITION_CHANGE = "Change"
+KEY_REMOVE = "Remove Key"
+KEY_REMOVE_HEADING = "Remove the {provider} key?"
+KEY_REMOVE_BODY = "You can add it again later."
+KEY_REMOVE_IN_USE = (
+    "Voxmasq transcribes with {provider} now. Dictation stops until you add a key "
+    "again or choose another way to transcribe."
+)
+KEY_REMOVED = "{provider} key removed"
+TRANSCRIPTION_SAVED = "Transcription changed"
+TRANSCRIPTION_NO_MODEL = "No speech model yet"
+TRANSCRIPTION_NO_KEY = "{provider} needs a key"
+TRANSCRIPTION_NO_WORKER = "Local transcription is not installed"
+TRANSCRIPTION_LOADING = "Loading the speech model"
+TRANSCRIPTION_ERROR = "Transcription failed: {error}"
+TRANSCRIPTION_DOWNLOADING = "Downloading {label}: {percent}"
 CONFIG_ERROR = "The settings file has an error"
 CONFIG_ERROR_DETAIL = "{error}. Fix the file; nothing is changed until then."
 CONFIG_RELOAD_ERROR = "{file} was not loaded: {error}"
 
-# Add-key dialog
-KEY_TITLE = "Add your {provider} key"
+# Setting up a provider
 KEY_FIELD = "API key"
 KEY_FIELD_INWORLD = "Basic credentials (Base64)"
-KEY_HINT = "Paste a key from the provider's site. It's checked before saving."
+KEY_DOCS = "About {provider} in Voxmasq"
+KEY_SIGN_UP = "Sign up or sign in at {site}"
+KEY_PASTE = "Paste it here. Voxmasq checks it with {provider} before saving."
+# Where each provider runs the model, and how to create a key there, after signing in.
+PROVIDER_HOSTING = {
+    "voxtral-api": "Hosted by Mistral, globally or in the EU or US.",
+    "openai-api": "Hosted by OpenAI.",
+    "muse-api": "Hosted by Meta.",
+    "inworld-api": "Hosted by Inworld.",
+    "vercel-api": "Through Vercel AI Gateway, which passes your audio to the model’s maker.",
+}
+PROVIDER_KEY_STEP = {
+    "voxtral-api": "Create an API key under API Keys",
+    "openai-api": "Create a secret key on the API keys page",
+    "muse-api": "Create an API key",
+    "inworld-api": "Create an API key with speech-to-text access, and copy its Basic (Base64) credentials",
+    "vercel-api": "Create an API key under AI Gateway, API Keys",
+}
 KEY_REGION = "Region"
 KEY_REGIONS = {"global": "Global", "eu": "Europe", "us": "United States"}
 KEY_CHECK = "Check and Save"
@@ -200,7 +241,7 @@ SETUP_BACK = "Back"
 SETUP_CONTINUE = "Continue"
 SETUP_CHECK_CONTINUE = "Check and Continue"
 SETUP_FINISH = "Finish"
-SETUP_STEPS = ("Keymasq", "Recognition", "Push-to-talk", "Try it")
+SETUP_STEPS = ("Keymasq", "Transcription", "Push-to-talk", "Try it")
 SETUP_KEYMASQ_FOUND = "Keymasq is running"
 SETUP_KEYMASQ_FOUND_DETAIL = (
     "Voxmasq pastes and types through it, and Keymasq runs your push-to-talk key."
@@ -211,7 +252,7 @@ SETUP_KEYMASQ_MISSING_DETAIL = (
     "Install it and start it, then check again."
 )
 SETUP_KEYMASQ_DISCONNECTED_DETAIL = "The Keymasq session runs, but its system service keymasqd does not. Start it, then check again."
-SETUP_WHERE = "Where should speech be recognized?"
+SETUP_WHERE = "Where should speech be transcribed?"
 SETUP_WHICH_PROVIDER = "Which provider?"
 SETUP_PRESELECTED = "The download continues while you finish setup."
 SETUP_TRY_TITLE = "Try it"
@@ -220,7 +261,7 @@ SETUP_SERVICE_STARTING = "Starting Voxmasq…"
 SETUP_SERVICE_FAILED = "Voxmasq could not be started: {error}"
 SETUP_DONE = "Voxmasq is set up"
 
-# Pages added after Home and Recognition
+# Pages added after Home and Transcription
 CORRECTION = "Correction"
 INSTRUCTIONS = "Instructions"
 VOCABULARY = "Vocabulary"

@@ -13,8 +13,8 @@ from pathlib import Path
 import tomlkit
 
 from . import __version__, client, configure, engines, models
-from .audio import microphones
-from .backends import BACKENDS
+from .audio import levels, microphones
+from .backends import BACKENDS, model_name
 from .client import control
 from .config import (
     DEFAULT_INSTRUCTIONS,
@@ -136,11 +136,21 @@ def parser():
     b = sub.add_parser("backend", help="List, select, and configure backends").add_subparsers(
         dest="action", required=True
     )
-    b.add_parser("list")
+    b.add_parser(
+        "list", help="Show each backend, its model and provider, and whether it has a key"
+    ).add_argument("--json", action="store_true")
     b.add_parser("set").add_argument("name", choices=BACKENDS)
     s = b.add_parser("configure")
     s.add_argument("name", choices=BACKENDS)
     s.add_argument("--set", nargs=2, action="append", default=[], metavar=("FIELD", "VALUE"))
+    s = b.add_parser(
+        "models", help="List the models a backend can use, such as Vercel's streaming models"
+    )
+    s.add_argument("name", choices=BACKENDS)
+    s.add_argument("--json", action="store_true")
+    s = b.add_parser("remove-key", help="Delete the key saved for a hosted backend")
+    s.add_argument("name", choices=[name for name, spec in BACKENDS.items() if spec.provider])
+    s.add_argument("--force", action="store_true", help="Remove it even if the backend is in use")
     m = sub.add_parser("microphone", help="List and select the microphone").add_subparsers(
         dest="action", required=True
     )
@@ -148,6 +158,9 @@ def parser():
         "list", help="Show each microphone, how it is connected, and the default"
     ).add_argument("--json", action="store_true")
     m.add_parser("set").add_argument("name", nargs="?")
+    s = m.add_parser("level", help="Show the microphone's input level until interrupted")
+    s.add_argument("name", nargs="?", help="A PipeWire source, the configured one by default")
+    s.add_argument("--seconds", type=float, help="Stop after this many seconds")
     c = sub.add_parser("correction", help="Show and change the correction pass").add_subparsers(
         dest="action", required=True
     )
@@ -555,6 +568,84 @@ async def use_setup(config, choice):
     config.backend = "qwen-local"
     config.backends["qwen-local"] = {**config.backends.get("qwen-local", {}), **choice.settings}
     config.validate()
+
+
+def list_backends(config, as_json=False):
+    """Each backend with the model it transcribes with, where it runs, and for hosted
+    ones whether a key is saved, marking the one in use."""
+    rows = []
+    for name, spec in BACKENDS.items():
+        options = config.options(name)
+        row = {
+            "name": name,
+            "model": model_name(name, options),
+            "provider": spec.provider or None,
+            "key": configure.has_key(config, name) if spec.provider else None,
+            "in_use": name == config.backend,
+            "description": spec.description,
+        }
+        if "model" in spec.fields and name != "qwen-local":
+            row["model_id"] = options["model"]
+        rows.append(row)
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return
+    for row in rows:
+        model = row["model"]
+        if row.get("model_id") and row["model_id"] != model:
+            model += f" ({row['model_id']})"
+        where = f"hosted by {row['provider']}" if row["provider"] else "on this computer"
+        if row["provider"]:
+            where += ", key saved" if row["key"] else ", no key yet"
+        mark = " (in use)" if row["in_use"] else ""
+        print(f"{row['name']}: {model}, {where}{mark}")
+
+
+async def list_backend_models(config, name, as_json=False):
+    """The models `name` can use: Vercel's streaming models from its public catalog,
+    the Qwen3-ASR setups, or the one model of another backend."""
+    if name == "vercel-api":
+        from .backends import vercel
+
+        try:
+            found = await asyncio.to_thread(vercel.streaming_models)
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            raise RuntimeError("Could not read the Vercel AI Gateway model catalog") from None
+        current = config.options(name)["model"]
+        rows = [{**entry, "in_use": model == current} for model, entry in found.items()]
+    elif name == "qwen-local":
+        current = models.choice_for(config.options(name))
+        rows = [
+            {"id": choice.id, "name": choice.label, "in_use": choice == current}
+            for choice in models.CHOICES
+        ]
+    else:
+        rows = [{"id": None, "name": BACKENDS[name].model_name, "in_use": True}]
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    for row in rows:
+        mark = " (in use)" if row["in_use"] and len(rows) > 1 else ""
+        print(f"{row['id']}: {row['name']}{mark}" if row["id"] else row["name"])
+    return 0
+
+
+async def show_level(microphone, seconds=None):
+    """Draw the microphone's level as a bar on one line, as the settings app shows it."""
+    width = 40
+    started = time.monotonic()
+    tty = sys.stdout.isatty()
+    shown = 0.0
+    async for value in levels(microphone):
+        shown = max(value, shown * 0.8)
+        filled = round(shown * width)
+        line = f"{microphone}: [{'#' * filled}{' ' * (width - filled)}] {shown:4.0%}"
+        print(f"\r{line}" if tty else line, end="" if tty else "\n", flush=True)
+        if seconds is not None and time.monotonic() - started >= seconds:
+            break
+    if tty:
+        print()
+    return 0
 
 
 async def choose_microphone(as_json=False, current=None):
@@ -1362,8 +1453,16 @@ async def dispatch(args):
         return await demo(config, args)
     if args.command == "backend":
         if args.action == "list":
-            for name, spec in BACKENDS.items():
-                print(f"{name}: {spec.description}")
+            list_backends(config, args.json)
+            return 0
+        if args.action == "models":
+            return await list_backend_models(config, args.name, args.json)
+        if args.action == "remove-key":
+            await asyncio.to_thread(configure.remove_key, args.config, args.name, args.force)
+            spec = BACKENDS[args.name]
+            print(f"{spec.provider} key removed")
+            if spec.api_key_env and os.environ.get(spec.api_key_env):
+                print(f"{spec.api_key_env} in the environment still gives {spec.provider} a key")
             return 0
         if args.action == "set":
             config.backend = args.name
@@ -1385,6 +1484,8 @@ async def dispatch(args):
         if args.action == "list":
             await choose_microphone(args.json, config.microphone)
             return 0
+        if args.action == "level":
+            return await show_level(args.name or config.microphone, args.seconds)
         await pick_microphone(config, args.name)
         return await apply_config(config, args.config)
     if args.command == "setup":
