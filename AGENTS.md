@@ -26,12 +26,16 @@ recording pipeline.
 - `qwen-local`: Qwen3-ASR through Voxmasq's own llama.cpp worker on Vulkan,
   the default package's backend and the only local one. Its `model` setting
   picks 1.7B or 0.6B and `device` the GPU or the CPU, and `auto` takes 1.7B on
-  a GPU and 0.6B on the CPU. The default package installs 1.7B, `#qwen-small`
-  0.6B. The experimental `#qwen-cuda` package builds the same worker on
+  a GPU and 0.6B on the CPU. No package includes a model: Voxmasq downloads
+  them from Hugging Face at pinned revisions and SHA-256 hashes into
+  `$XDG_DATA_HOME/voxmasq/models`, with `voxmasq model download`, `model use`,
+  or `setup`, and the daemon notices models that arrive or go without a
+  restart. Users choose one of three setups, the large model on the GPU or
+  the small one on the GPU or the CPU. The experimental `#qwen-cuda` package builds the same worker on
   llama.cpp's CUDA backend. ggml loads the GPU backend and the best CPU
   variant as shared libraries at runtime. Vocabulary terms are spelling hints.
   CMake builds the worker against the llama.cpp pin in `native/llama.cpp/`,
-  and Nix adds Mesa's Vulkan drivers and the GGUF models.
+  and Nix adds Mesa's Vulkan drivers.
 - `voxtral-api`: hosted Voxtral Mini Transcribe Realtime 3 through Mistral,
   using an API key, on its global, EU, or US endpoint. Vocabulary terms are
   context-bias hints. The API-only
@@ -60,10 +64,14 @@ for lifecycle and protocol details.
 
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
 - `voxmasq/daemon.py`, `voxmasq/watch.py`: control socket, recording lifecycle,
-  and inotify reloading of `config.toml` and `instructions.toml`.
+  and inotify reloading of `config.toml`, `instructions.toml`, and the models
+  folder.
 - `voxmasq/recording.py`, `voxmasq/audio.py`: recording pipeline and audio capture.
 - `voxmasq/backends/`: backend registry and inference adapters; `qwen.py`
   drives the local worker over its private pipe protocol.
+- `voxmasq/models.py`, `voxmasq/model_cli.py`: the pinned Qwen3-ASR catalog
+  and setups, and downloading, verifying, and removing models, called
+  in-process by the CLI and the settings app, and `voxmasq model`.
 - `voxmasq/correction.py`, `voxmasq/pi_fast.ts`: correction sessions, patches,
   the shared Codex app server, and the pi priority-tier extension.
 - `voxmasq/instructions.py`, `voxmasq/defaults/`: the model's prompt sections
@@ -83,7 +91,7 @@ for lifecycle and protocol details.
 - `pyproject.toml`: the setuptools build of the Python package and its version.
   The flake reads it, and a test keeps `voxmasq/__init__.py` and
   `CHANGELOG.md` in step.
-- `flake.nix`, `packaging/nix/`: Nix packages, runtime, models, NixOS and Home
+- `flake.nix`, `packaging/nix/`: Nix packages, runtime, NixOS and Home
   Manager modules, development shell, and checks.
 - `packaging/systemd/`: the systemd user unit template, with `@executable@`
   for each packaging method to fill in. `voxmasq/service.py` holds the same

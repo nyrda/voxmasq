@@ -12,7 +12,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import __version__
+from . import __version__, models
 from .audio import microphones
 from .backends import BACKENDS
 from .config import (
@@ -81,6 +81,25 @@ def parser():
                 help="Turn the correction pass on or off for this dictation",
             )
     sub.add_parser("setup", help="Configure Voxmasq and install its Keymasq push-to-talk superkey")
+    q = sub.add_parser(
+        "model", help="List, download, check, and remove Qwen3-ASR models for qwen-local"
+    ).add_subparsers(dest="action", required=True)
+    q.add_parser("list", help="Show the models and the setups they offer").add_argument(
+        "--json", action="store_true"
+    )
+    s = q.add_parser("download", help="Download and verify a model; run again to resume")
+    s.add_argument("name", choices=models.MODELS)
+    s.add_argument("--json", action="store_true", help="Print progress as JSON lines")
+    s = q.add_parser("verify", help="Check an installed model against its checksums")
+    s.add_argument("name", choices=models.MODELS)
+    s.add_argument("--json", action="store_true", help="Print progress as JSON lines")
+    s = q.add_parser("remove", help="Delete a model and any partial download of it")
+    s.add_argument("name", choices=models.MODELS)
+    s.add_argument("--force", action="store_true", help="Remove it even if qwen-local uses it")
+    s.add_argument("--json", action="store_true")
+    q.add_parser(
+        "use", help="Select qwen-local with a setup, downloading its model if needed"
+    ).add_argument("setup", choices=[choice.id for choice in models.CHOICES])
     b = sub.add_parser("backend", help="List, select, and configure backends").add_subparsers(
         dest="action", required=True
     )
@@ -217,6 +236,41 @@ async def check_online(config, name):
             await check()
         except RuntimeError as error:
             note(f"{error}; saving without checking the model")
+
+
+async def choose_setup(config):
+    """Ask which qwen-local setup to use, suggesting one for this computer."""
+    from .backends.qwen import check_gpu
+    from .locations import qwen_worker
+
+    current = models.choice_for(config.options("qwen-local"))
+    if current is None:
+        worker = qwen_worker()
+        try:
+            gpu = worker is not None and (await check_gpu(worker))[0]
+        except OSError:
+            gpu = False
+        current = models.CHOICES[0] if gpu else models.CHOICES[-1]
+    have = models.installed()
+    print("qwen-local runs Qwen3-ASR on this computer:")
+    for choice in models.CHOICES:
+        size = "installed" if choice.model in have else models.size_text(choice.size)
+        print(f"  {choice.id}: {choice.label}, {size}. {choice.description}")
+    picked = prompt("Setup", current.id)
+    for choice in models.CHOICES:
+        if choice.id == picked:
+            return choice
+    raise ValueError(f"Setup must be one of {', '.join(c.id for c in models.CHOICES)}")
+
+
+async def use_setup(config, choice):
+    """Select qwen-local with `choice`, downloading its model if needed."""
+    from .model_cli import fetch
+
+    await fetch(choice.model)
+    config.backend = "qwen-local"
+    config.backends["qwen-local"] = {**config.backends.get("qwen-local", {}), **choice.settings}
+    config.validate()
 
 
 async def choose_microphone():
@@ -589,6 +643,15 @@ async def dispatch(args):
         from .vocabulary_cli import dispatch as vocabulary_dispatch
 
         return await vocabulary_dispatch(args)
+    if args.command == "model" and args.action != "use":
+        from .model_cli import dispatch as model_dispatch
+
+        # Downloads work even if the configuration has become invalid.
+        try:
+            config = load(args.config)
+        except (OSError, ValueError, TypeError):
+            config = None
+        return await model_dispatch(args, config)
     if args.command == "instructions" and args.action == "restore":
         # Before the configuration is read, which a broken instruction file fails.
         names = restore_instructions(args.config.parent / "instructions.toml", args.names)
@@ -684,6 +747,10 @@ async def dispatch(args):
             )
         # Selecting a backend loads it again, also when it is already selected.
         return await apply_config(config, args.config, restart=True)
+    if args.command == "model":
+        choice = next(choice for choice in models.CHOICES if choice.id == args.setup)
+        await use_setup(config, choice)
+        return await apply_config(config, args.config, restart=True)
     if args.command == "microphone":
         if args.action == "list":
             await choose_microphone()
@@ -695,8 +762,12 @@ async def dispatch(args):
             print(f"{name}: {spec.description}")
         config.backend = prompt("Backend", config.backend)
         config.validate()
-        credentials = configure_fields(config, config.backend)
-        await check_online(config, config.backend)
+        if config.backend == "qwen-local":
+            await use_setup(config, await choose_setup(config))
+            credentials = {}
+        else:
+            credentials = configure_fields(config, config.backend)
+            await check_online(config, config.backend)
         await pick_microphone(config)
         installed = [name for name in ENGINES if shutil.which(name)]
         print(

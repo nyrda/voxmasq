@@ -22,6 +22,24 @@
   a systemd user unit for the `voxmasq` that runs them. Setup points there,
   and without an installed `voxmasq` the Keymasq superkey runs `voxmasq` from
   `PATH` instead of assuming `~/.nix-profile`.
+- Voxmasq downloads the Qwen3-ASR models itself instead of Nix. `voxmasq
+  model list`, `download`, `verify`, and `remove` manage them in
+  `~/.local/share/voxmasq/models`, or under `XDG_DATA_HOME`, with `--json`
+  output for scripts. Downloads come from Hugging Face at pinned revisions,
+  check the free space first, resume after Ctrl+C or a lost connection, and
+  install a model only once every file matched its pinned SHA-256. Only one
+  process downloads or removes a model at a time, and `remove` refuses the
+  model the settings use unless `--force`. `HF_ENDPOINT` names a mirror.
+- Three setups replace picking `model` and `device` by hand:
+  `large-gpu`, `small-gpu`, and `small-cpu`. `voxmasq setup` offers them for
+  `qwen-local` and downloads the model needed, and `voxmasq model use SETUP`
+  switches later.
+- The service picks up a model downloaded or removed while it runs, without a
+  restart. Errors about a missing model name the command that downloads it.
+- No Nix package includes a model any more. The `#qwen-small`,
+  `#qwen-model`, and `#qwen-model-small` outputs, the package's `withModels`,
+  and the modules' `qwenModels` option are gone, and `VOXMASQ_QWEN_MODELS`
+  remains only to point development and tests at another models folder.
 - Nix files moved to `packaging/nix/` and the unit template to
   `packaging/systemd/`. `scripts/check-arch.sh` builds and checks Voxmasq from
   source in an Arch Linux container.

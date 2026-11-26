@@ -42,11 +42,32 @@ clipboard copy with tracked Keymasq paste or typing, live typing with Backspace
 revisions, literal text, disconnect without replay, recording controls, backend switching, sample tails, recording
 limits, and notifications. They also cover lazy startup, idle eviction,
 buffering or cancelling audio during model loading, correction patches, batching,
-and fallback to the draft. Tests use fake inference and socket peers, and stub
+and fallback to the draft. Model downloads run against a local HTTP server:
+resuming, a server that ignores ranges, checksum mismatches, cancelling,
+two downloads of one model, too little disk space, refusing to remove the
+model in use, and the daemon loading a model downloaded or removed while it
+runs. Tests use fake inference and socket peers, and stub
 `pi`, `claude`, `wl-copy`, and the overlay with commands that fail; no API
 key, model, GPU, microphone, engine login, or desktop session is required.
 
 ## Host checks
+
+`qwen-local` needs a downloaded model. To check the download and the model
+without touching your own settings, models, or running service, give the
+commands their own folders:
+
+```sh
+scratch=$(mktemp -d)
+export XDG_CONFIG_HOME=$scratch/config XDG_DATA_HOME=$scratch/data
+export XDG_RUNTIME_DIR=$scratch/run
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+nix run . -- model download 0.6b
+nix run . -- model verify 0.6b
+nix run . -- backend configure qwen-local --set model 0.6b --set device cpu
+```
+
+Ctrl+C during the download, then running it again, checks resuming. Without
+these variables the commands use your models in `~/.local/share/voxmasq/models`.
 
 Local sample replay exercises the same pipeline as the daemon:
 
@@ -214,12 +235,13 @@ voxtral.cpp for the removed `voxtral-local`, and antirez's qwen-asr on ROCm for
 
 Host: x86_64 NixOS, AMD Ryzen 7 5800X3D and RX 7900 XT, while a game used
 about five cores. The worker loaded its Vulkan backend and the `haswell` CPU
-backend, AVX2. `doctor` on the packages:
+backend, AVX2. Packages then included their models, the default package 1.7B
+only. `doctor` on the packages:
 
 | Package | Setting | GPU | `doctor` |
 | --- | --- | --- | --- |
 | default | auto | Visible | `gpu`, `1.7b` |
-| `#qwen-small` | auto | Visible | `gpu`, `0.6b` |
+| 0.6B only | auto | Visible | `gpu`, `0.6b` |
 | both models | auto | Hidden | `cpu`, `0.6b`, with the worker's device list on stderr |
 | default | auto | Hidden | Fails: the CPU needs Qwen3-ASR 0.6B |
 | default | `device = "cpu"` | Visible | Fails: the CPU needs Qwen3-ASR 0.6B |

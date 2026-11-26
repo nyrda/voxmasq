@@ -9,6 +9,7 @@ import sys
 import time
 import uuid
 
+from . import models
 from .backends import BACKENDS
 from .config import load, runtime_dir, save
 from .indicator import Indicator
@@ -205,27 +206,63 @@ class Daemon:
                     return ["settings", *changed]
             await asyncio.sleep(0.2)
 
-    async def watch(self, folder, suffix, label):
-        """Apply saved changes to config.toml or instructions.toml without a restart."""
-        # The first pass only catches edits made while the daemon started.
+    async def settings_changed(self):
+        changed = await self.reload()
+        # Named by what changed.
+        return f"{' and '.join(changed).capitalize()} loaded" if changed else None
+
+    async def models_changed(self):
+        """Load qwen-local again once idle when Qwen models were downloaded or
+        removed, and return what changed.
+
+        A missing model that arrives ends the error, auto picks the model that is
+        now preferred, and removing the model in use reports it at once."""
+        while True:
+            async with self.lock:
+                if self.config.backend != "qwen-local":
+                    return None
+                have = await asyncio.to_thread(models.installed)
+                seen = self.backend.seen
+                if have == seen:
+                    return None
+                running = self.active is not None and not self.active.done()
+                if not (running or self.training or self.state in {"starting", "switching"}):
+                    try:
+                        await self.configure(self.config, persist=False, restart=True)
+                    except Exception as error:
+                        # A failed check keeps the previous worker, whose model may
+                        # be gone, so it is closed and reported.
+                        self.backend.seen = have
+                        if self.state != "error":
+                            await self.backend.close()
+                            self.error = str(error)
+                            self.set_state("error")
+                        raise
+                    added = [f"{models.MODELS[n].label} installed" for n in have if n not in seen]
+                    gone = [f"{models.MODELS[n].label} removed" for n in seen if n not in have]
+                    return ", ".join(added + gone) or None
+            await asyncio.sleep(0.2)
+
+    async def watch(self, folder, suffix, label, apply, failed):
+        """Run `apply` when files ending in `suffix` change in `folder`, and show the
+        message it returns, or `failed` with its error."""
+        # The first pass only catches changes made while the daemon started.
         announce = False
         try:
             folder.parent.mkdir(parents=True, exist_ok=True)
             async for _ in changes(folder, suffix):
                 try:
-                    changed = await self.reload()
+                    message = await apply()
                 except Exception as error:
-                    message = f"{label} not loaded: {error}"
+                    message = f"{failed}: {error}"
                 else:
-                    # Named by what changed.
-                    what = " and ".join(changed).capitalize()
-                    message = f"{what} loaded" if announce and changed else None
+                    message = message if announce else None
                 if message:
                     print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
                     self.notifications.show(message)
                 announce = True
         except Exception as error:
-            message = f"Not watching {label.lower()}: {error}"
+            message = f"Not watching {label}: {error}"
             print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
             self.notifications.show(message)
 
@@ -472,7 +509,27 @@ class Daemon:
             # The settings file under whatever name --config gave it, instructions.toml,
             # and vocabulary.toml, which changes nothing here since each recording reads it.
             names = (self.path.name, ".toml")
-            watchers = [asyncio.create_task(self.watch(folder, names, "Configuration"))]
+            watchers = [
+                asyncio.create_task(
+                    self.watch(
+                        folder,
+                        names,
+                        "configuration",
+                        self.settings_changed,
+                        "Configuration not loaded",
+                    )
+                ),
+                # Downloads and removals rename a model's folder in or out whole.
+                asyncio.create_task(
+                    self.watch(
+                        models.root(),
+                        tuple(models.MODELS),
+                        "Qwen models",
+                        self.models_changed,
+                        "Qwen model change",
+                    )
+                ),
+            ]
             try:
                 done, _ = await asyncio.wait([opener, stopper], return_when=asyncio.FIRST_COMPLETED)
                 if opener in done:

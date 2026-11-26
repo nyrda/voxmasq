@@ -151,7 +151,8 @@ and for access, pricing, languages, and privacy.
 | x86_64 Linux with PipeWire and Wayland | No aarch64 package |
 | Nix with flakes, or a build from source | See [install](#install) |
 | For `qwen-local`: a GPU with a Vulkan driver | About 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an Intel Arc A310; NVIDIA is untested |
-| For `qwen-local` without a GPU: the `#qwen-small` package | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
+| For `qwen-local` without a GPU: the small model on the CPU | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
+| For `qwen-local`: 1.2 to 2.8 GB of disk space | For the model, which Voxmasq downloads on first run |
 | For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental, untested on NVIDIA hardware |
 | [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | To paste or type into apps and for the hotkey |
 | pi, Claude Code, or Codex, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
@@ -164,9 +165,8 @@ AUR, or Flatpak packages yet.
 
 ### With Nix
 
-Nix pins the Python environment, builds the llama.cpp inference worker,
-fetches the model with a fixed checksum, and provides
-PipeWire tools, `wl-clipboard`, `notify-send`, the GTK 4 overlay, and the
+Nix pins the Python environment, builds the llama.cpp inference worker, and
+provides PipeWire tools, `wl-clipboard`, `notify-send`, the GTK 4 overlay, and the
 systemd unit. If you do not have
 Nix, install it from the [Nix download page](https://nixos.org/download/) and
 add `experimental-features = nix-command flakes` to `~/.config/nix/nix.conf`.
@@ -176,19 +176,17 @@ Pick the package for your GPU:
 ```sh
 nix profile add github:nyrda/voxmasq             # any Vulkan GPU: qwen-local
 nix profile add github:nyrda/voxmasq#qwen-cuda   # NVIDIA through CUDA, experimental
-nix profile add github:nyrda/voxmasq#qwen-small  # no GPU: qwen-local 0.6B on the CPU
 nix profile add github:nyrda/voxmasq#api         # hosted backends only
 ```
 
-Every package includes the hosted backends. The default package downloads
-Mesa's Vulkan drivers and the 2.8 GB Qwen3-ASR 1.7B weights, `#qwen-small` the
-1.2 GB 0.6B weights instead, and `#qwen-cuda`
+Every package includes the hosted backends. The default package includes
+Mesa's Vulkan drivers, and `#qwen-cuda`
 downloads NVIDIA's CUDA runtime and cuBLAS, which are unfree software. When Nix asks whether to trust the flake's
 `nyrda.cachix.org` and `nix-community.cachix.org` caches, answer yes to
 download the prebuilt Vulkan worker and NVIDIA's libraries instead of
 compiling them. The CUDA worker is not prebuilt: `#qwen-cuda` compiles it
-locally, which can take an hour or more. Models always come from Hugging Face
-with pinned checksums.
+locally, which can take an hour or more. No package includes a model:
+`voxmasq setup` downloads one on first run, see [first run](#first-run).
 
 On NixOS or Home Manager, import the flake's module and set
 `services.voxmasq.enable = true` instead. See
@@ -225,12 +223,6 @@ The worker, its llama.cpp libraries, and the ggml backends go to
 `/usr/lib/voxmasq`, apart from any llama.cpp your distribution installs.
 Skip the worker for hosted backends only. A venv or `--prefix ~/.local` works
 the same way, see [install layout](docs/architecture.md#install-layout).
-`qwen-local` needs the model files for now. Download a decoder and its
-`mmproj-*` encoder GGUF from
-[ggml-org/Qwen3-ASR-1.7B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)
-into `~/.local/share/voxmasq/models/1.7b`, and point `VOXMASQ_QWEN_MODELS`
-at `~/.local/share/voxmasq/models` in the service's environment, see
-[Qwen models](docs/configuration.md#qwen-models).
 
 ### First run
 
@@ -243,6 +235,17 @@ voxmasq doctor
 voxmasq demo
 ```
 
+For `qwen-local`, setup offers three setups and downloads the model of the
+one you pick from Hugging Face, at a pinned revision, checking its SHA-256:
+
+| Setup | Model | Download |
+| --- | --- | --- |
+| `large-gpu`, the large model on the GPU | Qwen3-ASR 1.7B | 2.8 GB |
+| `small-gpu`, the small model on the GPU | Qwen3-ASR 0.6B | 1.2 GB |
+| `small-cpu`, the small model on the CPU, without a fitting GPU | Qwen3-ASR 0.6B | 1.2 GB |
+
+Ctrl+C pauses the download, and running setup again resumes it. Switch later
+with `voxmasq model use SETUP`, see [Qwen models](docs/configuration.md#qwen-models).
 Setup prompts for an API key if you choose a hosted backend. `doctor` checks
 the GPU, credentials, tools, correction engine, overlay, and Keymasq without
 loading the model, and prints a JSON report; a nonzero exit means a check

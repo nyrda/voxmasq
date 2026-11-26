@@ -79,8 +79,8 @@ backend: Voxtral Mini Realtime, the other local model benchmarked, had a
 weaker draft than qwen-asr in the same run, 8.9% against 6.9%, and fell
 further behind on recordings with a technical term.
 
-Without a GPU, `qwen-local` runs Qwen3-ASR 0.6B on the processor, in the
-`#qwen-small` package. On an 8-core Ryzen 7 5800X3D the text was ready a
+Without a GPU, `qwen-local` runs Qwen3-ASR 0.6B on the processor, the
+`small-cpu` setup. On an 8-core Ryzen 7 5800X3D the text was ready a
 median 0.7 seconds after you stop, with about 3.5 cores busy while you speak
 and 1.5 GB of RAM. Corrected with Sonnet 5.5, it got 85% of dictations fully
 right, level with 1.7B on a GPU at 86%. But its remaining errors are twice as
@@ -177,9 +177,9 @@ targets with each recording.
 
 ## qwen-local
 
-The local backend: Qwen3-ASR through Voxmasq's own llama.cpp worker. The
-default package has the 1.7B model, which runs on any GPU with a Vulkan driver
-and needs about 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an
+The local backend: Qwen3-ASR through Voxmasq's own llama.cpp worker. Voxmasq
+downloads the model on first use. The 1.7B model runs on any GPU with a Vulkan
+driver and needs about 2.8 GiB VRAM. Tested on an AMD RX 7900 XT, a Steam Deck, and an
 Intel Arc A310 on Linux, and NVIDIA's Vulkan driver is untested. The smaller 0.6B
 model also runs on the CPU. See [models and devices](#models-and-devices).
 
@@ -239,8 +239,9 @@ GPU when it first loads. It runs 1.7B on a GPU, and 0.6B on the CPU when there
 is none. It never picks 1.7B for the CPU by itself: that has to be set.
 `threads` sets the CPU threads, half the hardware threads by default.
 
-The default package has only 1.7B, and `#qwen-small` only 0.6B. To have both,
-see [Qwen models](configuration.md#qwen-models).
+Voxmasq downloads the models on first use: 2.8 GB for 1.7B and 1.2 GB for
+0.6B. `voxmasq model use large-gpu`, `small-gpu`, or `small-cpu` downloads one
+and sets `model` and `device`. See [Qwen models](configuration.md#qwen-models).
 
 The 91 benchmark recordings on October 31, 2026, played at speaking pace on a
 Ryzen 7 5800X3D and an RX 7900 XT, corrected with Sonnet 5.5:
