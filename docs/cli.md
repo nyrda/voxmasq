@@ -670,6 +670,7 @@ voxmasq instructions list
 voxmasq instructions set search --say "look up" --before "<shortcut:ctrl+l><wait:100>" --after "<enter>"
 voxmasq instructions set formal --say formal --prompt "Rewrite the text formally." --no-stream
 voxmasq instructions set search --after "" --insert type
+voxmasq instructions set party --paste-shortcut ctrl+v
 voxmasq instructions rename search lookup
 voxmasq instructions remove lookup
 voxmasq instructions key translate --value language=German --press
@@ -679,8 +680,10 @@ voxmasq instructions restore
 
 `instructions set NAME` adds an instruction or changes the fields named,
 leaving the rest of its table as it is. `--say` replaces the phrases, once for
-each, and `--no-say` removes them. `--at`, `--prompt`, `--insert`, `--before`,
-and `--after` set a field, and an empty value or `default` removes it.
+each, and `--no-say` removes them. `--at`, `--prompt`, `--insert`,
+`--paste-shortcut`, `--before`, and `--after` set a field, and an empty value
+or `default` removes it. A paste shortcut applies whenever the dictation
+pastes, also when another instruction or `[keymasq]` chooses pasting.
 `--always`, `--stream`, and `--discard` turn a flag on or off with their `--no-`
 forms. The result is checked as the daemon checks the whole file, and nothing is
 written when it would not load. Only the table changes: comments and the other

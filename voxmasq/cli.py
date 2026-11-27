@@ -205,6 +205,9 @@ def parser():
     s.add_argument("--at", choices=("start", "end"), help="Where in the dictation it is said")
     s.add_argument("--prompt", help="How the correction model changes the text; '' removes it")
     s.add_argument("--insert", choices=(*INSERT_MODES, "default"), help="How the text goes in")
+    s.add_argument(
+        "--paste-shortcut", metavar="KEYS", help="The paste key, such as ctrl+v, or default"
+    )
     s.add_argument("--before", metavar="CONTROLS", help="Keymasq controls before the text")
     s.add_argument("--after", metavar="CONTROLS", help="Keymasq controls after the text")
     s.add_argument("--always", action=argparse.BooleanOptionalAction, help="Apply it always")
@@ -782,7 +785,7 @@ def describe(entry):
         does.append(f"before: {json.dumps(entry['before'], ensure_ascii=False)}")
     if entry.get("after"):
         does.append(f"after: {json.dumps(entry['after'], ensure_ascii=False)}")
-    if "paste_shortcut" in entry:
+    if "paste_shortcut" in entry and entry.get("insert", "paste") == "paste":
         does.append(f"pastes with {entry['paste_shortcut']}")
     elif "insert" in entry:
         does.append(
@@ -1196,6 +1199,7 @@ def edit_instruction(args):
             at=args.at,
             prompt=args.prompt,
             insert=args.insert,
+            paste_shortcut=args.paste_shortcut,
             before=args.before,
             after=args.after,
             always=args.always,

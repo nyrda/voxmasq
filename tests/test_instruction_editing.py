@@ -193,6 +193,17 @@ async def test_instruction_commands_edit_the_file(path, capsys):
         await run(config, "instructions", "set", "party", "--no-stream")
 
 
+@pytest.mark.asyncio
+async def test_an_instruction_takes_its_own_paste_shortcut_and_gives_it_back(path):
+    config = path.with_name("config.toml")
+    assert await run(config, "instructions", "set", "send", "--paste-shortcut", "ctrl+v") == 0
+    assert tomllib.loads(path.read_text())["send"]["paste_shortcut"] == "ctrl+v"
+    with pytest.raises(ValueError, match="paste_shortcut must look like"):
+        await run(config, "instructions", "set", "send", "--paste-shortcut", "v")
+    assert await run(config, "instructions", "set", "send", "--paste-shortcut", "default") == 0
+    assert "paste_shortcut" not in tomllib.loads(path.read_text())["send"]
+
+
 def test_a_deletion_that_would_leave_the_file_invalid_is_refused(path):
     # Two instructions share a phrase already: removing a third keeps the file broken.
     broken = FILE + '\n[post]\nsay = ["send"]\nat = "end"\nafter = "<tab>"\n'
