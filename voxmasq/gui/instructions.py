@@ -15,6 +15,7 @@ from ..config import DEFAULT_INSTRUCTIONS, load_files, restore_instructions
 from . import aio, strings, widgets
 from .correction import correct
 from .editor import InstructionEditor
+from .output import label
 
 
 @functools.cache
@@ -35,7 +36,9 @@ def summary(entry):
         does.append(strings.INSTRUCTION_DOES["discard"])
     if "prompt" in entry:
         does.append(strings.INSTRUCTION_DOES["prompt"])
-    if entry.get("insert"):
+    if entry.get("paste_shortcut") and entry.get("insert", "paste") == "paste":
+        does.append(strings.INSTRUCTION_PASTES_WITH.format(keys=label(entry["paste_shortcut"])))
+    elif entry.get("insert"):
         does.append(strings.INSTRUCTION_DOES[entry["insert"]])
     if entry.get("before") or entry.get("after"):
         does.append(strings.INSTRUCTION_DOES["keys"])

@@ -337,6 +337,7 @@ INSTRUCTION_DOES = {
     "clipboard": "only copies",
     "keys": "presses keys",
 }
+INSTRUCTION_PASTES_WITH = "pastes with {keys}"
 INSTRUCTION_UNREADABLE = (
     "The settings have an error, so instructions can’t be edited until it is fixed."
 )
@@ -368,6 +369,9 @@ EDITOR_PROMPT_DETAIL = (
 EDITOR_DELIVERY = "Deliver"
 EDITOR_INSERT = "Deliver by"
 EDITOR_INSERTS = {"": "Default", "paste": "Paste", "type": "Type", "clipboard": "Copy"}
+EDITOR_PASTE_DEFAULT = "The one in Output"
+EDITOR_PASTE_OWN = "For this instruction"
+EDITOR_PASTE_RESET = "Use the one in Output"
 EDITOR_BEFORE = "Keys before the text"
 EDITOR_AFTER = "Keys after the text"
 KEY_PRESETS = {

@@ -14,10 +14,22 @@ from gi.repository import Adw, Gtk
 
 from .. import configure
 from . import aio, strings, widgets
+from .output import ShortcutDialog, label
 from .ownkey import OwnKeyDialog, key_status
 
 # The fields the editor shows; the rest of a table is kept as it is.
-EDITED = {"say", "at", "prompt", "insert", "before", "after", "always", "stream", "discard"}
+EDITED = {
+    "say",
+    "at",
+    "prompt",
+    "insert",
+    "paste_shortcut",
+    "before",
+    "after",
+    "always",
+    "stream",
+    "discard",
+}
 
 
 class KeysRow:
@@ -128,6 +140,21 @@ class InstructionEditor(Adw.Dialog):
         )
         self.insert.set_value(self.original.get("insert", ""))
         self.delivery.add(self.insert)
+        # The instruction's own paste shortcut, or "" for the one in Output. It shows
+        # while the dictation pastes, and while one is set: another instruction can
+        # choose pasting and this one's shortcut applies then too.
+        self.paste_shortcut = self.original.get("paste_shortcut", "")
+        self.paste = Adw.ActionRow(title=strings.PASTE_SHORTCUT)
+        self.paste_key = widgets.key_label("")
+        self.paste_key.set_valign(Gtk.Align.CENTER)
+        self.paste.add_suffix(self.paste_key)
+        self.paste_reset = Gtk.Button(icon_name="edit-undo-symbolic", valign=Gtk.Align.CENTER)
+        self.paste_reset.add_css_class("flat")
+        self.paste_reset.set_tooltip_text(strings.EDITOR_PASTE_RESET)
+        self.paste_reset.connect("clicked", lambda *_: self._set_paste_shortcut(""))
+        self.paste.add_suffix(self.paste_reset)
+        self.paste.add_suffix(widgets.button(strings.CHANGE, self._ask_paste_shortcut))
+        self.delivery.add(self.paste)
         self.before = KeysRow(
             self.delivery, strings.EDITOR_BEFORE, self.original.get("before", ""), self._changed
         )
@@ -232,6 +259,7 @@ class InstructionEditor(Adw.Dialog):
                 entry["stream"] = False
         for key, value in (
             ("insert", self.insert.value()),
+            ("paste_shortcut", self.paste_shortcut),
             ("before", self.before.value()),
             ("after", self.after.value()),
         ):
@@ -289,11 +317,39 @@ class InstructionEditor(Adw.Dialog):
         buffer = self.prompt.get_buffer()
         return bool(buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).strip())
 
+    # Paste shortcut
+
+    def _ask_paste_shortcut(self):
+        current = self.paste_shortcut or self._default_paste_shortcut() or "ctrl+v"
+        ShortcutDialog(current, self._set_paste_shortcut).present(self.window)
+
+    def _set_paste_shortcut(self, value):
+        self.paste_shortcut = value
+        self._changed()
+
+    def _default_paste_shortcut(self):
+        config = self.store.config
+        return config.paste_shortcut if config is not None else None
+
+    def _update_paste(self, store):
+        config = store.config
+        insert = self.insert.value() or (config.insert if config is not None else "")
+        self.paste.set_visible(insert == "paste" or bool(self.paste_shortcut))
+        default = self._default_paste_shortcut()
+        shown = self.paste_shortcut or default
+        self.paste_key.set_label(label(shown) if shown else "")
+        if self.paste_shortcut:
+            self.paste.set_subtitle(strings.EDITOR_PASTE_OWN)
+        else:
+            self.paste.set_subtitle(strings.EDITOR_PASTE_DEFAULT)
+        self.paste_reset.set_visible(bool(self.paste_shortcut))
+
     # Own key
 
     def _update_key(self, store):
         for row in (self.at, self.insert):
             row.set_narrow(getattr(self.window, "narrow", False))
+        self._update_paste(store)
         saved = self.old is not None and self.name.get_text().strip() == self.old
         if not saved:
             self.own.set_subtitle(strings.OWN_KEY_UNSAVED)
