@@ -358,31 +358,20 @@ which `releases/latest` and so the updater skip.
 
 ### Update signing
 
-The signing key is not chosen yet: a new key, or Keymasq's package signing
-key. Until then `assets/update-signing-key.asc` is a placeholder marked
-`TODO(signing)`, builds warn that they cannot check updates, and the release
-job fails. To set it up:
+AppImage update manifests are signed with the Keymasq Package Signing Key
+(`Keymasq Package Signing Key <packages@keymasq.tools>`, fingerprint
+`3B7EC801343B3BCF4739FD131F7F3E2D32AAA393`). Its ASCII-armored public key lives
+at `assets/update-signing-key.asc` and is bundled into every AppImage.
 
-1. Create a signing key without a passphrase for CI, or export the chosen
-   one:
+The private key is stored as the `VOXMASQ_RELEASE_SIGNING_KEY` secret in the
+GitHub `release` environment, whose deployment rule is restricted to `v*` tags
+so pull requests cannot access it. A repository secret would be readable from a
+workflow changed in a pull request from a branch of this repository.
 
-   ```sh
-   gpg --quick-gen-key 'Voxmasq releases <nyrda@keymasq.tools>' ed25519 sign never
-   gpg --armor --export-secret-keys FINGERPRINT > voxmasq-release-signing.key
-   ```
-
-2. Create the environment `release` under Settings, Environments, and limit
-   its deployment branches and tags to the tag pattern `v*`. Add the private
-   key as the environment secret `VOXMASQ_RELEASE_SIGNING_KEY`, for example
-   `gh secret set VOXMASQ_RELEASE_SIGNING_KEY --env release < voxmasq-release-signing.key`,
-   then delete the file. A repository secret would be readable from a
-   workflow changed in a pull request from a branch of this repository.
-3. Replace `assets/update-signing-key.asc` with the public key:
-   `gpg --armor --export FINGERPRINT > packaging/appimage/assets/update-signing-key.asc`.
-
-Changing the key later locks out installed AppImages, which only trust the key
-they carry: release one version signed with the old key that carries the new
-one first.
+If you ever rotate the key, keep in mind that installed AppImages only trust
+the key they carry: release one version signed with the old key that bundles
+the new public key in `assets/update-signing-key.asc` first, then switch
+`VOXMASQ_RELEASE_SIGNING_KEY` for later releases.
 
 To test updates locally with a throwaway key, build with
 `VOXMASQ_APPIMAGE_SIGNING_KEY=test-key.asc`, sign a manifest with

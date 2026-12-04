@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 - 2026-11-29
+## 0.2.0 - 2026-12-04
 
 - GPT-6.1 Terra is the default correction model, `openai-codex/gpt-6.1-terra`
   through pi and `gpt-6.1-terra` through Codex, instead of GPT-6.1 Sol. On the
