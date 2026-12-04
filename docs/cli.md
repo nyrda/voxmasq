@@ -125,7 +125,7 @@ not write, and keeps a superkey you changed. `XDG_DATA_HOME`,
 
 `--self-update` reads the manifest of the latest GitHub release, checks its
 signature with the key the AppImage carries, downloads the AppImage, and
-checks its SHA-256. Only then does it unpack the release, switch `current` to
+checks its SHA-256. It needs `gpg` and `curl` (or `wget`) on the host. Only then does it unpack the release, switch `current` to
 it in one step, refresh the wrapper, menu entry, and superkeys, and restart a
 service that was enabled or running. `--allow-downgrade` installs an older
 release. `--allow-unsigned` skips the signature check, is meant for testing
@@ -144,9 +144,11 @@ refuse to run as root. The settings app runs the same commands, see
 ## Update and remove
 
 With the AppImage, use `voxmasq --self-update` and `voxmasq --uninstall`, see
-[AppImage](#appimage). With Nix, use `nix profile list` to find the installed Voxmasq entry. Its name
-depends on where it was installed from. Upgrade that entry with
-`nix profile upgrade NAME`, then run
+[AppImage](#appimage). On Arch Linux, upgrade `voxmasq` or `voxmasq-bin` with
+your AUR helper and run `systemctl --user restart voxmasq.service` when
+dictation is idle. With Nix, use `nix profile list` to find the installed
+Voxmasq entry. Its name depends on where it was installed from. Upgrade that
+entry with `nix profile upgrade NAME`, then run
 `systemctl --user restart voxmasq.service` when dictation is idle. A unit
 copied from the package instead needs copying again and
 `systemctl --user daemon-reload` first, in case it changed. After a build from
@@ -154,9 +156,10 @@ source, install the new build and restart the service the same way.
 
 To remove Voxmasq, first run `voxmasq service uninstall`, or
 `systemctl --user disable --now voxmasq.service` for a unit you did not write
-with it. Then remove the package, with Nix `nix profile remove NAME` using that
-entry's name. Settings and credentials remain in `~/.config/voxmasq` and can be
-removed separately if no longer needed.
+with it. Then remove the package: with Nix `nix profile remove NAME` using that
+entry's name, or on Arch Linux `pacman -R voxmasq` (or `voxmasq-bin`). Settings
+and credentials remain in `~/.config/voxmasq` and can be removed separately if
+no longer needed.
 
 ## Foreground operation
 

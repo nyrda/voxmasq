@@ -162,7 +162,7 @@ should still paste manually. Focus is user-controlled.
 For live typing, set `enabled = false` under `[correction]` and restart the
 service. Use a dedicated focused text field and check that Keymasq emitted text
 matches what the field consumed, that text arrives while speaking, and that the
-overlay ends with Typed. With `qwen-local`, Muse, Inworld, or Vercel, check that Backspace revisions
+overlay ends with Typed. With `qwen-local`, Muse, Inworld, Vercel, or OpenAI, check that Backspace revisions
 leave the same text as the final transcript. The clipboard should be unchanged.
 
 For the settings app, run it and a second daemon with folders of their own, so
@@ -187,7 +187,7 @@ window you have open does not take over the request with your real settings.
 `ADW_DEBUG_COLOR_SCHEME=prefer-light` or `prefer-dark` picks the colour scheme.
 Walk the first run, then check on Home that stopping the daemon, a Keymasq
 socket that does not answer, and an invalid `config.toml` each show their state
-and fix. On Recognition, pick a setup whose model is missing, cancel and resume
+and fix. On Transcription, pick a setup whose model is missing, cancel and resume
 the download, and check that the setup is selected once it is installed. A
 captured dictation in "Try it" must show the draft and the final text and paste
 nothing: dictate with its Hold to Talk button or `voxmasq start` and `stop` from
@@ -926,7 +926,7 @@ configuration's instructions and vocabulary. Each draft ran once through
 | --- | --- | --- | --- |
 | Translate to English, guten Morgen zusammen, wie geht es euch heute? Send. | good morning everyone, how are you today? | translate, send | 1.75 |
 | Clean up, so I was, um, thinking that we we could maybe fix the the bug tomorrow, if that's, like, okay. | I was thinking that we could maybe fix the bug tomorrow, if that's okay. | clean-up | 1.53 |
-| Path home Daniel Dev hyprmasq | /home/daniel/dev/hyprmasq | path | 1.49 |
+| Path home Anna projects Voxmasq | /home/anna/projects/voxmasq | path | 1.49 |
 | address httpx.com home | https://x.com/home | address | 1.92 |
 | address github dot com slash nyrda slash voxmasq slash pulls | https://github.com/nyrda/voxmasq/pulls | address | 1.78 |
 | web address local host colon 8080 slash api slash health | http://localhost:8080/api/health | address | 1.47 |
@@ -942,9 +942,9 @@ configuration's instructions and vocabulary. Each draft ran once through
   Parser gefunden. Morgen schicke ich einen Fix, okay?" was cut into three
   chunks, two of them while speaking, and all three came back translated:
   "good morning, everyone. I found the bug in the parser. I'll send a fix
-  tomorrow, okay?". "Path home Daniel." went out early and "Dev hyprmasq"
-  followed at stop; the early chunk was dropped, the whole draft was sent
-  again as one chunk, and the result was `/home/daniel/dev/hyprmasq`.
+  tomorrow, okay?". "Path home Anna." went out early and "projects Voxmasq"
+  followed at stop. The early chunk was dropped, the whole draft was sent
+  again as one chunk, and the result was `/home/anna/projects/voxmasq`.
 
 Limits: a dozen drafts written for the check, run once each through one
 engine and model, without recordings. The benchmark does not measure

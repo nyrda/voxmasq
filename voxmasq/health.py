@@ -81,8 +81,7 @@ def correction(config):
 
 
 def superkey():
-    """Whether Voxmasq's push-to-talk superkey for Keymasq is installed. Which key or
-    button runs it is mapped in Keymasq, which Voxmasq cannot see."""
+    """Whether Voxmasq's push-to-talk superkey for Keymasq is installed."""
     from .keymasq import superkey_path
 
     path = superkey_path()

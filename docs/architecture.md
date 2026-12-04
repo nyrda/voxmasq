@@ -125,7 +125,7 @@ repository and pinned revision, and each file's name, size, and SHA-256, the
 Q8_0 decoder GGUF and the bf16 `mmproj-*` encoder GGUF. It also lists the
 three setups offered to users, `large-gpu`, `small-gpu`, and `small-cpu`, as
 `model` and `device` settings, and finds the models `auto` may pick. The CLI
-calls it in-process, and so will the settings app, whether or not the daemon
+calls it in-process, and so does the settings app, whether or not the daemon
 runs.
 
 Models live in `$XDG_DATA_HOME/voxmasq/models`, one folder per model named as
@@ -559,9 +559,9 @@ daemon's `PATH`, and `engines` says the same of each engine, the one in use by
 its configured `command`. `keymasq` asks the Keymasq session for its status, within 2
 seconds, and reads only whether keymasqd is connected and its `version` when
 Keymasq reports one. `needed` is false when delivery does not use Keymasq,
-with stdout output or clipboard-only insertion. `superkey` says whether the
-push-to-talk superkey file exists. Which key runs it is Keymasq's mapping,
-which Voxmasq cannot see.
+with stdout output or clipboard-only insertion. `superkey` reports whether the
+push-to-talk superkey file exists. `voxmasq push-to-talk show` and the settings
+app read Keymasq's profiles directly to inspect which inputs are bound to it.
 
 ### Text correction
 

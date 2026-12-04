@@ -33,9 +33,8 @@ jobs:
         with:
           name: nyrda
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          # The models and sample are checksum-pinned downloads, not builds. The
-          # app wrapper builds in a second, and pushing it would drag a model
-          # along as part of its closure.
+          # The sample is a checksum-pinned download, not a build. The app
+          # wrapper builds in a second, so push only the compiled runtimes.
           pushFilter: "(qwen3-asr|\\.gguf$|voxmasq-jfk-sample|-voxmasq-[0-9])"
       - run: nix flake check --print-build-logs
       # ggml's shader generator forks many glslc processes and ignores fork
@@ -53,8 +52,6 @@ jobs:
       - run: nix build .#qwen-runtime .#api --print-build-logs
       # Only the Vulkan worker is prebuilt; #qwen-cuda compiles locally, which
       # takes far longer than the runner allows, so it is only evaluated. The
-      # local packages add a runtime and a 2.8 GB model to the API package's
-      # wrapper; evaluate them without downloading the model. The #tts test
-      # tool compiles llama-tts and fetches 2.3 GB of weights, so it is only
-      # evaluated too.
+      # #tts test tool compiles llama-tts and fetches 2.3 GB of weights, so it
+      # is only evaluated too.
       - run: nix build . .#qwen-cuda .#qwen-cuda-runtime .#tts --dry-run

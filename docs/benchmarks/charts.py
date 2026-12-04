@@ -1,5 +1,5 @@
-"""Render the benchmark charts in docs/images from results-2026-10-09.json, with the
-backends benchmarked again in results-2026-10-20.json.
+"""Render the benchmark charts in docs/images from results-2026-11-29.json and
+results-2026-10-09.json.
 
     python3 docs/benchmarks/charts.py
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 DATA = json.loads((HERE / "results-2026-10-09.json").read_text())
-LATER = json.loads((HERE / "results-2026-10-20.json").read_text())
+CURRENT = json.loads((HERE / "results-2026-11-29.json").read_text())
 IMAGES = HERE.parent / "images"
 
 THEMES = {
@@ -38,10 +38,11 @@ THEMES = {
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
 BACKENDS = {
     "qwen-local": "qwen-local",
+    "vercel-api": "vercel-api, MAI-Transcribe-2",
+    "openai-api": "openai-api, GPT Live Transcribe",
+    "inworld-api": "inworld-api, with hints",
     "voxtral-api": "voxtral-api, Realtime 3",
     "muse-api": "muse-api",
-    "inworld-api": "inworld-api",
-    "vercel-api": "vercel-api, MAI-Transcribe-2",
 }
 
 
@@ -85,19 +86,11 @@ def svg(width, height, title, body):
 
 
 def backends_chart():
-    # The current runtimes and models: qwen-local on its llama.cpp worker and Realtime 3
-    # with context bias. The results also hold voxtral-local, which Voxmasq no longer ships.
-    later = {
-        "qwen-local": next(r for r in LATER["qwen_local"] if r["runtime"].startswith("llama.cpp")),
-        "voxtral-api": next(
-            r for r in LATER["voxtral_api"]
-            if r["context_bias"] and r["endpoint"] == "global" and "corrected_wer" in r
-        ),
-    }
-    rows = [*({"backend": name, **row} for name, row in later.items())]
-    rows += [row for row in DATA["backends"] if row["backend"] in BACKENDS and row["backend"] not in later]
-    left, right, top, step = 210, 40, 78, 34
-    width = 720
+    # All six active speech backends on their current runtimes and hints, corrected
+    # with GPT-6.1 Terra (the default).
+    rows = CURRENT["active_backends"]
+    left, right, top, step = 240, 40, 78, 34
+    width = 750
     height = top + step * len(rows) + 46
     scale = (width - left - right) / 12
     parts = [
@@ -117,35 +110,54 @@ def backends_chart():
         draft, fixed = left + row["draft_wer"] * scale, left + row["corrected_wer"] * scale
         parts += [
             text(left - 14, y + 4, BACKENDS[row["backend"]], 13, anchor="end"),
-            f'<line x1="{fixed:.1f}" y1="{y}" x2="{draft:.1f}" y2="{y}" stroke="{{grid}}" '
-            f'stroke-width="2" stroke-linecap="round"/>',
-            f'<circle cx="{draft:.1f}" cy="{y}" r="6" fill="{{draft}}" stroke="{{surface}}" '
-            f'stroke-width="2"/>',
-            f'<circle cx="{fixed:.1f}" cy="{y}" r="6" fill="{{corrected}}" stroke="{{surface}}" '
-            f'stroke-width="2"/>',
+            (
+                f'<line x1="{fixed:.1f}" y1="{y}" x2="{draft:.1f}" y2="{y}" stroke="{{grid}}" '
+                f'stroke-width="2" stroke-linecap="round"/>'
+            ),
+            (
+                f'<circle cx="{draft:.1f}" cy="{y}" r="6" fill="{{draft}}" stroke="{{surface}}" '
+                f'stroke-width="2"/>'
+            ),
+            (
+                f'<circle cx="{fixed:.1f}" cy="{y}" r="6" fill="{{corrected}}" stroke="{{surface}}" '
+                f'stroke-width="2"/>'
+            ),
             text(draft + 12, y + 4, f"{row['draft_wer']:.1f}%", 12, "muted", halo=True),
             text(fixed - 12, y + 4, f"{row['corrected_wer']:.1f}%", 12, "ink", "end", 600, True),
         ]
     parts.append(
-        text(0, height - 6, "Correction with GPT-6.1 Sol, then the default. Voxmasq benchmark, "
-             "October 2026.", 11, "muted")
+        text(
+            0,
+            height - 6,
+            "Correction with GPT-6.1 Terra, the default. Voxmasq benchmark, November 2026.",
+            11,
+            "muted",
+        )
     )
     return width, height, "Word error rate by speech backend, before and after correction", parts
 
 
 def models_chart():
-    models = [m for m in DATA["models"] if m["median_seconds"] is not None]
+    # S-tier models measured on both the same 455 drafts and the same synchronized
+    # November 29 side-by-side latency cohort.
+    models = [m for m in CURRENT["speed_2026_11_29"]["rows"] if m["pass"] is not None]
     models.sort(key=lambda m: (-m["pass"], m["median_seconds"]))
     width, label_w, gap = 860, 330, 40
     panel = (width - label_w - gap - 40) / 2
-    top, step, thick = 92, 28, 14
+    top, step, thick = 92, 30, 14
     rows = len(models) + 1
     height = top + step * rows + 50
     pass_x, time_x = label_w, label_w + panel + gap
-    pass_scale, time_scale = panel / 100, panel / 4
+    pass_scale, time_scale = panel / 100, panel / 2
     parts = [
-        text(0, 22, "Correction models compared", 17, weight=600),
-        text(0, 42, "Same 455 drafts for every model; one correction each", 12, "muted"),
+        text(0, 22, "Recommended correction models compared", 17, weight=600),
+        text(
+            0,
+            42,
+            "Accuracy on the same 455 drafts; speed side by side on 30 drafts",
+            12,
+            "muted",
+        ),
         text(pass_x, 74, "Dictations fully right", 12, "muted", weight=600),
         text(time_x, 74, "Seconds after you stop, median", 12, "muted", weight=600),
     ]
@@ -155,11 +167,12 @@ def models_chart():
         parts.append(f'<line x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" y2="{bottom}" '
                      f'stroke="{{grid}}" stroke-width="1"/>')
         parts.append(text(x, bottom + 16, f"{tick}%", 11, "muted", "middle"))
-    for tick in range(5):
+    for tick in (0, 0.5, 1.0, 1.5, 2.0):
         x = time_x + tick * time_scale
         parts.append(f'<line x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" y2="{bottom}" '
                      f'stroke="{{grid}}" stroke-width="1"/>')
-        parts.append(text(x, bottom + 16, f"{tick} s", 11, "muted", "middle"))
+        label = f"{tick:g} s"
+        parts.append(text(x, bottom + 16, label, 11, "muted", "middle"))
     rows = [*models, None]
     for i, m in enumerate(rows):
         y = top + i * step
@@ -172,7 +185,7 @@ def models_chart():
                 text(pass_x + score * pass_scale + 6, mid, f"{score:.0f}%", 12, "muted", halo=True),
             ]
             continue
-        name = f"{m['label']} · {m['access'].replace('OpenRouter API, ', 'OpenRouter, ')}"
+        name = f"{m['label']} · {m['access']}"
         seconds = m["median_seconds"]
         parts += [
             text(label_w - 14, mid, name, 13, anchor="end"),
@@ -184,8 +197,8 @@ def models_chart():
                  halo=True),
         ]
     parts.append(text(0, height - 6, "Differences under about 3 points are within noise. "
-                      "Voxmasq benchmark, October 2026.", 11, "muted"))
-    return width, height, "Correction models: accuracy and speed", parts
+                      "Voxmasq benchmark, November 2026.", 11, "muted"))
+    return width, height, "Recommended correction models: accuracy and speed", parts
 
 
 def streaming_chart():

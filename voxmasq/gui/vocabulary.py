@@ -182,9 +182,11 @@ class VocabularyPage(Adw.PreferencesPage):
                 row = Adw.ActionRow(
                     title=widgets.escape(strings.REPLACEMENT.format(source=source, target=target))
                 )
+                remove_label = strings.REPLACEMENT_REMOVE.format(source=source, target=target)
                 remove = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER)
                 remove.add_css_class("flat")
-                remove.set_tooltip_text(strings.REMOVE)
+                remove.set_tooltip_text(remove_label)
+                remove.update_property([Gtk.AccessibleProperty.LABEL], [remove_label])
                 remove.connect("clicked", lambda *_, s=source: self._remove_replacement(s))
                 row.add_suffix(remove)
                 self.rows.append(row)

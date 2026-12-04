@@ -1,39 +1,44 @@
 # Benchmarks
 
 How much the correction pass helps, which model to use for it, how the
-speech backends compare, and what transcribing while you speak saves. Everything was measured on October 5 to 9, 2026,
-except the runs added on October 18 to 21: Mistral's Realtime 3, `qwen-local`
-on its llama.cpp worker, the Codex engine, and more correction models, and
-OpenAI's GPT Live Transcribe on October 31, without correction. The aggregate numbers
-behind the charts are in
+speech backends compare, and what transcribing while you speak saves. The
+initial runs were measured on October 5 to 9, 2026, with additions on October
+18 to 31 (Mistral Realtime 3, `qwen-local` on its llama.cpp worker, the Codex
+engine, Qwen3-ASR 0.6B and CPU, and OpenAI GPT Live Transcribe) and October 28
+to November 29 (GPT-6.1 Terra, GPT-6.2 Sol, correction of all six active
+backends including GPT Live Transcribe and Inworld with hints, Gemini 4 Neon,
+and a synchronized S-tier speed cohort). The aggregate numbers behind the
+charts are in
+[`benchmarks/results-2026-11-29.json`](benchmarks/results-2026-11-29.json) and
 [`benchmarks/results-2026-10-09.json`](benchmarks/results-2026-10-09.json),
-and `python3 docs/benchmarks/charts.py` redraws the charts from it. The later
+and `python3 docs/benchmarks/charts.py` redraws the charts from them. Earlier
 additions are in
-[`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json)
-and [`benchmarks/results-2026-10-31.json`](benchmarks/results-2026-10-31.json).
-The October 31 run of Qwen3-ASR 0.6B and the CPU is in
+[`benchmarks/results-2026-10-20.json`](benchmarks/results-2026-10-20.json),
+[`benchmarks/results-2026-10-31.json`](benchmarks/results-2026-10-31.json), and
 [`benchmarks/qwen-0.6b-2026-10-31.json`](benchmarks/qwen-0.6b-2026-10-31.json).
 
-`qwen-local` then ran on antirez's qwen-asr on ROCm, and `voxtral-local` has
-since been removed. On October 21 the 91 recordings were run again through the
-llama.cpp worker that replaced qwen-asr. It did better overall, with German
-WER unchanged and one term fewer spelled right; its rows are marked, and
-[below](#qwen-local-on-llamacpp) compares the two. See also
-[validation](validation.md#qwen-local-on-llamacpp-october-20-2026).
+`qwen-local` originally ran on antirez's qwen-asr on ROCm, and `voxtral-local`
+has since been removed. The system prompt stayed byte-for-byte identical across
+every run on the current prompt from October 9 through November 29.
 
 ## Summary
 
-- The correction pass cut the word error rate (WER) from 8.0% to 2.5% across
-  five speech backends with GPT-6.1 Sol, then the default model. Every backend
-  landed between 2.1% and 3.0%.
-- The share of dictations that came out fully right, text and spoken
-  instructions, rose from 62% to 84 to 87% with any of the recommended models.
-- The best models acted on every spoken instruction correctly. Exact phrase
-  matching without correction got 67% right and invented 19.
-- The top models are within noise of each other on accuracy. They differ in
-  speed, from a 0.8-second median for DeepSeek V4.1 Flash to 2.3 seconds for
-  GPT-6.1 Sol, and in price.
-- Reasoning beyond `low` only helped GPT-6 Luna, which still trailed.
+- Across all six active speech backends, the correction pass with GPT-6.1 Terra
+  (the default) cut the word error rate (WER) from 6.7% to 2.3% (1.5% to 3.0%
+  per backend) and raised fully right dictations from 67% to 88%. With GPT-6.2
+  Sol it reached 2.1% WER and 89% fully right.
+- On the five-backend comparison set used across all correction models, the
+  share of dictations fully right rose from 62% (8.0% WER) to 84 to 89% with
+  any S-tier model.
+- The S-tier models acted on 98 to 100% of spoken instructions correctly,
+  against 67% for exact phrase matching without correction (which also invented
+  19 instructions).
+- The recommended S-tier models are within noise of each other on accuracy and
+  ran in a median 0.8 to 1.2 seconds side by side on November 29: DeepSeek V4.1
+  Flash on OpenRouter (0.8 to 0.9 s, $0.15 to $0.26 per 1,000 dictations),
+  Sonnet 5.5 on Claude Code (0.8 s), GPT-6.1 Terra on Fast (1.0 s), and GPT-6.2
+  Sol on Fast (1.2 s).
+- Reasoning beyond `low` did not help any top model.
 - Transcribing while you speak kept the wait for the transcript under 0.4
   seconds after a 55-second dictation, where the same model took 9.4 seconds
   on the finished recording.
@@ -79,48 +84,54 @@ about 3 points are noise.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.1%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.2%, 2.5%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+  <img alt="Word error rate by backend with GPT-6.1 Terra correction. Uncorrected drafts: qwen-local 6.1%, vercel-api with MAI-Transcribe-2 5.5%, openai-api with GPT Live Transcribe 5.6%, inworld-api with hints 6.2%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%. After correction: 2.0%, 2.0%, 2.6%, 1.5%, 2.8%, and 3.0%." src="images/correction-backends-light.svg">
 </picture>
 
-Corrected with GPT-6.1 Sol:
+All six active speech backends on their current runtimes and vocabulary hints,
+corrected with GPT-6.1 Terra (low reasoning, Fast tier, the default) and
+GPT-6.2 Sol (low reasoning, Fast tier), with zero errors across all 546 runs:
 
-| Backend | Draft WER | Corrected WER | Draft fully right | Corrected fully right |
-| --- | --- | --- | --- | --- |
-| `voxtral-local`, since removed | 8.9% | 3.0% | 55% | 86% |
-| `qwen-local`, qwen-asr, since replaced | 6.9% | 2.3% | 67% | 86% |
-| `qwen-local`, llama.cpp worker, October 21 | 6.1% | 2.2% | 70% | 87% |
-| `muse-api` | 10.1% | 2.5% | 55% | 88% |
-| `inworld-api` | 8.6% | 2.8% | 64% | 86% |
-| `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 68% | 89% |
-| `voxtral-api`, Realtime 3 with context bias, October 20 | 6.4% | 2.5% | 66% | 82% |
+| Backend | Draft WER | Draft fully right | GPT-6.1 Terra WER | GPT-6.1 Terra fully right | GPT-6.2 Sol WER | GPT-6.2 Sol fully right |
+| --- | --- | --- | --- | --- | --- | --- |
+| `inworld-api`, with hints | 6.2% | 73% | 1.5% | 93% | 1.3% | 96% |
+| `qwen-local`, llama.cpp Vulkan | 6.1% | 70% | 2.0% | 88% | 1.9% | 89% |
+| `vercel-api`, MAI-Transcribe-2 | 5.5% | 68% | 2.0% | 90% | 2.2% | 90% |
+| `openai-api`, GPT Live Transcribe | 5.6% | 70% | 2.6% | 87% | 2.2% | 89% |
+| `voxtral-api`, Realtime 3 with context bias | 6.4% | 66% | 2.8% | 84% | 2.4% | 82% |
+| `muse-api` | 10.1% | 55% | 3.0% | 87% | 2.7% | 88% |
+| **All six active backends** | **6.7%** | **67%** | **2.3%** | **88%** | **2.1%** | **89%** |
 
-The better the draft, the better the result, but the gap shrinks from 4.6
-points to 0.9. A backend's draft quality matters much less with correction
-on than with it off. Mistral's Realtime 3 is the exception: a good draft, and
-the fewest dictations fully right after correction; see
-[below](#mistral-realtime-3).
+The better the draft, the better the result, though the gap shrinks sharply.
+`inworld-api` with key-term hints improved dramatically over its October 5
+pre-hints drafts (8.6% draft WER and 2.8% corrected), reaching the best
+corrected accuracy of any backend. Mistral's Realtime 3 stays the outlier: a
+strong draft with context bias, and the fewest dictations fully right after
+correction, see [below](#mistral-realtime-3).
 
 ## Correction models
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-models-dark.svg">
-  <img alt="Correction models compared. Share of dictations fully right, then median seconds after stop: Sonnet 5.5 through Claude subscription 87%, 1.5 s; Opus 5.5 through Claude subscription 87%, 2.0 s; GPT-6.1 Sol through ChatGPT subscription 87%, 2.3 s; DeepSeek V4.1 Flash through OpenRouter, CoreWeave 86%, 1.1 s; Opus 5.5 through Anthropic API 86%, 1.9 s; Sonnet 5.5 through Anthropic API 85%, 1.6 s; Grok 4.5 85%, 2.1 s; Grok 4.7 85%, 3.0 s; DeepSeek V4.1 Flash through OpenRouter, Together 84%, 0.8 s; GPT-6 Luna 82%, 3.6 s; Haiku 5.5 77%, 1.2 s; no correction 62%." src="images/correction-models-light.svg">
+  <img alt="Recommended correction models compared. Share of dictations fully right on 455 drafts, then median seconds after stop on November 29: GPT-6.2 Sol through ChatGPT subscription 89%, 1.2 s; GPT-6.1 Terra through ChatGPT subscription 88%, 1.0 s; Sonnet 5.5 through Claude subscription 87%, 0.8 s; DeepSeek V4.1 Flash through OpenRouter CoreWeave 86%, 0.9 s; DeepSeek V4.1 Flash through OpenRouter Together 84%, 0.8 s; no correction 62%." src="images/correction-models-light.svg">
 </picture>
 
 ### Accuracy
 
-All 455 drafts per model. Claude subscription rows run through Claude Code,
-the Codex rows through Codex on October 21 with the same prompt, and all others
-through pi. Errors are corrections that failed or timed out, which deliver the
-uncorrected draft.
+All 455 drafts of the five-backend comparison set per model, with the same
+system prompt. Claude subscription rows run through Claude Code, Codex rows
+through Codex, and all others through pi. Errors are corrections that failed or
+timed out, which deliver the uncorrected draft.
 
 | Model | Access | Reasoning | Fully right | WER | Instructions right | Invented instructions | Broke a right draft | Errors |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | No correction | | | 62% | 8.0% | 67% | 19 | | |
+| GPT-6.2 Sol | ChatGPT subscription, Fast | low | 89% | 2.2% | 99% | 1 | 1 | 0 |
+| GPT-6.1 Terra | ChatGPT subscription, standard | low | 88% | 2.4% | 100% | 0 | 0 | 0 |
+| GPT-6.1 Terra | ChatGPT subscription, Fast | low | 88% | 2.4% | 99% | 0 | 1 | 0 |
 | Sonnet 5.5 | Claude subscription | low | 87% | 2.7% | 98% | 0 | 0 | 0 |
 | Opus 5.5 | Claude subscription | low | 87% | 2.6% | 100% | 1 | 0 | 0 |
-| GPT-6.1 Sol | ChatGPT subscription | low | 87% | 2.5% | 100% | 0 | 0 | 0 |
-| GPT-6.1 Sol | ChatGPT subscription, Codex | low | 86% | 2.8% | 100% | 0 | 0 | 0 |
+| GPT-6.1 Terra | ChatGPT subscription, standard | medium | 88% | 2.5% | 100% | 0 | 0 | 0 |
+| GPT-6.1 Terra | ChatGPT subscription, Fast | medium | 87% | 2.6% | 100% | 0 | 0 | 0 |
 | DeepSeek V4.1 Flash | OpenRouter API, CoreWeave | low | 86% | 2.9% | 99% | 1 | 1 | 2 |
 | Opus 5.5 | Anthropic API | low | 86% | 2.7% | 98% | 1 | 0 | 0 |
 | Sonnet 5.5 | Anthropic API | low | 85% | 2.7% | 94% | 0 | 0 | 0 |
@@ -132,35 +143,62 @@ uncorrected draft.
 | Haiku 5.5 | Anthropic API | medium | 78% | 4.2% | 81% | 10 | 2 | 0 |
 | Haiku 5.5 | Anthropic API | low | 77% | 4.1% | 79% | 10 | 3 | 0 |
 
-- Codex and pi ran GPT-6.1 Sol with the same prompt and the Fast tier. Codex
-  got 2 dictations right that pi got wrong, and 6 the other way round, within
-  noise. It was a little more conservative, leaving "shift plus insert"
-  unconverted three times.
-- GPT-6 Luna at medium scored the same through Codex as through pi, 82%: 9
-  dictations better and 12 worse. Through Codex, 4 of its 274 corrections, and
-  7 of the 455 drafts they cover, timed out after Codex accepted the prompt and
-  then sent nothing; pi had none. Codex ran Luna one correction at a time,
-  because several Luna turns at once on one app server stalled far more often,
-  which Sol did not.
-- Claude Code scored slightly above pi for the same Anthropic model, mostly on
-  spoken instructions. Claude Code adds about 2,000 tokens of its own context to
-  each request.
-- Grok 4.7's 27 errors were mostly timeouts while six corrections ran at once;
-  in the one-at-a-time speed test below it had none, but the slowest tail.
-- Medium reasoning did not help Haiku 5.5. In an earlier run with the previous
-  prompt, high reasoning did not help Haiku or DeepSeek either, while GPT-6
-  Luna rose from 77% at low to 84% at medium, still below the top models.
-- Gemini 3.8 Flash, tried only on the `qwen-local` drafts through Vercel AI
-  Gateway, reached 87% with reasoning `low` and 84% with `medium`, but Vercel
-  reported no prompt caching, which made it $2.64 per 1,000 dictations.
+- **GPT-6.1 Terra** scored 88% fully right (2.4% WER) at low reasoning, both on
+  standard and Fast, with zero errors. Medium reasoning did not improve it.
+- **GPT-6.2 Sol** scored the highest accuracy of any model measured on the
+  455-draft set (88.8% fully right, 2.21% WER, zero errors).
+- **Gemini 4 Neon** was tested on the 91 `qwen-local` drafts at low reasoning
+  through OpenCode, where it tied GPT-6.2 Sol on WER (1.84%, 90.1% fully right,
+  100% instructions, zero errors) and clearly beat Gemini 3.8 Flash (2.49% WER,
+  86.8% fully right). However, it always runs reasoning (~132 to 157 tokens),
+  missed Gemini's 2,048-token implicit cache minimum on every call, took 2.9 to
+  3.1 seconds median, and cost $12.60 to $13.00 per 1,000 dictations, making it
+  too slow and expensive for dictation.
+- **Gemini 3.8 Flash**, also tested on the 91 `qwen-local` drafts through
+  Vercel AI Gateway, reached 87% with reasoning `low` and 84% with `medium`,
+  with no prompt caching ($2.64 per 1,000 dictations).
+- **Codex vs pi**: measured earlier on GPT-6.1 Sol, Codex scored within noise
+  of pi (86% against 87%) with the same prompt and Fast tier. GPT-6 Luna at
+  medium scored the same through Codex as through pi, 82%, though 4 of 274
+  corrections timed out on Codex where pi had none.
+- **Claude Code** scored slightly above pi for the same Anthropic model, mostly
+  on spoken instructions. Claude Code adds about 2,000 tokens of its own
+  context to each request.
+- **Grok 4.7** had 27 timeouts while six corrections ran at once. In the
+  one-at-a-time speed test it had none, with the slowest tail.
+- **Haiku 5.5** acted on 10 instructions nobody said, and medium or high
+  reasoning did not fix it.
 
 ### Speed and price
 
-30 drafts per model, one at a time, with all models running side by side on
-October 9 at 16:20 CEST, and no errors. *Median* and the percentiles are the
-time from stop to the corrected text. *Startup* is the engine's start and
-warm-up, which overlap your speech and only add to the wait for shorter
-dictations.
+**Current S-tier cohort (November 29, 2026 at 08:15 CET):** 30 drafts per
+model, one at a time, all seven models running side by side with zero errors
+and zero timeouts. *Median* and the percentiles are the time from stop to the
+corrected text. *Startup* is the engine's start and warm-up, which overlap your
+speech and only add to the wait for very short dictations.
+
+| Model | Access | Median | 90th percentile | Slowest | Startup | API price per 1,000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| DeepSeek V4.1 Flash | OpenRouter, Together | 0.78 s | 1.37 s | 3.86 s | 0.93 s | $0.26 |
+| Sonnet 5.5 | Claude subscription | 0.82 s | 1.00 s | 1.32 s | 0.97 s | In the plan |
+| DeepSeek V4.1 Flash | TensorX EU, `high` | 0.85 s | 3.43 s | 13.98 s | 0.96 s | $0.82 |
+| DeepSeek V4.1 Flash | OpenRouter, CoreWeave | 0.94 s | 1.29 s | 1.85 s | 0.97 s | $0.15 |
+| GPT-6.1 Terra | ChatGPT subscription, Fast | 0.95 s | 1.25 s | 2.72 s | 1.38 s | In the plan |
+| GPT-6.2 Sol | ChatGPT subscription, Fast | 1.22 s | 1.55 s | 3.80 s | 1.62 s | In the plan |
+| Gemini 4 Neon | OpenCode API | 3.13 s | 5.02 s | 5.88 s | 2.11 s | $13.00 |
+
+In an earlier two-round A/B test on November 18, OpenAI's Fast tier cut GPT-6.2
+Sol's median from 1.81 to 1.89 s (standard) down to 1.47 to 1.51 s (Fast),
+about 20% faster with a tighter tail. On OpenRouter, CoreWeave's FP8 endpoint
+priced at $0.13 / $0.59 / $0.002 per million tokens brought DeepSeek V4.1 Flash
+down to $0.15 per 1,000 dictations with a 1.29-second 90th percentile. TensorX
+gives EU-only DeepSeek inference with a fast 0.85-second median, though because
+it only offers `high` and `max` reasoning its 90th-percentile tail is longer.
+
+**Historical full comparison (October 9, 2026 at 16:20 CEST):** 30 drafts per
+model, one at a time, all models side by side, with zero errors. Time-of-day
+load shifts raw medians between dates, so compare models within the same
+cohort:
 
 | Model | Access | Median | 90th percentile | Slowest | Startup | API price per 1,000 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -172,7 +210,6 @@ dictations.
 | Opus 5.5 | Anthropic API | 1.95 s | 4.36 s | 5.61 s | 1.91 s | $3.07 |
 | Opus 5.5 | Claude subscription | 2.02 s | 3.06 s | 5.62 s | 2.16 s | In the plan |
 | Grok 4.5 | xAI subscription | 2.10 s | 3.47 s | 5.53 s | 1.17 s | In the plan |
-| GPT-6.1 Sol | ChatGPT subscription | 2.26 s | 3.86 s | 6.18 s | 2.69 s | In the plan |
 | Grok 4.7 | xAI subscription | 2.96 s | 7.47 s | 9.80 s | 1.62 s | In the plan |
 | GPT-6 Luna | ChatGPT subscription | 3.58 s | 5.58 s | 7.32 s | 4.98 s | In the plan |
 

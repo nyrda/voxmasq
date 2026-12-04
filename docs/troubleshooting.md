@@ -81,11 +81,11 @@ a restart. A download that stopped resumes when run again. Other failures:
 
 ## Missing PipeWire tools
 
-`checks."pw-record"` or `checks."pw-dump"` is null. The Nix package puts those
-tools on its `PATH`. If you ran `voxmasq` outside the profile (custom
+`checks."pw-record"` or `checks."pw-dump"` is null. The AppImage and Nix
+packages bundle those tools. If you ran `voxmasq` outside a Nix profile (custom
 `ExecStart`, `nix run` without the wrapper, minimal `PATH` in bindings), use
-the installed profile binary, usually `~/.nix-profile/bin/voxmasq`. Other
-installs need PipeWire's tools from the distribution, `pipewire` on Arch.
+the installed profile binary, usually `~/.nix-profile/bin/voxmasq`. AUR and
+source installs need PipeWire's tools from the distribution, `pipewire` on Arch.
 
 ## No supported GPU for qwen-local
 
@@ -123,9 +123,19 @@ session socket exist, and check the socket path
 or `voxmasq demo` to verify recognition without Keymasq.
 
 `checks."wl-copy"` false or `Clipboard copy failed` means `wl-copy` is missing
-or cannot reach the compositor. Only pasting with correction on uses it. The package puts it on `PATH`; the service
-also needs `WAYLAND_DISPLAY` in its environment. See
-[overlay not showing](#overlay-not-showing) for importing it.
+or cannot reach the compositor. Only pasting with correction on uses it. The
+AppImage and Nix packages bundle `wl-copy`, and AUR/source installs need
+`wl-clipboard`. The service also needs `WAYLAND_DISPLAY` in its environment.
+See [overlay not showing](#overlay-not-showing) for importing it.
+
+## Push-to-talk key not captured
+
+`voxmasq push-to-talk set` and the settings app capture inputs through Keymasq,
+which only reports devices and buttons configured in its hardware files. If a
+key, mouse button, or controller button is not recognized during capture, open
+Keymasq and add the device or input first with **Add New Device** or
+**Add Inputs**, then try again. Combinations and scroll wheel events are not
+accepted as push-to-talk inputs.
 
 ## Paste does nothing in an application
 
@@ -196,8 +206,8 @@ Finishing instead.
   at login, then restart the service.
 - `checks.overlay` is false: `voxmasq-overlay` is not in `lib/voxmasq` under
   Voxmasq's prefix or on `PATH`, or `VOXMASQ_OVERLAY` names a missing program.
-  Install it as in [from source](../README.md#from-source), or use the Nix
-  package, which brings its own.
+  Install it as in [from source](../README.md#from-source), or use the
+  AppImage, AUR, or Nix package, which bring their own.
 - The service log says `voxmasq-overlay: no font`: Inter is neither beside the
   program nor found through fontconfig, and fontconfig finds no sans-serif
   font. Install Inter, `inter-font` on Arch, or `fontconfig` and any font.
@@ -209,6 +219,18 @@ Finishing instead.
 When the overlay fails to start or exits with an error once, the daemon stops
 trying until it restarts or the overlay settings change, and logs
 `Voxmasq: overlay failed; notifications take over`.
+
+## AppImage
+
+- **Will not start without FUSE:** Run it once with
+  `APPIMAGE_EXTRACT_AND_RUN=1 ./Voxmasq-*-x86_64.AppImage` or
+  `APPIMAGE_EXTRACT_AND_RUN=1 ./Voxmasq-*-x86_64.AppImage --install`. Once
+  installed, the unpacked runtime in `~/.local/share/voxmasq/runtime` does not
+  need FUSE.
+- **`voxmasq: command not found` after install:** Add `~/.local/bin` to your
+  shell's `PATH`.
+- **Update check or `--self-update` fails:** Updating needs `gpg` and either
+  `curl` or `wget` on the host.
 
 ## Busy, finishing, or demo lock
 

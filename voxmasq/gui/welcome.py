@@ -351,7 +351,7 @@ class PushStep(Gtk.Box):
         elsewhere = [b for b in store.bindings if b.enabled and b.profile != "Voxmasq"]
         self.capture.set_visible(reachable and not changed)
         if not reachable:
-            self.message.set_label(strings.KEYMASQ_MISSING + " " + strings.KEYMASQ_MISSING_DETAIL)
+            self.message.set_label(f"{strings.KEYMASQ_MISSING}. {strings.KEYMASQ_MISSING_DETAIL}")
         elif changed:
             self.message.set_label(strings.PTT_CHANGED_BY_USER)
         elif elsewhere and ours is None:

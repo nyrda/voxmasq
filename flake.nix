@@ -244,10 +244,12 @@
                 cp ${./CHANGELOG.md} CHANGELOG.md
                 # The settings app's links into the docs are checked against them.
                 cp -r ${./docs} docs
-                mkdir -p packaging native/llama.cpp
+                mkdir -p packaging native/llama.cpp native/overlay
                 cp -r ${./packaging/systemd} packaging/systemd
                 cp -r ${./packaging/aur} packaging/aur
+                cp -r ${./packaging/desktop} packaging/desktop
                 cp ${./native/llama.cpp/source.json} native/llama.cpp/source.json
+                cp ${./native/overlay/Cargo.toml} native/overlay/Cargo.toml
                 chmod -R u+w voxmasq tests packaging native
                 ruff check voxmasq tests
                 PYTHONPATH=$PWD pytest -q tests

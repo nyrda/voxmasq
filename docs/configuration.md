@@ -189,8 +189,9 @@ margin = 48 # pixels from the screen edge
 
 The overlay is a small native `voxmasq-overlay` process that runs only while
 a recording is on screen: it starts with the recording and exits once the
-result has faded out. It draws its text in Inter, which the Nix packages
-include and other installs take from the system's Inter package. It needs a
+result has faded out. It draws its text in Inter, which the Nix packages and
+the AppImage include beside the binary. Other installs use the system's Inter
+package or fall back to fontconfig's default sans-serif font. It needs a
 compositor with wlr-layer-shell, such as Hyprland, Sway, niri, or KDE. GNOME
 does not support it. On Hyprland, add `layerrule = blur, voxmasq` for a
 blurred background. Preview it without recording with `voxmasq overlay`. If

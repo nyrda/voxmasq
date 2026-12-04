@@ -25,20 +25,23 @@ text is pasted once:
 ## Why the correction pass
 
 In a benchmark of 90 dictations in English and German, much of it technical,
-the correction pass:
+the correction pass with GPT-6.1 Terra (the default):
 
-- cut the word error rate from 8.0% to 2.5%, and brought every speech backend
-  to between 2.1% and 3.0%;
-- raised the share of dictations that came out fully right from 62% to 87%;
-- acted on every [spoken instruction](#instructions) correctly, against
-  67% for exact phrase matching;
-- took a median of 0.8 to 2.3 seconds after you stop, depending on the model;
-- cost nothing extra with a ChatGPT or Claude subscription, or about $0.30 per
-  1,000 dictations through an API.
+- cut the word error rate across all six active speech backends from 6.7% to
+  2.3% (1.5% to 3.0% per backend)
+- raised the share of dictations that came out fully right from 67% to 88%
+  (and from 62% to 84 to 89% on the five-backend model comparison set)
+- acted on 98 to 100% of [spoken instructions](#instructions) correctly across
+  the S-tier models, against 67% for exact phrase matching
+- took a median of 0.8 to 1.2 seconds after you stop with the recommended
+  models
+- cost nothing extra with a ChatGPT or Claude subscription, or $0.15 to $0.26
+  per 1,000 dictations with open-weight DeepSeek V4.1 Flash through OpenRouter
+  (or $0.82 through EU-only TensorX)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.1%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.2%, 2.5%, 2.5%, 2.8%, and 2.1%." src="docs/images/correction-backends-light.svg">
+  <img alt="Word error rate by backend with GPT-6.1 Terra correction. Uncorrected drafts: qwen-local 6.1%, vercel-api with MAI-Transcribe-2 5.5%, openai-api with GPT Live Transcribe 5.6%, inworld-api with hints 6.2%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%. After correction: 2.0%, 2.0%, 2.6%, 1.5%, 2.8%, and 3.0%." src="docs/images/correction-backends-light.svg">
 </picture>
 
 The model sends back edits to the draft, not a new text. Edits that do not
@@ -131,12 +134,12 @@ provider; `qwen-local` is free and keeps audio on your machine.
 
 | Tier | Backend | Use it when |
 | --- | --- | --- |
-| **S** | `qwen-local` | You have a GPU with a Vulkan driver. Free and local, takes your vocabulary as spelling hints, 30 languages |
-| **S** | `vercel-api`, MAI-Transcribe-2 | You want the best. The most accurate draft without any hints, the best result after correction, and the text is ready 0.4 s after you stop. Vercel lists no price for it yet |
-| **S** | `openai-api`, GPT Live Transcribe | You have ChatGPT Pro or Business. A draft level with MAI's, spells your vocabulary best of all backends, and the text is ready 0.8 s after you stop. $1.02 per hour, covered by the API credits these plans include |
-| **A** | `muse-api` | You want it cheap and quick. A weak draft, but tied for best after correction, ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
-| **A** | `inworld-api` | You dictate many names. It takes your vocabulary as hints, at $0.10 to $0.15 per hour, but waits about 2.3 s after you stop |
-| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms second best of all backends, but after correction it is no better than the others, waits about 2 s after you stop, and costs $0.48 per hour, $0.53 on the EU endpoint |
+| **S** | `qwen-local` | You have a GPU with a Vulkan driver. Free and local, takes your vocabulary as spelling hints, 2.0% WER after correction, 30 languages |
+| **S** | `vercel-api`, MAI-Transcribe-2 | You want the best balance of draft quality and speed. 5.5% draft WER without hints, 2.0% after correction, ready 0.4 s after you stop. Vercel lists no price for it yet |
+| **S** | `openai-api`, GPT Live Transcribe | You have ChatGPT Pro or Business. Draft level with MAI's, spells your vocabulary best of all backends (36 of 37), 2.6% WER after correction (2.2% with GPT-6.2 Sol), ready 0.8 s after you stop. $1.02 per hour, covered by the API credits these plans include |
+| **A** | `inworld-api` | You want the lowest error rate at low cost and do not mind a ~2 s wait. Takes your vocabulary as hints and reached 1.5% WER after correction (1.3% with GPT-6.2 Sol) at $0.10 to $0.15 per hour, waiting 2.3 s after you stop |
+| **A** | `muse-api` | You want it cheap and quick. Weakest draft, reaches 3.0% WER after correction (2.7% with GPT-6.2 Sol), ready 0.2 s after you stop, $0.18 per hour, with free credit for new accounts |
+| **A** | `voxtral-api` | You want an EU endpoint, or dictate with correction off. Realtime 3 takes your vocabulary as context bias and spells your terms second best of all backends, reaches 2.8% WER after correction, waits about 2 s after you stop, and costs $0.48 per hour, $0.53 on the EU endpoint |
 | **B** | `qwen-local`, 0.6B on the CPU | You have no fitting GPU and want it local. Ready 0.7 s after you stop on an 8-core desktop CPU, with twice the word errors after correction |
 
 Whisper, Parakeet, and other models were tested too and rank C or D: most
@@ -154,9 +157,19 @@ and for access, pricing, languages, and privacy.
 | For `qwen-local` without a GPU: the small model on the CPU | Runs Qwen3-ASR 0.6B on the CPU with about 1.5 GB RAM. Kept up with speech on an 8-core Ryzen 7 5800X3D |
 | For `qwen-local`: 1.2 to 2.8 GB of disk space | For the model, which Voxmasq downloads on first run |
 | For `#qwen-cuda`: an NVIDIA GPU, Turing or newer | NVIDIA driver, about 3 GiB VRAM. Experimental, untested on NVIDIA hardware |
-| [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | To paste or type into apps and for the hotkey |
-| pi, Claude Code, or Codex, logged in | For the correction pass; see [choose a model](#choose-a-correction-model). Not packaged |
+| [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer | Push-to-talk across devices, per-app profiles, and tracked paste, typing, and macros |
+| pi, Claude Code, or Codex, logged in | For the correction pass. See [choose a model](#choose-a-correction-model). Not packaged |
 | A compositor with wlr-layer-shell | Optional, for the overlay: Hyprland, Sway, niri, or KDE. GNOME does not support it |
+
+### Why Keymasq
+
+Wayland has no portable protocol for press-and-release push-to-talk across
+keyboards, mouse side buttons, and game controllers, and compositor keybinds do
+not provide per-application profiles or tracked cross-compositor text
+injection. Keymasq works at the evdev layer below the compositor, so Voxmasq
+gets interactive "press the key you want" setup, per-app dictation overrides
+(`--with`), and tracked, ordered paste, Unicode typing, and macro playback in
+one place. See [Keymasq connection](docs/keymasq.md).
 
 ## Install
 
@@ -195,8 +208,8 @@ wrote for another installation at that command, and installs and starts the
 does not have it. Afterwards the downloaded file can go.
 
 The settings app checks for a new release once a day and offers it on Home,
-with its release notes. Updates are signed, and checked before anything
-changes. The same in a terminal:
+with its release notes. Updates are signed and checked before anything
+changes, using `gpg` and `curl` (or `wget`) on the host. The same in a terminal:
 
 ```sh
 voxmasq --check-update    # show whether a newer release is out
@@ -234,7 +247,8 @@ the settings app or `voxmasq setup` downloads one on first run, see
 [first run](#first-run).
 
 On NixOS or Home Manager, import the flake's module and set
-`services.voxmasq.enable = true` instead. See
+`services.voxmasq.enable = true` instead. With a Nix profile install, start the
+service from the settings app's first run or run `voxmasq service install`. See
 [NixOS and Home Manager](docs/cli.md#nixos-and-home-manager).
 
 To try Voxmasq without installing, run
@@ -271,7 +285,7 @@ dependencies, shown with their Arch Linux package names:
 
 | For | Needs |
 | --- | --- |
-| Running | Python 3.13 or newer, `python-websockets`, `python-tomlkit`, `pipewire` for `pw-record` and `pw-dump`, `wl-clipboard`, `libnotify` |
+| Running | Python 3.13 or newer, `python-websockets`, `python-tomlkit`, `pipewire` for `pw-record` and `pw-dump`, `wl-clipboard`, `libnotify`, and [Keymasq](https://github.com/nyrda/keymasq) 0.20.0 or newer |
 | The overlay | `fontconfig`, and optionally `inter-font`. It links only `glibc`, and loads `libfontconfig.so.1` when needed. It needs no GTK, `libwayland-client`, or `libxkbcommon` |
 | The settings app | `python-gobject`, `gtk4`, `libadwaita` |
 | `qwen-local` | `vulkan-icd-loader` and your GPU's Vulkan driver, such as `vulkan-radeon` |
@@ -319,7 +333,10 @@ correction, instructions, vocabulary, and how the text goes in. Transcription
 shows the microphone's level as you speak, names the model of every choice,
 and links each provider to its console and to its section in these docs.
 
-![The settings app's Home page](docs/images/settings-home-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-home-dark.png">
+  <img alt="The settings app's Home page showing status rows and Try it" src="docs/images/settings-home-light.png">
+</picture>
 
 The same steps work in the terminal:
 
@@ -352,39 +369,39 @@ stdout.
 
 ## Choose a correction model
 
-The correction pass runs through [pi](https://github.com/badlogic/pi-mono) or
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code), using a login
-you already have. The S tier is within noise on accuracy, so pick by access
-and speed:
+The correction pass runs through [pi](https://github.com/badlogic/pi-mono),
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code), or
+[Codex](https://developers.openai.com/codex/cli), using a login you already
+have. Dictation needs a model that is both fast and reliable. The S-tier models
+below are within noise on accuracy and ran in a median 0.8 to 1.2 seconds side
+by side, so pick by access and price:
 
 | Tier | Model | Access | Fully right | Median wait |
 | --- | --- | --- | --- | --- |
-| **S** | GPT-6.1 Sol | ChatGPT subscription through pi | 87% | 2.3 s |
-| **S** | Sonnet 5.5 | Claude subscription through Claude Code, or Anthropic API through pi | 85 to 87% | 1.5 s |
-| **S** | Opus 5.5 | Same as Sonnet; as accurate, but slower and dearer | 86 to 87% | 2.0 s |
-| **S** | DeepSeek V4.1 Flash | OpenRouter API through pi, about $0.30 per 1,000 dictations | 84 to 86% | 0.8 to 1.1 s |
-| **A** | Grok 4.5 | xAI subscription through pi | 85% | 2.1 s |
+| **S** | GPT-6.1 Terra (default) | ChatGPT subscription through pi or Codex (Fast tier) | 88% | 1.0 s |
+| **S** | GPT-6.2 Sol | ChatGPT subscription through pi or Codex (Fast tier) | 89% | 1.2 s |
+| **S** | Sonnet 5.5 | Claude subscription through Claude Code, or Anthropic API through pi | 85 to 87% | 0.8 s |
+| **S** | DeepSeek V4.1 Flash | OpenRouter API through pi ($0.15 to $0.26 per 1,000), or TensorX EU ($0.82 per 1,000) | 84 to 86% | 0.8 to 0.9 s |
+| **A** | Opus 5.5 | Claude subscription or Anthropic API (slower, very reliable) | 86 to 87% | 2.0 s |
 
-The default is GPT-6.1 Terra through pi, which needs only `pi` logged in with
-the `openai-codex` provider. It has not been through the benchmark, so it has
-no row above: in daily use it is nearly as accurate as Sol and faster. To use
-Claude Code, which defaults to Sonnet 5.5:
+The default is GPT-6.1 Terra through pi (`openai-codex/gpt-6.1-terra`), which
+needs only `pi` logged in with the `openai-codex` provider. To use Claude Code
+(which defaults to Sonnet 5.5) or Codex instead:
 
 ```sh
 voxmasq correction set --engine claude
+voxmasq correction set --engine codex
 ```
 
-With a ChatGPT subscription you can also use Codex, `--engine codex`, which
-runs GPT-6.1 Terra on the Fast tier. `--speed ultrafast` is faster still with
-GPT-6.1 Sol, on plans that offer it or through pi with an OpenAI API key.
-`voxmasq correction show` prints the settings in use.
+`voxmasq correction show` prints the settings in use, and
+`voxmasq correction models` lists what your installed engine offers.
 
 Test it with `voxmasq correct "the draft I want to check"`. Without an engine,
 dictation still works and pastes the uncorrected draft. See
-[the correction pass](docs/correction.md#choose-a-model) for the B to D tiers,
-such as Haiku 5.5, which acts on instructions you never said, and
-[setup](docs/correction.md#set-it-up) for each login, including OpenRouter
-routing to providers that retain no data.
+[the correction pass](docs/correction.md#choose-a-model) for all tested models
+including Gemini 4 Neon, Opus 5.5, and lower tiers, and
+[setup](docs/correction.md#set-it-up) for each login, including OpenRouter ZDR
+and EU-only TensorX routing.
 
 ## Dictate into applications
 

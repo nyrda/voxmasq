@@ -47,7 +47,7 @@ add keys work with live typing too, see
 | --- | --- |
 | translate to English, guten Morgen zusammen, wie geht es euch heute | good morning everyone, how are you today? |
 | clean up, so I was, um, thinking that we we could maybe fix the the bug tomorrow, if that's, like, okay | I was thinking that we could maybe fix the bug tomorrow, if that's okay. |
-| path home daniel dev hyprmasq | /home/daniel/dev/hyprmasq |
+| path home anna projects voxmasq | /home/anna/projects/voxmasq |
 | address httpx.com home | https://x.com/home |
 
 These are real results through Codex with GPT-6.1 Sol. Instructions combine,

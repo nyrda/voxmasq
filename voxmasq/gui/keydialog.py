@@ -45,7 +45,7 @@ class ProviderIntro(Gtk.Box):
             wrap=True,
             xalign=0,
         )
-        about.add_css_class("dim-label")
+        about.add_css_class("muted-copy")
         about.connect("activate-link", self._open)
         self.append(about)
         site = urllib.parse.urlsplit(spec.console).netloc
@@ -168,6 +168,7 @@ class KeyDialog(Adw.Dialog):
         header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
         header.pack_start(widgets.button(strings.CANCEL, self.close))
         self.save = widgets.button(strings.KEY_CHECK, self._save, style="suggested-action")
+        self.save.set_sensitive(False)
         header.pack_end(self.save)
         view.add_top_bar(header)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -175,6 +176,7 @@ class KeyDialog(Adw.Dialog):
             getattr(box, f"set_margin_{side}")(18)
         box.append(ProviderIntro(backend, store))
         self.form = KeyForm(backend, store.config)
+        self.form.entry.connect("changed", lambda *_: self._update_save())
         self.form.entry.connect("entry-activated", lambda *_: self._save())
         box.append(self.form)
         scrolled = Gtk.ScrolledWindow(
@@ -186,8 +188,11 @@ class KeyDialog(Adw.Dialog):
         self.set_focus(self.form.entry)
         self.connect("closed", self._closed)
 
+    def _update_save(self):
+        self.save.set_sensitive(self.task is None and bool(self.form.key().strip()))
+
     def _save(self):
-        if self.task is not None:
+        if self.task is not None or not self.form.key().strip():
             return
         self.save.set_sensitive(False)
 
@@ -196,7 +201,7 @@ class KeyDialog(Adw.Dialog):
                 error = await self.form.check_and_save(self.store, select=self.select)
             finally:
                 self.task = None
-                self.save.set_sensitive(True)
+                self._update_save()
             if error is None:
                 self.saved = True
                 provider = BACKENDS[self.backend].provider

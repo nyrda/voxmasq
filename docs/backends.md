@@ -4,8 +4,9 @@
 
 The tiers rank how well each backend serves dictation with the correction
 pass on, from the [benchmark](benchmarks.md) of 91 recordings. After
-correction, every S- and A-tier backend lands between 2.1% and 3.0% word error
-rate, so the draft matters less than speed, price, and your hardware.
+correction with GPT-6.1 Terra (the default), every active backend lands between
+1.5% and 3.0% word error rate, so the draft matters less than speed, price, and
+your hardware.
 
 ### Hosted
 
@@ -14,49 +15,50 @@ upload audio while you dictate.
 
 | Tier | Backend | Draft WER | Corrected | Ready after stop | Price per hour | Use it when |
 | --- | --- | --- | --- | --- | --- | --- |
-| **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.1% | 0.38 s | Not listed | You want the best result |
-| **S** | `openai-api`, GPT Live Transcribe | 5.6% with keywords | Not measured | 0.80 s | $1.02, covered by ChatGPT Pro credits | You have ChatGPT Pro or Business, or dictate many of your own names |
-| **A** | `muse-api` | 10.1% | 2.5% | 0.19 s | $0.18 | You want it cheap and quick |
-| **A** | `inworld-api` | 6.2% with hints | 2.8% | 2.3 s | $0.10 to $0.15 | You dictate many of your own names |
-| **A** | `voxtral-api` | 6.4% with context bias | 2.5% | 1.8 to 2.1 s | $0.48, $0.53 in the EU | You want an EU endpoint, or dictate with correction off |
+| **S** | `vercel-api`, MAI-Transcribe-2 | 5.5% | 2.0% | 0.38 s | Not listed | You want the best balance of draft quality and speed |
+| **S** | `openai-api`, GPT Live Transcribe | 5.6% with keywords | 2.6% | 0.80 s | $1.02, covered by ChatGPT Pro credits | You have ChatGPT Pro or Business, or dictate many of your own names |
+| **A** | `inworld-api` | 6.2% with hints | 1.5% | 2.3 s | $0.10 to $0.15 | You want the highest corrected accuracy at low cost and do not mind a ~2 s wait |
+| **A** | `muse-api` | 10.1% | 3.0% | 0.19 s | $0.18 | You want it cheap and quick |
+| **A** | `voxtral-api` | 6.4% with context bias | 2.8% | 1.8 to 2.1 s | $0.48, $0.53 in the EU | You want an EU endpoint, or dictate with correction off |
 
-Inworld's corrected figure comes from before its vocabulary hints. Mistral's
-figures are Voxtral Mini Transcribe Realtime 3 with the benchmark vocabulary as
-context bias, measured on October 20 and corrected like the others. OpenAI's
-figures are GPT Live Transcribe with the benchmark vocabulary as keywords,
-measured on October 31 without correction.
+Corrected figures come from GPT-6.1 Terra (low reasoning, Fast tier) on the
+same 91 recordings. With GPT-6.2 Sol, the six backends land between 1.3% and
+2.7% WER. Mistral's figures are Voxtral Mini Transcribe Realtime 3 with the
+benchmark vocabulary as context bias, Inworld's use its key-term hints, and
+OpenAI's use keywords.
 
 - **MAI-Transcribe-2** has the most accurate draft of any backend without any
-  hints and the best result after correction. It spells your own terms less
-  often (19 of 37 in the benchmark) because it takes no hints, but the
-  correction pass fixes most of those. Vercel's catalog lists no price for it;
-  check before relying on it.
+  hints and reaches 2.0% WER (90% fully right) after correction, ready 0.38 s
+  after you stop. It spells your own terms less often (19 of 37 in the
+  benchmark) because it takes no hints, and the correction pass fixes most of
+  those. Vercel's catalog lists no price for it, so check before relying on it.
 - **GPT Live Transcribe** has a draft level with MAI's, 5.6% against 5.5%, and
-  the most fully right drafts, tied with `qwen-local`. It takes your
-  vocabulary as keywords and spells your terms best of all backends (36 of
-  37), and recordings with a term come out as accurate as those without. Its
-  text is ready 0.8 seconds after you stop. At $1.02 per hour it is the most
-  expensive hosted backend, but the API credits included with ChatGPT Pro and
-  Business plans cover it. Its corrected figures are not measured yet.
-- **Muse** has the weakest draft, but correction brings it level with the
-  best, and its text is ready fastest. Meta bills audio at $0.18 per hour,
-  and new accounts start with free credit, $20 at launch, which is over 100
-  hours of dictation. See Meta's
+  spells your terms best of all backends (36 of 37), so recordings with a term
+  come out as accurate as those without. After correction it reaches 2.6% WER
+  with GPT-6.1 Terra and 2.2% with GPT-6.2 Sol, and its text is ready 0.8
+  seconds after you stop. At $1.02 per hour it is the most expensive hosted
+  backend, though the API credits included with ChatGPT Pro and Business plans
+  cover it.
+- **Inworld** takes your vocabulary as hints and spells 27 of 37 terms right at
+  the lowest price ($0.10 to $0.15 per hour). With hints enabled, it achieved
+  the best corrected accuracy of any backend in the benchmark (1.5% WER and 93%
+  fully right with Terra, 1.3% and 96% with GPT-6.2 Sol). Its main drawback is
+  waiting about 2.3 seconds after you stop for its stream to close.
+- **Muse** has the weakest draft, and correction brings it down to 3.0% WER
+  (2.7% with GPT-6.2 Sol) while delivering its text fastest (0.19 s after
+  stop). Meta bills audio at $0.18 per hour, and new accounts start with free
+  credit, $20 at launch, which is over 100 hours of dictation. See Meta's
   [pricing](https://dev.meta.ai/docs/pricing-rate-limits).
-- **Inworld** takes your vocabulary as hints and spells your terms third
-  best among the hosted backends (27 of 37), after OpenAI and Mistral, at the
-  lowest price. Its overall accuracy on recordings with a term is level with MAI. It waits about 2.3
-  seconds after you stop for its stream to close.
 - **Mistral** takes your vocabulary as context bias and spells your terms
-  second best of all backends (35 of 37), after GPT Live Transcribe, so its draft alone is as good as
-  `qwen-local`'s and MAI's. After correction that lead is gone, and it lands
-  level with Muse and Inworld, within noise: the correction pass fixes term
-  spellings anyway, and Realtime 3's remaining mistakes are real words, such
-  as "rewrites" for "revises", that read as plausible. It is also the most
-  expensive and waits about 2 seconds after you stop. It is the
-  only backend with an EU endpoint (`region = "eu"`), which returned the same
-  transcripts. Use it for EU processing, with correction off, or if you
-  already pay Mistral. See
+  second best of all backends (35 of 37), after GPT Live Transcribe, so its
+  draft alone is as good as `qwen-local`'s and MAI's. After correction that
+  lead disappears (2.8% WER and 84% fully right with Terra): the correction
+  pass fixes term spellings anyway, and Realtime 3's remaining mistakes are
+  real words, such as "rewrites" for "revises", that read as plausible. It
+  waits about 2 seconds after you stop and is the second most expensive hosted
+  backend, though it is the only one with an EU endpoint (`region = "eu"`),
+  which returned the same transcripts. Use it for EU processing, with
+  correction off, or if you already pay Mistral. See
   [benchmarks](benchmarks.md#mistral-realtime-3) and
   [validation](validation.md#mistral-realtime-3-context-bias-october-20-2026).
 
@@ -66,7 +68,7 @@ Free, with audio kept on your machine.
 
 | Tier | Backend | Draft WER | Corrected | Use it when |
 | --- | --- | --- | --- | --- |
-| **S** | `qwen-local` | 6.1% | 2.2% | You have a GPU with a Vulkan driver |
+| **S** | `qwen-local` | 6.1% | 2.0% | You have a GPU with a Vulkan driver |
 | **B** | `qwen-local`, 0.6B on the CPU | 9.7% | 4.5%, with Sonnet 5.5 | You have no fitting GPU and want it local |
 
 `qwen-local` takes your vocabulary as spelling hints and spells 30 of 37

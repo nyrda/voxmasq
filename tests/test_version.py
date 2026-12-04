@@ -1,4 +1,5 @@
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from voxmasq import __version__
@@ -15,3 +16,8 @@ def test_version_matches_project_metadata_and_changelog():
         if line.startswith("## ")
     ]
     assert __version__ in headings
+    overlay = tomllib.loads((ROOT / "native/overlay/Cargo.toml").read_text())["package"]
+    assert overlay["version"] == __version__
+    metainfo = ET.parse(ROOT / "packaging/desktop/tools.keymasq.Voxmasq.metainfo.xml")
+    releases = [el.attrib["version"] for el in metainfo.findall(".//releases/release")]
+    assert __version__ in releases

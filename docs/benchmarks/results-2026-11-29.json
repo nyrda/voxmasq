@@ -1,0 +1,367 @@
+{
+ "date": "2026-11-29",
+ "description": "Additions to results-2026-10-31.json: GPT-6.1 Terra (default) and GPT-6.2 Sol across all six active speech backends (including OpenAI GPT Live Transcribe and Inworld with vocabulary hints) and the five-backend correction set, Gemini 4 Neon on qwen-local drafts, and a synchronized side-by-side speed cohort of S-tier models plus TensorX EU and Gemini 4 Neon on 2026-11-29 08:15 CET. Aggregates only; the recordings are private.",
+ "scoring": "As in results-2026-10-09.json. Same system prompt (SHA-256 prefix 20307baa01330da8). Speed cohort: the same 30 drafts one at a time, all models side by side at 2026-11-29 08:15 CET, with 0 errors and 0 timeouts.",
+ "active_backends_summary": {
+  "recordings": 91,
+  "backends": 6,
+  "runs": 546,
+  "no_correction": {
+   "wer": 6.65,
+   "pass": 67.0,
+   "instructions": 65.8
+  },
+  "gpt_6_1_terra_low_fast": {
+   "wer": 2.32,
+   "pass": 88.1,
+   "instructions": 98.2,
+   "false_instructions": 0,
+   "missed_instructions": 2,
+   "broke_correct_drafts": 1,
+   "errors": 0
+  },
+  "gpt_6_2_sol_low_fast": {
+   "wer": 2.12,
+   "pass": 89.0,
+   "instructions": 98.2,
+   "false_instructions": 0,
+   "missed_instructions": 2,
+   "broke_correct_drafts": 1,
+   "errors": 0
+  }
+ },
+ "active_backends": [
+  {
+   "backend": "qwen-local",
+   "model": "Qwen3-ASR 1.7B, llama.cpp Vulkan",
+   "draft_wer": 6.08,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    30,
+    37
+   ],
+   "after_audio_median_seconds": 0.14,
+   "corrected_wer": 2.03,
+   "corrected_pass": 87.9,
+   "corrected_sol_6_2_wer": 1.93,
+   "corrected_sol_6_2_pass": 89.0
+  },
+  {
+   "backend": "vercel-api",
+   "model": "microsoft/mai-transcribe-2-streaming",
+   "draft_wer": 5.52,
+   "draft_pass": 68.1,
+   "terms_spelled": [
+    19,
+    37
+   ],
+   "after_audio_median_seconds": 0.38,
+   "corrected_wer": 2.03,
+   "corrected_pass": 90.1,
+   "corrected_sol_6_2_wer": 2.21,
+   "corrected_sol_6_2_pass": 90.1
+  },
+  {
+   "backend": "openai-api",
+   "model": "gpt-live-transcribe",
+   "draft_wer": 5.62,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    36,
+    37
+   ],
+   "after_audio_median_seconds": 0.8,
+   "corrected_wer": 2.58,
+   "corrected_pass": 86.8,
+   "corrected_sol_6_2_wer": 2.21,
+   "corrected_sol_6_2_pass": 89.0
+  },
+  {
+   "backend": "inworld-api",
+   "model": "inworld-stt-1, vocabulary hints",
+   "draft_wer": 6.17,
+   "draft_pass": 72.5,
+   "terms_spelled": [
+    27,
+    37
+   ],
+   "after_audio_median_seconds": 2.27,
+   "corrected_wer": 1.47,
+   "corrected_pass": 93.4,
+   "corrected_sol_6_2_wer": 1.29,
+   "corrected_sol_6_2_pass": 95.6
+  },
+  {
+   "backend": "voxtral-api",
+   "model": "voxtral-mini-transcribe-realtime-3, context bias",
+   "draft_wer": 6.35,
+   "draft_pass": 65.9,
+   "terms_spelled": [
+    35,
+    37
+   ],
+   "after_audio_median_seconds": 2.14,
+   "corrected_wer": 2.76,
+   "corrected_pass": 83.5,
+   "corrected_sol_6_2_wer": 2.39,
+   "corrected_sol_6_2_pass": 82.4
+  },
+  {
+   "backend": "muse-api",
+   "model": "muse-voice-transcribe",
+   "draft_wer": 10.13,
+   "draft_pass": 54.9,
+   "terms_spelled": [
+    13,
+    37
+   ],
+   "after_audio_median_seconds": 0.19,
+   "corrected_wer": 3.04,
+   "corrected_pass": 86.8,
+   "corrected_sol_6_2_wer": 2.67,
+   "corrected_sol_6_2_pass": 87.9
+  }
+ ],
+ "correction_models": [
+  {
+   "id": "gpt-6.2-sol/low/fast",
+   "label": "GPT-6.2 Sol",
+   "engine": "pi",
+   "model": "openai-codex/gpt-6.2-sol",
+   "reasoning": "low",
+   "fast": true,
+   "access": "ChatGPT subscription",
+   "date": "2026-11-18",
+   "wer": 2.21,
+   "pass": 88.8,
+   "instructions": 98.9,
+   "false_instructions": 1,
+   "missed_instructions": 1,
+   "broke_correct_drafts": 1,
+   "errors": 0
+  },
+  {
+   "id": "gpt-6.1-terra/low/fast",
+   "label": "GPT-6.1 Terra",
+   "engine": "pi",
+   "model": "openai-codex/gpt-6.1-terra",
+   "reasoning": "low",
+   "fast": true,
+   "access": "ChatGPT subscription",
+   "date": "2026-10-28",
+   "wer": 2.38,
+   "pass": 87.9,
+   "instructions": 98.9,
+   "false_instructions": 0,
+   "missed_instructions": 1,
+   "broke_correct_drafts": 1,
+   "errors": 0
+  },
+  {
+   "id": "gpt-6.1-terra/low",
+   "label": "GPT-6.1 Terra, standard",
+   "engine": "pi",
+   "model": "openai-codex/gpt-6.1-terra",
+   "reasoning": "low",
+   "fast": false,
+   "access": "ChatGPT subscription",
+   "date": "2026-10-28",
+   "wer": 2.36,
+   "pass": 88.4,
+   "instructions": 100.0,
+   "false_instructions": 0,
+   "missed_instructions": 0,
+   "broke_correct_drafts": 0,
+   "errors": 0
+  },
+  {
+   "id": "gpt-6.1-terra/medium/fast",
+   "label": "GPT-6.1 Terra, medium",
+   "engine": "pi",
+   "model": "openai-codex/gpt-6.1-terra",
+   "reasoning": "medium",
+   "fast": true,
+   "access": "ChatGPT subscription",
+   "date": "2026-10-28",
+   "wer": 2.58,
+   "pass": 87.3,
+   "instructions": 100.0,
+   "false_instructions": 0,
+   "missed_instructions": 0,
+   "broke_correct_drafts": 0,
+   "errors": 0
+  },
+  {
+   "id": "gpt-6.1-terra/medium",
+   "label": "GPT-6.1 Terra, medium, standard",
+   "engine": "pi",
+   "model": "openai-codex/gpt-6.1-terra",
+   "reasoning": "medium",
+   "fast": false,
+   "access": "ChatGPT subscription",
+   "date": "2026-10-28",
+   "wer": 2.45,
+   "pass": 87.7,
+   "instructions": 100.0,
+   "false_instructions": 0,
+   "missed_instructions": 0,
+   "broke_correct_drafts": 0,
+   "errors": 0
+  }
+ ],
+ "speed_2026_11_29": {
+  "description": "Synchronized side-by-side speed test on 2026-11-29 08:15 CET: the same 30 drafts one at a time, 0 errors and 0 timeouts. Accuracy fields come from the 455-draft quality set on the current prompt where measured.",
+  "rows": [
+   {
+    "id": "gpt-6.2-sol/low/fast",
+    "label": "GPT-6.2 Sol",
+    "access": "ChatGPT subscription",
+    "pass": 88.8,
+    "wer": 2.21,
+    "median_seconds": 1.224,
+    "p90_seconds": 1.552,
+    "max_seconds": 3.801,
+    "startup_seconds": 1.622,
+    "cost_per_1000": null
+   },
+   {
+    "id": "gpt-6.1-terra/low/fast",
+    "label": "GPT-6.1 Terra",
+    "access": "ChatGPT subscription",
+    "pass": 87.9,
+    "wer": 2.38,
+    "median_seconds": 0.954,
+    "p90_seconds": 1.254,
+    "max_seconds": 2.718,
+    "startup_seconds": 1.384,
+    "cost_per_1000": null
+   },
+   {
+    "id": "sonnet-5.5/low",
+    "label": "Sonnet 5.5",
+    "access": "Claude subscription",
+    "pass": 87.3,
+    "wer": 2.71,
+    "median_seconds": 0.822,
+    "p90_seconds": 1.004,
+    "max_seconds": 1.316,
+    "startup_seconds": 0.972,
+    "cost_per_1000": null
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-coreweave",
+    "label": "DeepSeek V4.1 Flash",
+    "access": "OpenRouter, CoreWeave",
+    "pass": 86.4,
+    "wer": 2.89,
+    "median_seconds": 0.94,
+    "p90_seconds": 1.285,
+    "max_seconds": 1.852,
+    "startup_seconds": 0.968,
+    "cost_per_1000": 0.15
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-together",
+    "label": "DeepSeek V4.1 Flash",
+    "access": "OpenRouter, Together",
+    "pass": 84.0,
+    "wer": 3.26,
+    "median_seconds": 0.782,
+    "p90_seconds": 1.371,
+    "max_seconds": 3.861,
+    "startup_seconds": 0.93,
+    "cost_per_1000": 0.26
+   },
+   {
+    "id": "deepseek-v4.1-flash-1017/high@tensorx",
+    "label": "DeepSeek V4.1 Flash",
+    "access": "TensorX EU, high",
+    "pass": null,
+    "wer": null,
+    "median_seconds": 0.853,
+    "p90_seconds": 3.431,
+    "max_seconds": 13.978,
+    "startup_seconds": 0.958,
+    "cost_per_1000": 0.82
+   },
+   {
+    "id": "gemini-4-neon/low@opencode",
+    "label": "Gemini 4 Neon",
+    "access": "OpenCode API",
+    "pass": null,
+    "wer": null,
+    "median_seconds": 3.128,
+    "p90_seconds": 5.022,
+    "max_seconds": 5.878,
+    "startup_seconds": 2.113,
+    "cost_per_1000": 13.0
+   }
+  ]
+ },
+ "qwen_local_models": {
+  "description": "Models measured on the 91 qwen-local drafts with the current prompt, compared with top models on the same 91 drafts.",
+  "rows": [
+   {
+    "id": "gemini-4-neon/low@opencode",
+    "label": "Gemini 4 Neon",
+    "access": "OpenCode API",
+    "date": "2026-11-29",
+    "wer": 1.84,
+    "pass": 90.1,
+    "instructions": 100.0,
+    "false_instructions": 0,
+    "missed_instructions": 0,
+    "broke_correct_drafts": 0,
+    "errors": 0,
+    "median_seconds": 2.9,
+    "p90_seconds": 4.44,
+    "max_seconds": 12.88,
+    "cache_hits": [
+     0,
+     91
+    ],
+    "cost_per_1000": 12.6
+   },
+   {
+    "id": "gpt-6.2-sol/low/fast",
+    "label": "GPT-6.2 Sol, for reference",
+    "wer": 1.84,
+    "pass": 91.2,
+    "instructions": 100.0
+   },
+   {
+    "id": "gpt-6.1-terra/low/fast",
+    "label": "GPT-6.1 Terra, for reference",
+    "wer": 2.03,
+    "pass": 87.9,
+    "instructions": 100.0
+   },
+   {
+    "id": "sonnet-5.5/low",
+    "label": "Sonnet 5.5, for reference",
+    "wer": 2.21,
+    "pass": 90.1,
+    "instructions": 100.0
+   }
+  ]
+ },
+ "gpt_6_2_sol_fast_vs_standard": {
+  "description": "30 drafts one at a time, two alternating rounds on 2026-11-18 06:15 CET; median and p90 seconds after stop.",
+  "fast_median_seconds": [
+   1.506,
+   1.473
+  ],
+  "fast_p90_seconds": [
+   1.797,
+   1.921
+  ],
+  "standard_median_seconds": [
+   1.808,
+   1.893
+  ],
+  "standard_p90_seconds": [
+   2.542,
+   2.194
+  ]
+ }
+}

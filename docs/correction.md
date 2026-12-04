@@ -7,14 +7,15 @@ fixing them by hand takes longer than typing would have.
 
 While you speak and after you stop, Voxmasq sends the draft to a language
 model that fixes exactly those mistakes and nothing else. In the [benchmark](benchmarks.md), it
-cut the word error rate of every backend to 2 to 3%, raised the share of
-dictations that came out fully right from 62% to 87%, and with the default
-model acted on every spoken instruction correctly. It usually takes 1 to 2.5
-seconds after you stop.
+cut the word error rate of every active backend to 1.5 to 3.0%, raised the share of
+dictations that came out fully right from 62% to 84 to 89% on the five-backend
+comparison set (and from 67% to 88 to 89% across all six active backends), and
+with the S-tier models acted on 98 to 100% of spoken instructions correctly. It
+takes a median 0.8 to 1.2 seconds after you stop with the recommended models.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Word error rate by backend. Uncorrected drafts: qwen-local 6.1%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%, inworld-api 8.6%, vercel-api 5.5%. After correction: 2.2%, 2.5%, 2.5%, 2.8%, and 2.1%." src="images/correction-backends-light.svg">
+  <img alt="Word error rate by backend with GPT-6.1 Terra correction. Uncorrected drafts: qwen-local 6.1%, vercel-api with MAI-Transcribe-2 5.5%, openai-api with GPT Live Transcribe 5.6%, inworld-api with hints 6.2%, voxtral-api with Realtime 3 6.4%, muse-api 10.1%. After correction: 2.0%, 2.0%, 2.6%, 1.5%, 2.8%, and 3.0%." src="images/correction-backends-light.svg">
 </picture>
 
 ## What it fixes
@@ -53,68 +54,71 @@ The pass runs through a command-line agent you install and log into yourself:
 [pi](https://github.com/badlogic/pi-mono),
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code), or
 [Codex](https://developers.openai.com/codex/cli). Use the access you
-already have. The top models are within noise of each other on accuracy, so
-speed and price decide.
+already have. For dictation, reliability alone is not enough because the
+correction pass runs right after you stop speaking. The S-tier models are both
+fast and reliable, within noise of each other on accuracy, so access, speed,
+and price decide.
 
-The default is GPT-6.1 Terra, `openai-codex/gpt-6.1-terra` through pi or
-`gpt-6.1-terra` through Codex. It has not been through the benchmark, so it
-has no row below. In daily use it corrects and follows instructions nearly as
-well as GPT-6.1 Sol and answers faster. Sol was the default before, and with
-GPT-6.2 out it is no longer OpenAI's newest. The rows below are measured
-results, and Sol stays a good choice.
+The default is **GPT-6.1 Terra** (`openai-codex/gpt-6.1-terra` through pi or
+`gpt-6.1-terra` through Codex) on OpenAI's Fast tier. On the 455-draft
+benchmark it scored 88% fully right (2.4% WER) with a 1.0-second median wait.
+**GPT-6.2 Sol** scored slightly higher (89%, 2.2% WER) at 1.2 seconds.
+**Sonnet 5.5** through Claude Code is just as accurate (87%) and ran in 0.8
+seconds side by side. For API users without a subscription, the open-weight
+**DeepSeek V4.1 Flash** reaches 84 to 86% in 0.8 to 0.9 seconds for $0.15 to
+$0.26 per 1,000 dictations on OpenRouter, and also has EU-only hosting on
+TensorX.
 
 | You have | Engine | Model | Fully right | Median wait | Per 1,000 dictations |
 | --- | --- | --- | --- | --- | --- |
-| A ChatGPT subscription | `pi` (default) | `openai-codex/gpt-6.1-sol` | 87% | 2.3 s | In your plan |
-| A Claude subscription | `claude` | `claude-sonnet-5-5` | 87% | 1.5 s | In your plan |
-| A ChatGPT subscription and Codex | `codex` | `gpt-6.1-sol` | 86% | 1.5 s | In your plan |
-| An OpenRouter API key | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84 to 86% | 0.8 to 1.1 s | About $0.30 |
-| An Anthropic API key | `pi` | `anthropic/claude-sonnet-5-5` | 85% | 1.6 s | $1.24 |
-| An xAI subscription | `pi` | `xai/grok-4.5` | 85% | 2.1 s | In your plan |
+| A ChatGPT subscription | `pi` (default) or `codex` | `openai-codex/gpt-6.1-terra` | 88% | 1.0 s | In your plan |
+| A ChatGPT subscription | `pi` or `codex` | `openai-codex/gpt-6.2-sol` | 89% | 1.2 s | In your plan |
+| A Claude subscription | `claude` | `claude-sonnet-5-5` | 87% | 0.8 s | In your plan |
+| An OpenRouter API key | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84 to 86% | 0.8 to 0.9 s | $0.15 to $0.26 |
+| A TensorX API key (EU) | `pi` | `tensorx/deepseek/deepseek-v4.1-flash-1017` | 84% † | 0.9 s | $0.82 |
+| An Anthropic API key | `pi` | `anthropic/claude-sonnet-5-5` | 85% | 1.0 to 1.6 s | $1.24 |
 
-Subscriptions bill no tokens; corrections count toward your plan's usage
-limits. API prices are what the provider reported with a warm prompt cache.
-Codex ran the same model and prompt as pi and scored the same
-within noise, 86% against 87%. Side by side on October 21, it took a median
-1.48 seconds after stop, pi 1.52, and Claude Code with Sonnet 5.5 1.40, and
-its slowest of 30 corrections took 2.4 seconds against pi's 3.6. pi's 2.3
-seconds above is from October 9; see
-[benchmarks](benchmarks.md#speed-and-price) and
-[validation](validation.md#codex-correction-engine-october-21-2026).
+Subscriptions bill no tokens, and corrections count toward your plan's usage
+limits. Median waits for the top five rows come from one synchronized
+side-by-side cohort on November 29 (30 drafts each, zero errors). API prices
+are what the provider reported with a warm prompt cache. See
+[benchmarks](benchmarks.md#speed-and-price) for the full latency percentiles
+and historical October runs.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-models-dark.svg">
-  <img alt="Correction models compared. Share of dictations fully right, then median seconds after stop: Sonnet 5.5 through Claude subscription 87%, 1.5 s; Opus 5.5 through Claude subscription 87%, 2.0 s; GPT-6.1 Sol through ChatGPT subscription 87%, 2.3 s; DeepSeek V4.1 Flash through OpenRouter, CoreWeave 86%, 1.1 s; Opus 5.5 through Anthropic API 86%, 1.9 s; Sonnet 5.5 through Anthropic API 85%, 1.6 s; Grok 4.5 85%, 2.1 s; Grok 4.7 85%, 3.0 s; DeepSeek V4.1 Flash through OpenRouter, Together 84%, 0.8 s; GPT-6 Luna 82%, 3.6 s; Haiku 5.5 77%, 1.2 s; no correction 62%." src="images/correction-models-light.svg">
+  <img alt="Recommended correction models compared. Share of dictations fully right on 455 drafts, then median seconds after stop on November 29: GPT-6.2 Sol through ChatGPT subscription 89%, 1.2 s; GPT-6.1 Terra through ChatGPT subscription 88%, 1.0 s; Sonnet 5.5 through Claude subscription 87%, 0.8 s; DeepSeek V4.1 Flash through OpenRouter CoreWeave 86%, 0.9 s; DeepSeek V4.1 Flash through OpenRouter Together 84%, 0.8 s; no correction 62%." src="images/correction-models-light.svg">
 </picture>
 
 ### Tiers
 
 Every model that was benchmarked, ranked by accuracy, spoken instructions,
 reliability, and speed. Models marked † were measured on October 5 to 8, or
-on October 18 to 20, with the previous prompt, on six backends' drafts; the
+on October 18 to 20, with the previous prompt, on six backends' drafts. The
 current prompt scored up to 3 points lower on the models tested with both,
 within noise.
 
 | Tier | Model | Fully right | Why |
 | --- | --- | --- | --- |
-| **S** | GPT-6.1 Sol | 86 to 87% | Every instruction right, never broke a right draft, no errors, through pi or Codex. The default before GPT-6.1 Terra |
-| **S** | Sonnet 5.5 | 85 to 87% | As accurate, and faster than Opus. Slightly better through Claude Code than pi |
-| **S** | Opus 5.5 | 86 to 87% | As accurate as Sonnet, but slower and dearer; fine if you have it |
-| **S** | DeepSeek V4.1 Flash | 84 to 86% | The fastest and cheapest, about $0.30 per 1,000 dictations, if you pin fast providers. Its October 17 checkpoint scored the same † |
-| **A** | Grok 4.5 | 85% | Accurate, but 2.1 s; for xAI subscribers |
-| **A** | GPT-6 Astra † | 88% | As accurate as Sol, but slower; Sol covers the same subscription |
-| **A** | Gemini 3.8 Flash | 87% | Tested on `qwen-local` drafts only. Through Vercel nothing was cached, which made it $2.64 per 1,000 dictations |
-| **B** | GPT-6 Luna, medium | 82% | Clearly behind. The slowest through pi at 3.6 s; through Codex 1.3 s, but 4 of 274 corrections timed out. At low reasoning, 77% † |
-| **B** | Grok 4.7 | 85% | Accurate, but 27 timeouts when corrections ran at once, and a slow tail |
-| **B** | Muse Spark 1.3 † | 84% | Accurate enough, but a slow tail: a tenth of corrections took over 7 s |
-| **B** | Beam † | 81% | Free on OpenCode Go for now and fast, 1.0 s, and never acted on an unsaid instruction or broke a right draft, but leaves more mistakes in; the free tier rate-limits |
-| **C** | DeepSeek V4 Pro † | 84% | 27 errors and timeouts; a tenth took over 14 s |
+| **S** | GPT-6.1 Terra | 88% | Default. Fast (1.0 s median on Fast tier), 88% on the 455-draft set (2.4% WER) and 88% across all six active backends, zero errors |
+| **S** | GPT-6.2 Sol | 89% | Highest accuracy measured (89% fully right, 2.2% WER), 1.2 s median on Fast tier, tighter tail than GPT-6.1 Sol |
+| **S** | Sonnet 5.5 | 85 to 87% | As accurate as Opus and much faster (0.8 s median through Claude Code on November 29, 1.0 s through the Anthropic API in October) |
+| **S** | DeepSeek V4.1 Flash | 84 to 86% | Open-weight surprise: fastest and cheapest API option ($0.15 to $0.26 per 1,000 dictations on CoreWeave or Together), and available on EU-only TensorX ($0.82 per 1,000, higher 90th-percentile tail because TensorX runs `high` reasoning only) |
+| **A** | Opus 5.5 | 86 to 87% | Very reliable and accurate, slower and pricier than Sonnet 5.5 |
+| **A** | Grok 4.5 | 85% | Accurate, at 2.1 s median, for xAI subscribers |
+| **A** | Gemini 3.8 Flash | 87% | Tested on `qwen-local` drafts only (1.7 s median). Through Vercel nothing was cached, which made it $2.64 per 1,000 dictations |
+| **A** | Gemini 4 Neon | 90% (on `qwen-local`) | S-tier accuracy (1.8% WER, 100% instructions on `qwen-local`), too slow and expensive for dictation (3.1 s median, 5.0 s p90, $12.60 to $13.00 per 1,000 because it always reasons and misses Gemini's 2,048-token cache minimum) |
+| **B** | GPT-6 Luna, medium | 82% | Clearly behind. The slowest through pi at 3.6 s, and through Codex 4 of 274 corrections timed out. At low reasoning, 77% † |
+| **B** | Grok 4.7 | 85% | Accurate, with 27 timeouts when corrections ran at once and a slow tail |
+| **B** | Muse Spark 1.3 † | 84% | Accurate enough, with a slow tail where a tenth of corrections took over 7 s |
+| **B** | Beam † | 81% | Free on OpenCode Go for now and fast, 1.0 s, and never acted on an unsaid instruction or broke a right draft, though it leaves more mistakes in and the free tier rate-limits |
+| **C** | DeepSeek V4 Pro † | 84% | 27 errors and timeouts, with a tenth taking over 14 s |
 | **C** | MiMo V2.6 Pro † | 82% | 20 errors and timeouts, 5 s median |
 | **C** | GLM 5.3 † | 81% | Broke 8 drafts that were right, and acted on 6 instructions nobody said |
 | **C** | GLM 5.3 Flash † | 81% | Broke 5 drafts that were right, 10 errors |
 | **D** | Haiku 5.5 | 77% | Acted on 10 instructions nobody said, and more reasoning did not help |
 | **D** | Mistral Large 4 † | 77% | Acted on 12 instructions nobody said |
-| **D** | MiniMax M3.1 Flash † | 74 to 77% | Broke 12 to 13 drafts that were right and missed a quarter of the instructions, as Space Bunny before its release and free on OpenCode Go |
+| **D** | MiniMax M3.1 Flash † | 74 to 77% | Broke 12 to 13 drafts that were right and missed a quarter of the instructions |
 | **D** | Step 5 Preview † | 77% | 95 errors and timeouts |
 
 An instruction acted on but never said runs its action anyway: a false "send"
