@@ -1,4 +1,6 @@
 import asyncio
+import os
+import socket
 
 import pytest
 
@@ -197,6 +199,8 @@ async def test_notifications_follow_recording_completion_and_cancellation(app, m
     [
         ({}, {"insert": "paste"}, ("done", "Pasted")),
         ({}, {"insert": "paste", "correction_error": "x"}, ("error", "Pasted uncorrected")),
+        # Without a clipboard, the text was typed instead of pasted.
+        ({}, {"insert": "type", "delivery_warning": "x"}, ("error", "Typed, clipboard failed")),
         # Without correction the text was already typed live.
         ({"enabled": False}, {}, ("done", "Typed")),
         (
@@ -266,6 +270,53 @@ async def test_notification_error_does_not_include_exception_content(app, monkey
     await app.command({"command": "start"})
     await app.active
     assert messages == ["Dictation failed. Run voxmasq status for details."]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("manager", ["WAYLAND_DISPLAY=wayland-1", ""])
+async def test_a_service_started_before_the_compositor_finds_its_display(
+    app, tmp_path, monkeypatch, manager
+):
+    """At login, systemd can start the service before the compositor exports
+    WAYLAND_DISPLAY: the next recording takes the user manager's, and the overlay
+    that had no display may start again."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(runtime / "wayland-1"))
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "systemctl").write_text(f"#!/bin/sh\nprintf 'PATH=/bin\\n{manager}\\n'\n")
+    (tools / "systemctl").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+
+    class Overlay:
+        failed = True
+        lost = False
+
+        def show(self, state, message=""):
+            pass
+
+    async def recording(*args, **kwargs):
+        return {}
+
+    app.indicator = Overlay()
+    monkeypatch.setattr(daemon, "record", recording)
+    try:
+        await app.command({"command": "start"})
+        await app.active
+        display = (await app.health())["display"]
+    finally:
+        listener.close()
+    if manager:
+        assert display["display"] == "wayland-1" and display["connected"]
+        assert os.environ["WAYLAND_DISPLAY"] == "wayland-1"
+        assert not app.indicator.failed
+    else:
+        assert not display["connected"] and app.indicator.failed
+        assert "systemctl --user import-environment WAYLAND_DISPLAY" in display["error"]
 
 
 @pytest.mark.asyncio

@@ -123,10 +123,18 @@ session socket exist, and check the socket path
 or `voxmasq demo` to verify recognition without Keymasq.
 
 `checks."wl-copy"` false or `Clipboard copy failed` means `wl-copy` is missing
-or cannot reach the compositor. Only pasting with correction on uses it. The
+or cannot reach the compositor. Only delivery with correction on uses it. The
 AppImage and Nix packages bundle `wl-copy`, and AUR/source installs need
-`wl-clipboard`. The service also needs `WAYLAND_DISPLAY` in its environment.
-See [overlay not showing](#overlay-not-showing) for importing it.
+`wl-clipboard`. Without a clipboard, paste and type delivery type the text
+through Keymasq instead, `voxmasq status` reports it under `last dictation`,
+and the overlay says clipboard failed. Clipboard-only delivery fails, and the
+dictation is lost.
+
+The service also needs a Wayland display. `voxmasq status` shows the one it
+uses under `display`, or why it has none. A service that started before the
+compositor exported `WAYLAND_DISPLAY` to the systemd user manager takes the
+manager's at its next recording. If the manager has none either, see
+[overlay not showing](#overlay-not-showing) for importing it.
 
 ## Push-to-talk key not captured
 
@@ -199,8 +207,9 @@ Finishing instead.
 
 - The compositor lacks wlr-layer-shell. GNOME does not support it; Hyprland,
   Sway, niri, and KDE do. `voxmasq overlay` reports this directly.
-- The service has no `WAYLAND_DISPLAY`. Check with
-  `systemctl --user show-environment`. Import it with
+- The service has no `WAYLAND_DISPLAY`. `voxmasq status` shows it under
+  `display`, and `systemctl --user show-environment` shows whether the user
+  manager has one, which the service takes at its next recording. Import it with
   `systemctl --user import-environment WAYLAND_DISPLAY`, or have your
   compositor run `dbus-update-activation-environment --systemd WAYLAND_DISPLAY`
   at login, then restart the service.

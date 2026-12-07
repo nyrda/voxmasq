@@ -10,12 +10,13 @@ import sys
 import time
 import uuid
 
-from . import __version__, health, models
+from . import __version__, health, models, wayland
 from .backends import BACKENDS
 from .client import PROTOCOL, socket_path
 from .config import Config, choices, load, load_instructions, save
 from .indicator import Indicator
 from .notifications import Notifications
+from .output import ClipboardError
 from .process import instance_lock
 from .recording import applied, correct_text, record
 from .vocabulary import load as load_vocabulary
@@ -23,6 +24,9 @@ from .vocabulary import path_for
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
+DICTATION_FAILED = "Dictation failed. Run voxmasq status for details."
+CLIPBOARD_FAILED = "Dictation not delivered: the clipboard is unavailable. Run voxmasq status."
+CLIPBOARD_FAILED_TYPED = "Typed, but the clipboard is unavailable. Run voxmasq status."
 # Requests hold at most 16,384 characters of text to correct.
 REQUEST_LIMIT = 256 * 1024
 RUNNING = {"connecting", "recording", "flushing", "correcting", "draining"}
@@ -218,6 +222,10 @@ class Daemon:
         report["correction"] = health.correction(self.config)
         report["keymasq"] = await health.keymasq(self.config)
         report["superkey"] = health.superkey()
+        report["display"] = {
+            "needed": health.display_needed(self.config),
+            **await wayland.refresh(),
+        }
         report["config_path"] = str(self.path)
         return report
 
@@ -267,7 +275,7 @@ class Daemon:
             elif state == "flushing" and not self.overlay_active():
                 self.notifications.show("Finishing…", ongoing=True)
             elif state == "error":
-                self.notifications.show("Dictation failed. Run voxmasq status for details.")
+                self.notifications.show(DICTATION_FAILED, error=True)
         message = f"Voxmasq: {state}"
         if state == "recording" and state != previous:
             # Training recordings are never corrected.
@@ -342,12 +350,20 @@ class Daemon:
                     done = DELIVERED.get(result.get("insert"), "Done")
                 if result.get("correction_error"):
                     done += " uncorrected"
+                if result.get("delivery_warning"):
+                    done += ", clipboard failed"
                 shown = dict.fromkeys([*names, *result.get("instructions", ())])
                 if shown:
                     done += " · " + ", ".join(shown)
-                self.indicator.show("error" if result.get("correction_error") else "done", done)
+                failed = result.get("correction_error") or result.get("delivery_warning")
+                self.indicator.show("error" if failed else "done", done)
+            if warning := result.get("delivery_warning"):
+                print(f"Voxmasq: {warning}", file=sys.stderr, flush=True)
             if not self.overlay_active():
-                self.notifications.show("Finished")
+                if warning:
+                    self.notifications.show(CLIPBOARD_FAILED_TYPED, error=True)
+                else:
+                    self.notifications.show("Finished")
         except asyncio.CancelledError:
             self.last_result = {"recording_id": self.recording_id, "status": "cancelled"}
             if self.indicator:
@@ -367,7 +383,13 @@ class Daemon:
                     "error", "Copied to clipboard" if clipboard else "Dictation failed"
                 )
             if self.backend.ready or not attempted_inference:
-                self.notifications.show("Dictation failed. Run voxmasq status for details.")
+                # Errors can quote a provider's response, so only Voxmasq's own are named.
+                clipboard = isinstance(error, ClipboardError) or isinstance(
+                    error.__cause__, ClipboardError
+                )
+                self.notifications.show(
+                    CLIPBOARD_FAILED if clipboard else DICTATION_FAILED, error=True
+                )
             print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
         finally:
             if sink is None:
@@ -716,6 +738,12 @@ class Daemon:
                 self.recording, chosen = self.config.choose(names, correction)
                 given = choices(names)
                 self.error = None
+                # A service started before the compositor finds its display here,
+                # and an overlay that had none may start again.
+                display = os.environ.get("WAYLAND_DISPLAY")
+                await wayland.refresh()
+                if self.indicator and os.environ.get("WAYLAND_DISPLAY") != display:
+                    self.indicator.failed = False
                 self.stop_capture = asyncio.Event()
                 self.recording_id = uuid.uuid4().hex
                 # Capture applies to dictations that start while it is armed.

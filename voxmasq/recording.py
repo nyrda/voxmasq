@@ -363,6 +363,8 @@ async def record(
             await output.deliver(text, chosen)
             if output.inserted:
                 metrics["insert"] = output.inserted
+            if output.warning:
+                metrics["delivery_warning"] = output.warning
         success = True
         return {
             "audio_seconds": round(audio_seconds, 3),

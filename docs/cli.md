@@ -175,10 +175,12 @@ after an idle interval. API mode has no idle inference connection. Service stop,
 text first, call `voxmasq stop --wait` before stopping the service.
 
 The service inherits the systemd user manager's environment. The correction
-engine (`pi`, `claude`, or `codex`) must be on that `PATH`, and the overlay needs
-`WAYLAND_DISPLAY`. Many sessions import these at login; if yours does not, run
-`systemctl --user import-environment PATH WAYLAND_DISPLAY` and restart the
-service, or set `command` under `[correction]` to an absolute path.
+engine (`pi`, `claude`, or `codex`) must be on that `PATH`, and the overlay and
+the clipboard need `WAYLAND_DISPLAY`. Many sessions import these at login; if
+yours does not, run `systemctl --user import-environment PATH WAYLAND_DISPLAY`
+and restart the service, or set `command` under `[correction]` to an absolute
+path. A service that started before the compositor exported `WAYLAND_DISPLAY`
+takes the user manager's at its next recording, without a restart.
 
 ## Recording controls
 
@@ -188,7 +190,7 @@ service, or set `command` under `[correction]` to an absolute path.
 | `stop` | Stop capture, flush recognition, then correct and deliver the final text, or finish live typing |
 | `toggle` | Start while idle; stop while connecting/recording; no-op while finishing |
 | `cancel` | Stop and discard the dictation; with correction on nothing is pasted, with live typing already typed text remains |
-| `status` | The state, the backend and whether it is loaded, the correction engine and whether its command is found, the Keymasq session, the push-to-talk superkey, and a configuration file that failed to load |
+| `status` | The state, the backend and whether it is loaded, why the last dictation failed or what went wrong in its delivery, the correction engine and whether its command is found, the Keymasq session, the push-to-talk superkey, the Wayland display for the clipboard and the overlay, and a configuration file that failed to load |
 | `status --json` | The same as JSON, with the last recording's metrics but no transcript text, see [the control protocol](architecture.md#commands) |
 | `shutdown` | Cancel recording and exit the daemon |
 

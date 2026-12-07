@@ -2,6 +2,17 @@
 
 ## 0.2.0 - 2026-12-04
 
+- A service that systemd started before the compositor exported
+  `WAYLAND_DISPLAY`, as at login, takes the user manager's display at its next
+  recording, so the clipboard and the overlay work without a restart. When
+  the clipboard still fails, paste and type delivery type the text through
+  Keymasq instead of dropping the dictation. The overlay says Typed, clipboard
+  failed, and a notification says the clipboard is unavailable.
+- `voxmasq status` shows the Wayland display the daemon uses, or why it has
+  none and how to import it, says when the last dictation failed, and reports
+  what went wrong in a delivery that still arrived. A clipboard error names
+  the cause, such as a missing `WAYLAND_DISPLAY`, instead of wl-copy's exit
+  status. Failure notifications stay on screen for 10 seconds.
 - GPT-6.1 Terra is the default correction model, `openai-codex/gpt-6.1-terra`
   through pi and `gpt-6.1-terra` through Codex, instead of GPT-6.1 Sol. On the
   benchmark it scored 88% fully right (2.4% WER) on the five-backend set and

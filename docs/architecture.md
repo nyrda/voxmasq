@@ -74,7 +74,8 @@ Vocabulary training collects raw text in memory and never corrects it.
 - `models.py` holds the pinned Qwen3-ASR catalog and the setups offered to users, and downloads, verifies, and removes models, and `model_cli.py` is `voxmasq model`.
 - `locations.py` finds the Qwen worker, the overlay, and the installed `voxmasq` for every packaging method, and picks the default backend.
 - `service.py` writes, removes, and reports the systemd user unit for `voxmasq service`.
-- `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection.
+- `output.py` delivers the final text once (`Output`: stdout, the clipboard only, or clipboard plus Keymasq paste or typing with instruction controls) or types it live (`LiveOutput`), each through one tracked Keymasq connection. When the clipboard fails, paste and type delivery type the text instead and report a `delivery_warning` in the dictation's result.
+- `wayland.py` finds the Wayland display for the clipboard and the overlay. Before each recording and for `health`, the daemon keeps its `WAYLAND_DISPLAY` while that socket exists, and otherwise takes the systemd user manager's, since a service can start before the compositor exports it.
 - `native/qwen/` contains the Qwen worker and its CMake build, and `native/llama.cpp/` the llama.cpp pin and patches it builds against.
 - `native/overlay/` contains the recording overlay, a Rust program built with Cargo.
 - `packaging/systemd/` holds the user unit template, and `packaging/nix/` the Nix runtimes, NixOS and Home Manager modules, and test tools that `flake.nix` uses.
@@ -560,7 +561,10 @@ its configured `command`. `keymasq` asks the Keymasq session for its status, wit
 seconds, and reads only whether keymasqd is connected and its `version` when
 Keymasq reports one. `needed` is false when delivery does not use Keymasq,
 with stdout output or clipboard-only insertion. `superkey` reports whether the
-push-to-talk superkey file exists. `voxmasq push-to-talk show` and the settings
+push-to-talk superkey file exists. `display` is the Wayland display the daemon's
+clipboard and overlay use, whether its socket exists (`connected`), the
+`error` with what to do when it does not, and whether the configuration
+`needed` it, for the overlay or the clipboard after correction. `voxmasq push-to-talk show` and the settings
 app read Keymasq's profiles directly to inspect which inputs are bound to it.
 
 ### Text correction
@@ -1079,14 +1083,14 @@ and a short ticker of the latest draft words, or Loading model while a local
 model loads for the first dictation, then Correcting, then a green
 Pasted, Typed (also after live typing), Copied, or Done, followed by applied
 instructions such as · guild, send, or an amber notice such as Pasted
-uncorrected or Copied to clipboard, and fades out.
+uncorrected, Typed, clipboard failed, or Copied to clipboard, and fades out.
 
 `[overlay]` sets `enabled`, `position` (`bottom` or `top`), and `margin` in
 pixels. `style` is accepted and ignored, so older files still load. Without
 `WAYLAND_DISPLAY` or the program, or if it fails to start, exits with an
 error, or dies from a signal Voxmasq did not send, the overlay stays off until
-the daemon restarts or the overlay settings change, and notifications take
-over. An overlay that exits on its own before its recording ends, as when the
+the daemon restarts, the overlay settings change, or the daemon finds its
+display for a later recording, and notifications take over. An overlay that exits on its own before its recording ends, as when the
 compositor closes its surface because its output went away, hands over to
 notifications for the rest of that recording only. Overlay failures never
 affect dictation. Training does not show the overlay.

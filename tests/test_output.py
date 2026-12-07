@@ -152,6 +152,33 @@ async def test_an_instruction_can_hold_keys_longer_for_a_game(tmp_path, clipboar
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "insert, typed",
+    [("paste", ["Hello.<enter>"]), ("type", ["Hello.<enter>"]), ("clipboard", None)],
+)
+async def test_a_failed_clipboard_still_types_the_dictation(tmp_path, monkeypatch, insert, typed):
+    """Without a clipboard, pasting types the text instead; clipboard-only delivery
+    has no other way to deliver it and says so."""
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    received = []
+    path = tmp_path / "session.sock"
+    async with await keymasq(path, received):
+        output = Output(Config(keymasq={"session_socket": str(path), "insert": insert}))
+        try:
+            if typed is None:
+                with pytest.raises(RuntimeError, match="WAYLAND_DISPLAY is not set.*not delivered"):
+                    await asyncio.wait_for(output.deliver("Hello.", [SEND]), 2)
+            else:
+                await asyncio.wait_for(output.deliver("Hello.", [SEND]), 2)
+        finally:
+            await output.close()
+    assert [r["text"] for r in received] == (typed or [])
+    if typed:
+        assert output.inserted == "type"
+        assert "WAYLAND_DISPLAY is not set" in output.warning
+
+
+@pytest.mark.asyncio
 async def test_unavailable_keymasq_leaves_transcript_on_clipboard(tmp_path, clipboard):
     output = Output(Config(keymasq={"session_socket": str(tmp_path / "missing.sock")}))
     with pytest.raises(RuntimeError, match="on the clipboard"):

@@ -318,8 +318,12 @@ def result(response, as_json=False):
     print(
         f"{response['state']} | {backend['name']} {backend['status']} | output={response['output']}"
     )
+    last = response.get("last_result") or {}
     if response.get("error"):
-        note(response["error"])
+        failed = last.get("status") == "failed" and last.get("error") == response["error"]
+        note(("last dictation failed: " if failed else "") + response["error"])
+    elif last.get("delivery_warning"):
+        note(f"last dictation: {last['delivery_warning']}")
     if "correction" in response:
         print("\n".join(health_lines(response)))
     return 0
@@ -344,6 +348,10 @@ def health_lines(report):
         state = keymasq["error"] or "not connected"
     lines.append(f"keymasq: {state}" + ("" if keymasq["needed"] else " (not needed)"))
     lines.append(f"superkey: {'installed' if report['superkey']['installed'] else 'not installed'}")
+    # An older daemon does not report its display.
+    if display := report.get("display"):
+        state = display["display"] if display["connected"] else display["error"]
+        lines.append(f"display: {state}" + ("" if display["needed"] else " (not needed)"))
     reload = report["reload"]
     if not reload["ok"]:
         lines.append(f"configuration: {reload['file']} not loaded: {reload['error']}")

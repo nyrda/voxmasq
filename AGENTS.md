@@ -111,6 +111,9 @@ for lifecycle and protocol details.
   feeds it.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
   and live typing with Backspace patches.
+- `voxmasq/wayland.py`: the daemon's Wayland display for the clipboard and the
+  overlay, taken from the systemd user manager when the service started
+  before the compositor exported it.
 - `voxmasq/locations.py`, `voxmasq/service.py`: where the worker, the overlay,
   and `voxmasq` itself are installed, the default backend, and
   `voxmasq service`, which writes the systemd user unit.
