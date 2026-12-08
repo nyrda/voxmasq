@@ -6,7 +6,7 @@ What this changes and why.
 
 - [ ] `nix flake check`
 - [ ] `nix build . .#api .#qwen-cuda` (packaging or native changes)
-- [ ] Host checks from `docs/validation.md` (describe what you ran)
+- [ ] Host checks from `CONTRIBUTING.md` (describe what you ran)
 
 ## Notes
 

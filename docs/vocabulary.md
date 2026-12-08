@@ -1,24 +1,18 @@
 # Vocabulary
 
-The vocabulary holds two kinds of entries. Both work with every backend and the
-terminal demo, and neither retrains the speech model.
+`~/.config/voxmasq/vocabulary.toml` (respecting `XDG_CONFIG_HOME`, or placed
+beside `--config PATH`) holds two entry types that work with every backend and
+`voxmasq demo` without retraining the speech model:
 
-- **Terms** are names and words you often say, spelled the way you want them.
-  They are hints: `qwen-local`, `voxtral-api`, `inworld-api`, and
-  `openai-api` bias recognition toward them,
-  and the [correction pass](correction.md) uses them to
-  fix mangled names. Nothing is rewritten unless the model decides so.
-- **Replacements** always rewrite a recognized phrase to its target, before
-  the correction pass, or before Voxmasq types it when correction is off.
-  Their targets count as terms too.
+- **Terms (`terms`):** Spelling hints passed to backends that support them and
+  to the [correction pass](correction.md). Nothing is rewritten unless a model
+  chooses it.
+- **Replacements (`[replacements]`):** Exact phrase rewrites applied
+  deterministically before correction (or before live typing). Replacement
+  targets also act as terms.
 
-Start with terms. Add a replacement for a mishearing that still slips through,
-or when correction is off.
-
-The vocabulary lives in `~/.config/voxmasq/vocabulary.toml`, respecting
-`XDG_CONFIG_HOME`. With `--config PATH`, the vocabulary file lives beside that
-configuration file. A missing vocabulary file means no terms and no
-replacements.
+Start with `terms`, and add `[replacements]` for stubborn mishearings or when
+correction is off.
 
 ```toml
 terms = ["Hyprland", "PipeWire", "Keymasq"]
@@ -28,116 +22,65 @@ terms = ["Hyprland", "PipeWire", "Keymasq"]
 "vox mask" = "Voxmasq"
 ```
 
-## Direct mappings
+## Managing entries
 
-```sh
-voxmasq vocabulary add "key mask" "Keymasq"
-voxmasq vocabulary list
-voxmasq vocabulary test "I configured key mask yesterday."
-voxmasq vocabulary remove "key mask"
-```
+Manage entries from the CLI (atomic mode `0600` writes that preserve comments
+and layout, works without the daemon) or the settings app's **Vocabulary** page
+(term chips, replacement editor, live preview, and **Teach a word**):
 
 ```sh
 voxmasq vocabulary term add PipeWire
 voxmasq vocabulary term remove PipeWire
+voxmasq vocabulary add "key mask" "Keymasq"    # pass --force to overwrite an existing target
+voxmasq vocabulary list
+voxmasq vocabulary test "I configured key mask yesterday."
+voxmasq vocabulary remove "key mask"
+voxmasq vocabulary teach "Keymasq"             # guided microphone training (requires daemon)
 ```
 
-`add` refuses to change an existing mapping to a different target unless you pass
-`--force`. A term already in the list, in any case, is not added twice. These
-commands work without the daemon. Writes are atomic and preserve other rules,
-the terms, and your comments and layout. Files created by the CLI have mode
-600. `list` shows the terms too.
-
-The settings app's Vocabulary page shows the terms as chips you remove with
-their ✕, the replacements as heard → written, a field that previews the
-replacements on a sentence, as `test` does, and **Teach a word**, the guided
-training below in a dialog. It writes the file as the commands do.
-
-Hand-editing TOML is supported. Changes apply to the next recording without a
-service restart. Each recording uses a fixed snapshot of its rules. Invalid
-vocabulary prevents normal dictation until corrected; it is not silently ignored.
+Hand-edits apply on the next recording without a restart, and a missing file
+means no terms or replacements. Duplicate terms are ignored case-insensitively,
+and invalid TOML blocks normal dictation until fixed rather than failing
+silently.
 
 ## Guided training
 
-In the settings app, **Teach a word** records each take with a Record and Stop
-button, and you tap the misheard words instead of typing their numbers. A
-repetition starts with all its words marked, a sentence with none. The dialog
-then lists the replacements found, to keep or leave out, and saves the ones
-kept. Closing it ends the training session.
+`voxmasq vocabulary teach "Keymasq"` (or **Teach a word** in the settings app)
+reserves the running daemon (normal recording and config report busy, while
+status and shutdown stay available) and records three repetitions plus one
+natural sentence using your active backend and mic:
 
-Start the daemon, then run:
+1. Mark misheard word spans (word numbers, ranges like `3-4`, or `a` in the
+   CLI, or tap words in the GUI). Surrounding punctuation stays outside the
+   mapping while internal apostrophes and hyphens stay in.
+2. Review deduplicated variants (short or common matches are flagged) and test
+   them on a fresh sentence before saving.
 
-```sh
-voxmasq vocabulary teach "Keymasq"
-```
+`Ctrl+C` or closing the dialog exits without saving and releases the daemon.
+Training bypasses existing mappings during capture, skips variants already
+mapped to another target, never sends text to Keymasq, and never saves audio or
+transcripts (hosted backends still receive audio).
 
-The trainer uses the daemon's selected backend and microphone. It reserves the
-daemon until you finish or exit. Ordinary recording and configuration commands
-report busy during training; status and service shutdown remain available.
+## Matching and limits
 
-1. Say the phrase three times. Enter starts each take; once Listening appears,
-   Enter stops it. Each take can be skipped or recorded again.
-2. Review the raw recognition and numbered words. Mark the incorrect span with
-   a word number, a range such as `3-4`, or `a` for the whole phrase.
-3. Use the phrase in a natural sentence and mark its incorrect words. Preview
-   the exact source/target mapping and corrected sentence before accepting the
-   selection. Surrounding Unicode punctuation and whitespace stay outside the
-   mapping and remain in the sentence. For example, `Key Musk.` teaches
-   `"Key Musk" = "Keymasq"` and previews `Keymasq.`. Internal apostrophes and
-   hyphens remain part of the phrase. Use `vocabulary add` when punctuation at
-   the edge belongs to the name itself.
-4. Review the deduplicated variants and their example sentences. Keep all rules,
-   choose specific rule numbers, or discard them. Short/common matches are flagged
-   because they may also occur in unrelated speech.
-5. Try a fresh sentence and compare raw and corrected text. Repeat the trial if
-   desired, then save at the final `[Y/n]` prompt. Enter saves the selected rules;
-   `n` discards them. Unrecognized answers repeat the prompt.
-
-Ctrl+C or end-of-input exits without saving new rules. Closing the terminal
-cancels an active training recording and releases the reservation. Training never
-sends text to Keymasq or stores audio or example transcripts. Only confirmed
-source/target mappings are saved. Training on a hosted backend sends audio to
-the configured provider and uses that account just like dictation.
-
-Existing mappings are bypassed during training capture. A variant already mapped
-to a different target is excluded; change it explicitly with `add --force`.
-
-## Matching and streaming
-
-Matching ignores capitalization and repeated whitespace; output uses the target's
-exact spelling. Matches respect word boundaries, prefer the longest matching
-phrase, and do not cascade into other rules. There is no fuzzy matching.
-
-Potential phrase prefixes are held until they match or diverge. A complete word
-may wait for the next character to establish its boundary, so the overlay and
-live typing can show it slightly later. Stop flushes pending text; cancel
-discards it. For `qwen-local`, Muse, Inworld, Vercel, and OpenAI, rules are recomputed on each revised
-snapshot. With live typing of append-only backends, already typed text is never
-edited. Broad or long rules can therefore add visible latency or replace words
-you intended literally.
-
-Vocabulary supports up to 512 rules and 256 terms. Sources and targets must be
-nonempty strings of at most 200 characters, and terms of at most 100, without
-control characters. Equivalent sources that
-differ only in capitalization or whitespace cannot appear twice. A pending match
-is bounded to 4096 characters.
+- **Rules:** Case- and whitespace-insensitive matching, exact target spelling,
+  word-boundary aware, longest match wins, non-cascading, no fuzzy matching.
+- **Streaming:** Potential prefixes buffer until they match or diverge (flushed
+  at stop, discarded on cancel). Revisable backends (`qwen-local`, Muse,
+  Inworld, Vercel, OpenAI) recompute rules on each snapshot, while append-only
+  live typing never edits already-typed text.
+- **Limits:** Up to **512 replacements** (sources and targets 1–200 chars,
+  sources unique ignoring case and whitespace) and **256 terms** (1–100 chars),
+  no control characters, 4096-character pending match buffer.
 
 ## Recognition hints
 
-`qwen-local` receives every term and replacement target as a spelling hint,
-entirely on your machine. `voxtral-api` sends every one to Mistral as context
-bias, `inworld-api` sends them to Inworld, and `openai-api` sends them to
-OpenAI as keywords, with each recording.
+Every term and replacement target is passed as a hint on backends that support
+them (`muse-api` and `vercel-api` take no hints):
 
-Mistral accepts any characters and sets no count limit, but a long list
-biases each term less.
-
-Inworld accepts at most 100 hints, made of letters, digits, spaces, and
-`. , ' ( ) : ! ? ; -`. Voxmasq sends terms before replacement targets, skips
-hints with other characters, such as `&` or `_`, and drops hints beyond the
-first 100. The daemon log notes each skipped list or dropped count once.
-Inworld notes that a short list biases each term more strongly.
-
-OpenAI sets no documented count limit, but rejects the whole session for a
-keyword containing `<` or `>`. Voxmasq skips those hints and notes them once
-in the daemon log.
+| Backend | Mechanism | Limits and filtering |
+| --- | --- | --- |
+| `qwen-local` | Local spelling hints | All entries, kept entirely on your machine |
+| `voxtral-api` | `context_bias` | Any characters, no hard count limit (long lists dilute bias, keep focused) |
+| `inworld-api` | Key terms (`prompts`) | Max **100** hints (terms sent before replacement targets). Only letters, digits, spaces, and `. , ' ( ) : ! ? -` plus semicolons. Unsupported chars (like `&`, `_`) and overflow past 100 are skipped and logged once |
+| `openai-api` | Keywords | No documented count limit. Hints containing `<` or `>` are skipped and logged once because OpenAI rejects the session for them |
