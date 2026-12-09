@@ -491,7 +491,10 @@ def test_live_typing_rejects_choices_it_cannot_honor(names, error):
 
 
 @pytest.mark.asyncio
-async def test_clipboard_fallback_updates_reported_delivery_mode(tmp_path, delivered, monkeypatch):
+@pytest.mark.parametrize("insert", ["paste", "type"])
+async def test_clipboard_fallback_updates_reported_delivery_mode(
+    tmp_path, delivered, monkeypatch, insert
+):
     from voxmasq import output
 
     async def fail_copy(text):
@@ -510,7 +513,10 @@ async def test_clipboard_fallback_updates_reported_delivery_mode(tmp_path, deliv
     backend.finish = finish
     final = {}
     metrics = await record(
-        Config(keymasq={"session_socket": "/unused", "insert": "paste"}, correction={"timeout_seconds": 2}),
+        Config(
+            keymasq={"session_socket": "/unused", "insert": insert},
+            correction={"timeout_seconds": 2},
+        ),
         backend,
         asyncio.Event(),
         lambda _: None,
@@ -520,4 +526,6 @@ async def test_clipboard_fallback_updates_reported_delivery_mode(tmp_path, deliv
     )
     assert metrics["insert"] == "type"
     assert final["delivery"]["mode"] == "type"
+    assert final["delivery"]["copy"] is False
+    assert final["delivery"]["paste_shortcut"] is None
     assert delivered == [("keymasq", "Hello. ")]

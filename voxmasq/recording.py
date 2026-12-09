@@ -363,10 +363,19 @@ async def record(
             await output.deliver(text, chosen)
             if output.inserted:
                 metrics["insert"] = output.inserted
-                if on_final and delivery and delivery["mode"] != output.inserted:
-                    on_final({"delivery": {**delivery, "mode": output.inserted}})
             if output.warning:
                 metrics["delivery_warning"] = output.warning
+                if on_final and delivery:
+                    on_final(
+                        {
+                            "delivery": {
+                                **delivery,
+                                "mode": output.inserted or delivery["mode"],
+                                "copy": output.copied,
+                                "paste_shortcut": None,
+                            }
+                        }
+                    )
         success = True
         return {
             "audio_seconds": round(audio_seconds, 3),

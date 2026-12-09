@@ -241,6 +241,7 @@ class Output:
         self.session = None
         self.chars = 0
         self.inserted = None
+        self.copied = False
         # Why a delivery that still reached the application went differently.
         self.warning = None
 
@@ -270,6 +271,7 @@ class Output:
                 uncopied = error
                 macro = planned["before"] + literal_text(text) + planned["after"]
             self.chars = len(text)
+            self.copied = uncopied is None
             self.inserted = "type" if uncopied else planned["insert"]
         if macro is None:
             return
