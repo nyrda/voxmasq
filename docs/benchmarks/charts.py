@@ -148,12 +148,13 @@ def backends_chart():
     footer_y = start_y + len(specs) * row_h + 26
     height = footer_y + 28
 
+    recordings = NOV29["active_backends_summary"]["recordings"]
     parts = [
         txt(pad, 36, "Speech backends", 18, weight=700),
         txt(
             pad,
             57,
-            "90 English and German dictations, corrected with GPT-6.1 Terra (the default). "
+            f"{recordings} English and German dictations, corrected with GPT-6.1 Terra (the default). "
             "After correction, all six active backends land between 1.5% and 3.0% WER.",
             12,
             "muted",

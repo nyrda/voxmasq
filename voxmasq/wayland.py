@@ -9,7 +9,9 @@ its display's socket exists, and otherwise takes the user manager's current
 """
 
 import asyncio
+import errno
 import os
+import socket as _socket
 import stat
 import sys
 from pathlib import Path
@@ -22,8 +24,23 @@ IMPORT_HINT = (
 )
 
 
+def _connectable(path):
+    """True when a compositor is actively listening on Unix socket `path`."""
+    probe = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+    try:
+        probe.setblocking(False)
+        probe.connect(str(path))
+        return True
+    except BlockingIOError:
+        return True
+    except OSError as error:
+        return error.errno == errno.EAGAIN
+    finally:
+        probe.close()
+
+
 def socket(display, env=None):
-    """The socket `display` names, as libwayland finds it, if it exists."""
+    """The socket `display` names, as libwayland finds it, if a compositor listens on it."""
     env = os.environ if env is None else env
     if not display:
         return None
@@ -34,9 +51,11 @@ def socket(display, env=None):
     else:
         return None
     try:
-        return path if stat.S_ISSOCK(path.stat().st_mode) else None
+        if not stat.S_ISSOCK(path.stat().st_mode):
+            return None
     except OSError:
         return None
+    return path if _connectable(path) else None
 
 
 def identity(display=None, env=None):

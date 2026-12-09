@@ -356,13 +356,15 @@ async def record(
                 text = await corrector.finish(current())
                 text, chosen, heard = settle(corrector, text, settings, preset)
                 metrics.update(heard.pop("metrics"))
+            delivery = output.describe(text, chosen) if on_final else None
             if on_final:
-                delivery = output.describe(text, chosen)
                 on_final({"text": text, "draft": draft_text, **heard, "delivery": delivery})
             state("draining")
             await output.deliver(text, chosen)
             if output.inserted:
                 metrics["insert"] = output.inserted
+                if on_final and delivery and delivery["mode"] != output.inserted:
+                    on_final({"delivery": {**delivery, "mode": output.inserted}})
             if output.warning:
                 metrics["delivery_warning"] = output.warning
         success = True

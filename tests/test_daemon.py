@@ -284,6 +284,7 @@ async def test_a_service_started_before_the_compositor_finds_its_display(
     runtime.mkdir()
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(str(runtime / "wayland-1"))
+    listener.listen(1)
     tools = tmp_path / "tools"
     tools.mkdir()
     (tools / "systemctl").write_text(f"#!/bin/sh\nprintf 'PATH=/bin\\n{manager}\\n'\n")
@@ -352,6 +353,7 @@ async def test_overlay_recovers_when_same_named_socket_appears_without_looping(
     # Socket appears under the same WAYLAND_DISPLAY name -> Recording 2 clears failed.
     listener = socket.socket(socket.AF_UNIX)
     listener.bind(str(runtime / "wayland-1"))
+    listener.listen(1)
     try:
         await app.command({"command": "start"})
         await app.active
@@ -365,6 +367,34 @@ async def test_overlay_recovers_when_same_named_socket_appears_without_looping(
         assert app.indicator.failed
     finally:
         listener.close()
+
+
+@pytest.mark.asyncio
+async def test_stale_wayland_socket_falls_over_to_live_manager_display(tmp_path, monkeypatch):
+    """A crashed compositor's unlinked-less stale socket is rejected so refresh() adopts
+    the live display exported by the systemd user manager."""
+    from voxmasq import wayland
+
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    stale = socket.socket(socket.AF_UNIX)
+    stale.bind(str(runtime / "wayland-1"))
+    stale.close()  # pathname still exists as a socket, but nothing listens on it
+
+    live = socket.socket(socket.AF_UNIX)
+    live.bind(str(runtime / "wayland-2"))
+    live.listen(1)
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.setattr(wayland, "manager_display", lambda: asyncio.sleep(0, "wayland-2"))
+    try:
+        assert wayland.socket("wayland-1") is None
+        report = await wayland.refresh()
+        assert report == {"display": "wayland-2", "connected": True, "error": None}
+        assert os.environ["WAYLAND_DISPLAY"] == "wayland-2"
+    finally:
+        live.close()
 
 
 @pytest.mark.asyncio
