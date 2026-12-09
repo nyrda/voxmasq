@@ -39,6 +39,20 @@ def socket(display, env=None):
         return None
 
 
+def identity(display=None, env=None):
+    """(display, dev, ino) of `display`'s live socket, or None when it is missing."""
+    env = os.environ if env is None else env
+    display = env.get("WAYLAND_DISPLAY") if display is None else display
+    path = socket(display, env)
+    if path is None:
+        return None
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return (display, info.st_dev, info.st_ino)
+
+
 def problem(display, env=None):
     """Why `display` cannot be reached, or None when its socket exists."""
     if socket(display, env):

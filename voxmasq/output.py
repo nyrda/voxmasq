@@ -105,14 +105,14 @@ class ClipboardError(RuntimeError):
     """wl-copy could not take the selection."""
 
 
-async def copy(text):
-    """Put text on the Wayland clipboard and primary selection."""
-    for extra in ((), ("--primary",)):
-        # wl-copy exits once it owns the selection and leaves a background server
-        # that keeps any inherited output pipe open, so it gets none: its errors
-        # go to a file instead.
-        with tempfile.TemporaryFile() as errors:
-            env = host_environment()
+async def _copy_selection(text, *extra):
+    """Run wl-copy for one selection; raise ClipboardError if it cannot take it."""
+    # wl-copy exits once it owns the selection and leaves a background server
+    # that keeps any inherited output pipe open, so it gets none: its errors
+    # go to a file instead.
+    with tempfile.TemporaryFile() as errors:
+        env = host_environment()
+        try:
             process = await asyncio.create_subprocess_exec(
                 tool("wl-copy"),
                 *extra,
@@ -123,20 +123,35 @@ async def copy(text):
                 stderr=errors,
                 env=env,
             )
-            try:
-                process.stdin.write(text.encode())
-                await process.stdin.drain()
-                process.stdin.close()
-                code = await asyncio.wait_for(process.wait(), 5)
-            finally:
-                await terminate(process)
-            if code:
-                errors.seek(0)
-                said = errors.read(2048).decode(errors="replace").strip().splitlines()
-                reason = wayland.problem(env.get("WAYLAND_DISPLAY"), env)
-                if reason is None:
-                    reason = said[-1] if said else f"wl-copy exited with status {code}"
-                raise ClipboardError(f"Clipboard copy failed: {reason}")
+        except FileNotFoundError as error:
+            raise ClipboardError("Clipboard copy failed: wl-copy is not installed") from error
+        except OSError as error:
+            raise ClipboardError(f"Clipboard copy failed: {error}") from error
+        try:
+            process.stdin.write(text.encode())
+            await process.stdin.drain()
+            process.stdin.close()
+            code = await asyncio.wait_for(process.wait(), 5)
+        except TimeoutError as error:
+            raise ClipboardError("Clipboard copy failed: wl-copy timed out") from error
+        except OSError as error:
+            raise ClipboardError(f"Clipboard copy failed: {error}") from error
+        finally:
+            await terminate(process)
+        if code:
+            errors.seek(0)
+            said = errors.read(2048).decode(errors="replace").strip().splitlines()
+            reason = wayland.problem(env.get("WAYLAND_DISPLAY"), env)
+            if reason is None:
+                reason = said[-1] if said else f"wl-copy exited with status {code}"
+            raise ClipboardError(f"Clipboard copy failed: {reason}")
+
+
+async def copy(text):
+    """Put text on the Wayland clipboard and, when supported, primary selection."""
+    await _copy_selection(text)
+    with contextlib.suppress(ClipboardError):
+        await _copy_selection(text, "--primary")
 
 
 def key_timing(config, instructions):

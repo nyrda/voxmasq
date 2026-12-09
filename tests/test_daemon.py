@@ -320,6 +320,54 @@ async def test_a_service_started_before_the_compositor_finds_its_display(
 
 
 @pytest.mark.asyncio
+async def test_overlay_recovers_when_same_named_socket_appears_without_looping(
+    app, tmp_path, monkeypatch
+):
+    """If WAYLAND_DISPLAY was set before its socket existed, creating that same socket
+    clears Indicator.failed; a failure on an unchanged live socket stays suppressed."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.setattr(daemon.wayland, "manager_display", lambda: asyncio.sleep(0, None))
+
+    class Overlay:
+        failed = True
+        lost = False
+
+        def show(self, state, message=""):
+            pass
+
+    async def recording(*args, **kwargs):
+        return {}
+
+    app.indicator = Overlay()
+    monkeypatch.setattr(daemon, "record", recording)
+
+    # Recording 1: socket missing -> failed stays True.
+    await app.command({"command": "start"})
+    await app.active
+    assert app.indicator.failed
+
+    # Socket appears under the same WAYLAND_DISPLAY name -> Recording 2 clears failed.
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(runtime / "wayland-1"))
+    try:
+        await app.command({"command": "start"})
+        await app.active
+        assert not app.indicator.failed
+
+        # If the overlay fails on this same live socket (e.g. no wlr-layer-shell),
+        # Recording 3 keeps it suppressed instead of retrying every time.
+        app.indicator.failed = True
+        await app.command({"command": "start"})
+        await app.active
+        assert app.indicator.failed
+    finally:
+        listener.close()
+
+
+@pytest.mark.asyncio
 async def test_idle_timeout_disabled_then_evicts_and_restarts(app, monkeypatch):
     app.idle_since -= 10
     await app.evict_idle_backend()

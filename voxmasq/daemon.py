@@ -161,6 +161,7 @@ class Daemon:
         self.recording_id = None
         self.notifications = Notifications(config.value("notifications", "enabled"))
         self.indicator = Indicator(config.indicator()) if config.indicator() else None
+        self.display_seen = None
         self.preparing = None
         self.subscribers = set()
         # The subscriber that receives dictations instead of Keymasq or stdout.
@@ -739,11 +740,12 @@ class Daemon:
                 given = choices(names)
                 self.error = None
                 # A service started before the compositor finds its display here,
-                # and an overlay that had none may start again.
-                display = os.environ.get("WAYLAND_DISPLAY")
+                # and an overlay whose socket appeared or changed may start again.
                 await wayland.refresh()
-                if self.indicator and os.environ.get("WAYLAND_DISPLAY") != display:
+                display = wayland.identity()
+                if self.indicator and display is not None and display != self.display_seen:
                     self.indicator.failed = False
+                self.display_seen = display
                 self.stop_capture = asyncio.Event()
                 self.recording_id = uuid.uuid4().hex
                 # Capture applies to dictations that start while it is armed.
