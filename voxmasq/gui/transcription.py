@@ -264,7 +264,11 @@ class TranscriptionPage(Adw.PreferencesPage):
         row.set_activatable_widget(row.radio)
         # Buttons wrap onto a second line on a narrow window.
         row.suffixes = Adw.WrapBox(
-            child_spacing=6, line_spacing=6, valign=Gtk.Align.CENTER, halign=Gtk.Align.END
+            child_spacing=6,
+            line_spacing=6,
+            valign=Gtk.Align.CENTER,
+            halign=Gtk.Align.END,
+            align=1.0,
         )
         row.add_suffix(row.suffixes)
         row.shown = None
@@ -597,7 +601,9 @@ class TranscriptionPage(Adw.PreferencesPage):
                         widgets.button(label, lambda c=choice: store.download(c.model, select=c))
                     )
                 elif key == "remove":
-                    remove = widgets.button(strings.MODEL_REMOVE, lambda c=choice: self._remove(c))
+                    remove = widgets.button(
+                        strings.MODEL_REMOVE, lambda c=choice: self._remove(c), style="flat"
+                    )
                     remove.add_css_class("destructive-action")
                     row.action.append(remove)
         for name, row in self.providers.items():
@@ -616,7 +622,6 @@ class TranscriptionPage(Adw.PreferencesPage):
                         widgets.button(
                             strings.PROVIDER_SET_UP,
                             lambda n=name: self._pick_provider(n),
-                            style="suggested-action",
                         )
                     )
         if store.config is not None:

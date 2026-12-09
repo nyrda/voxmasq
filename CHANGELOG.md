@@ -1,13 +1,34 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-04
 
+- A service that systemd started before the compositor exported
+  `WAYLAND_DISPLAY`, as at login, takes the user manager's display at its next
+  recording, so the clipboard and the overlay work without a restart. When
+  the clipboard still fails, paste and type delivery type the text through
+  Keymasq instead of dropping the dictation. The overlay says Typed, clipboard
+  failed, and a notification says the clipboard is unavailable.
+- `voxmasq status` shows the Wayland display the daemon uses, or why it has
+  none and how to import it, says when the last dictation failed, and reports
+  what went wrong in a delivery that still arrived. A clipboard error names
+  the cause, such as a missing `WAYLAND_DISPLAY`, instead of wl-copy's exit
+  status. Failure notifications stay on screen for 10 seconds.
 - GPT-6.1 Terra is the default correction model, `openai-codex/gpt-6.1-terra`
-  through pi and `gpt-6.1-terra` through Codex, instead of GPT-6.1 Sol. In
-  daily use it is nearly as accurate and faster. It has not been benchmarked,
-  so the benchmark tables keep their measured Sol rows. It runs on the Fast
-  tier, the only one Codex lists for it, so `speed = "ultrafast"` gets Fast
-  with it. A model set in `config.toml` stays as it is.
+  through pi and `gpt-6.1-terra` through Codex, instead of GPT-6.1 Sol. On the
+  benchmark it scored 88% fully right (2.4% WER) on the five-backend set and
+  88% (2.3% WER) across all six active backends at a 1.0-second median on the
+  Fast tier, the only tier Codex lists for it, so `speed = "ultrafast"` gets
+  Fast with it. A model set in `config.toml` stays as it is.
+- Benchmarks and charts are updated for all six active speech backends
+  (including OpenAI GPT Live Transcribe and Inworld with vocabulary hints) and
+  current correction models including GPT-6.1 Terra, GPT-6.2 Sol, DeepSeek
+  V4.1 Flash on OpenRouter and TensorX EU, and Gemini 4 Neon.
+- Settings app visual and UX polish: compact scrollable prompt field and
+  explanatory subtitle in the instruction editor, readable link contrast in
+  muted descriptions, no duplicate Keymasq banner on Home, model list before
+  custom model entry in the picker, calmer Transcription action buttons,
+  dimmed controls when correction is off, empty-key Save guard in provider
+  setup, narrow-window alignment on Home, and accessibility tooltips.
 - The microphone's level meter on Transcription keeps its place while it
   rests, empty and dimmed, so nothing below it moves. It keeps running while
   one of the app's own menus or dialogs is open, and stops a moment after
@@ -107,7 +128,7 @@
   Keymasq runs, chooses where speech is recognized, binds a push-to-talk key,
   starts the service, and lets you try a dictation without pasting it. Home
   shows the service, Keymasq, recognition, correction, and push-to-talk, with
-  the action that fixes each, and the Recognition page switches setups,
+  the action that fixes each, and the Transcription page switches setups,
   downloads and removes models, adds provider keys, and picks the
   microphone. It works without a running daemon and says when the running one
   is from another version.

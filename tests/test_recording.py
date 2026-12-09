@@ -488,3 +488,44 @@ async def test_live_typing_plays_chosen_controls_around_the_text(
 def test_live_typing_rejects_choices_it_cannot_honor(names, error):
     with pytest.raises(ValueError, match=error):
         Config(correction={"enabled": False}).choose(names)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("insert", ["paste", "type"])
+async def test_clipboard_fallback_updates_reported_delivery_mode(
+    tmp_path, delivered, monkeypatch, insert
+):
+    from voxmasq import output
+
+    async def fail_copy(text):
+        raise output.ClipboardError("Clipboard copy failed: wl-copy is not installed")
+
+    monkeypatch.setattr(output, "copy", fail_copy)
+    path = tmp_path / "sample.wav"
+    wav(path)
+    backend = ColdBackend()
+    backend.loaded.set()
+
+    async def finish():
+        backend.emit("Hello.")
+        return {}
+
+    backend.finish = finish
+    final = {}
+    metrics = await record(
+        Config(
+            keymasq={"session_socket": "/unused", "insert": insert},
+            correction={"timeout_seconds": 2},
+        ),
+        backend,
+        asyncio.Event(),
+        lambda _: None,
+        sample=path,
+        fast=True,
+        on_final=final.update,
+    )
+    assert metrics["insert"] == "type"
+    assert final["delivery"]["mode"] == "type"
+    assert final["delivery"]["copy"] is False
+    assert final["delivery"]["paste_shortcut"] is None
+    assert delivered == [("keymasq", "Hello. ")]

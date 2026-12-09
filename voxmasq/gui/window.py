@@ -111,7 +111,13 @@ class Window(Adw.ApplicationWindow):
         if self.store.appimage is not None:
             menu.append(strings.MENU_UPDATES, "win.updates")
         menu.append(strings.MENU_ABOUT, "win.about")
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        header.pack_end(
+            Gtk.MenuButton(
+                icon_name="open-menu-symbolic",
+                menu_model=menu,
+                tooltip_text=strings.MENU_MAIN,
+            )
+        )
         view.add_top_bar(header)
         self.banner = widgets.Banner()
         self.config_banner = widgets.Banner()
@@ -154,6 +160,7 @@ class Window(Adw.ApplicationWindow):
             if page == name:
                 self.sidebar.select_row(self.sidebar.get_row_at_index(index))
         self.split.set_show_content(True)
+        self._update_banner(self.store)
 
     def show_setup(self):
         if self.welcome is not None:
@@ -234,14 +241,13 @@ class Window(Adw.ApplicationWindow):
 
     # Updates
 
-    def update(self, store):
-        if self.install is not None and store.appimage_status is not None:
-            installing = store.operation is not None and store.operation.kind == "install"
-            if appimage.need(store.appimage_status) is None and not installing:
-                # The installed AppImage goes on as any other installation.
-                self.skip_install()
+    def _update_banner(self, store):
         report = store.keymasq
-        if report is None or (report["reachable"] and report["connected"]):
+        if (
+            self.pages.get_visible_child_name() == "home"
+            or report is None
+            or (report["reachable"] and report["connected"])
+        ):
             self.banner.hide()
         elif not report["reachable"]:
             self.banner.show(
@@ -264,6 +270,14 @@ class Window(Adw.ApplicationWindow):
                 strings.KEYMASQ_DISCONNECTED_DETAIL,
                 [widgets.button(strings.KEYMASQ_CHECK, store.wake)],
             )
+
+    def update(self, store):
+        if self.install is not None and store.appimage_status is not None:
+            installing = store.operation is not None and store.operation.kind == "install"
+            if appimage.need(store.appimage_status) is None and not installing:
+                # The installed AppImage goes on as any other installation.
+                self.skip_install()
+        self._update_banner(store)
         reload = (store.health or {}).get("reload") or {}
         if store.config_error:
             self.config_banner.show(

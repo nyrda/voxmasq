@@ -32,10 +32,10 @@ class TryIt(Gtk.Box):
         self.recording = None
         self.holding = False
 
-        top = Gtk.Box(spacing=12)
+        self.top = Gtk.Box(spacing=12)
         self.hint = Gtk.Label(xalign=0, wrap=True, hexpand=True)
         self.hint.add_css_class("dim-label")
-        top.append(self.hint)
+        self.top.append(self.hint)
         self.hold = Gtk.Button(label=strings.TRY_HOLD, valign=Gtk.Align.CENTER)
         self.hold.add_css_class("pill")
         # Pressed starts a dictation and released stops it, like the push-to-talk key.
@@ -44,8 +44,8 @@ class TryIt(Gtk.Box):
         gesture.connect("begin", lambda *_: self._press())
         gesture.connect("end", lambda *_: self._release())
         self.hold.add_controller(gesture)
-        top.append(self.hold)
-        self.append(top)
+        self.top.append(self.hold)
+        self.append(self.top)
 
         self.pill = Gtk.Box(spacing=6, halign=Gtk.Align.START, visible=False)
         self.pill.add_css_class("draft-pill")
@@ -115,7 +115,12 @@ class TryIt(Gtk.Box):
         self.detail.set_label(text)
         self.detail.set_visible(bool(text))
 
+    def set_narrow(self, narrow):
+        self.top.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)
+        self.hold.set_halign(Gtk.Align.START if narrow else Gtk.Align.END)
+
     def update(self, store):
+        self.set_narrow(getattr(self.window, "narrow", False))
         bound = any(b.enabled for b in store.bindings)
         self.hold.set_sensitive(store.capture_armed)
         if store.daemon != "running":

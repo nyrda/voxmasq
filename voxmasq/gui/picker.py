@@ -119,16 +119,6 @@ class PickerDialog(Adw.Dialog):
         self.fixed = []
         self._set_fixed(fixed)
 
-        # A typed value goes above the list, which the loaded choices do not move.
-        self.other = None
-        if other is not None:
-            self.other = Adw.PreferencesGroup(description=widgets.escape(other[1]))
-            entry = Adw.EntryRow(title=widgets.escape(other[0]), show_apply_button=True)
-            entry.connect("apply", lambda row: self._typed(row.get_text()))
-            entry.connect("entry-activated", lambda row: self._typed(row.get_text()))
-            self.other.add(entry)
-            self.page.add(self.other)
-
         self.body = Adw.PreferencesGroup()
         self.page.add(self.body)
         self.loading = Adw.ActionRow(title=widgets.escape(loading))
@@ -138,6 +128,16 @@ class PickerDialog(Adw.Dialog):
         self.list = Adw.PreferencesGroup(visible=False)
         self.page.add(self.list)
         self.list_rows = []
+
+        # A typed value goes below the list, so the selectable choices come first.
+        self.other = None
+        if other is not None:
+            self.other = Adw.PreferencesGroup(description=widgets.escape(other[1]))
+            entry = Adw.EntryRow(title=widgets.escape(other[0]), show_apply_button=True)
+            entry.connect("apply", lambda row: self._typed(row.get_text()))
+            entry.connect("entry-activated", lambda row: self._typed(row.get_text()))
+            self.other.add(entry)
+            self.page.add(self.other)
 
         self.task = aio.spawn(self._load(load), on_error=self._failed)
         self.connect("closed", lambda *_: self._closed())
@@ -257,9 +257,12 @@ class PickerDialog(Adw.Dialog):
 
     def _expander(self, name, members):
         """A group's row, whose rows are made when it is opened first."""
+        count = len(members)
         row = Adw.ExpanderRow(
             title=widgets.escape(name or strings.PICKER_OTHERS),
-            subtitle=strings.PICKER_COUNT.format(count=len(members)),
+            subtitle=(
+                strings.PICKER_COUNT_ONE if count == 1 else strings.PICKER_COUNT.format(count=count)
+            ),
         )
         row.filled = False
 

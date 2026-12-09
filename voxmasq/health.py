@@ -11,6 +11,13 @@ def keymasq_needed(config):
     return config.output == "keymasq" and not (config.corrector() and config.insert == "clipboard")
 
 
+def display_needed(config):
+    """Whether the daemon needs a Wayland display: for the overlay, and for the
+    clipboard, which delivery after correction uses."""
+    corrected = config.output == "keymasq" and config.corrector() is not None
+    return corrected or bool(config.indicator())
+
+
 async def keymasq(config):
     """Whether the Keymasq session answers and is connected to keymasqd.
 
@@ -81,8 +88,7 @@ def correction(config):
 
 
 def superkey():
-    """Whether Voxmasq's push-to-talk superkey for Keymasq is installed. Which key or
-    button runs it is mapped in Keymasq, which Voxmasq cannot see."""
+    """Whether Voxmasq's push-to-talk superkey for Keymasq is installed."""
     from .keymasq import superkey_path
 
     path = superkey_path()

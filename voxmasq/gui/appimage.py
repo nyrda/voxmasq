@@ -286,7 +286,8 @@ class InstallPage(Adw.Bin):
 
     def _show_operation(self, operation):
         if operation.running:
-            self._set(strings.INSTALLING, f"{operation.step or strings.STARTING}…", "progress")
+            step = f"{operation.step}…" if operation.step else strings.STARTING
+            self._set(strings.INSTALLING, step, "progress")
             self.progress.show(operation, "running", [])
         elif operation.error:
             self._set(strings.INSTALL_FAILED, operation.error, "progress")
@@ -370,7 +371,9 @@ class UpdatesDialog(Adw.Dialog):
             self.set_can_close(not operation.running)
             if operation.running:
                 self.title.set_label(strings.UPDATING)
-                self.description.set_label(f"{operation.step or strings.STARTING}…")
+                self.description.set_label(
+                    f"{operation.step}…" if operation.step else strings.STARTING
+                )
                 self.progress.show(operation, "running", [])
             elif operation.error:
                 self.title.set_label(strings.UPDATE_FAILED)

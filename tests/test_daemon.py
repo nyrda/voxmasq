@@ -1,4 +1,6 @@
 import asyncio
+import os
+import socket
 
 import pytest
 
@@ -197,6 +199,8 @@ async def test_notifications_follow_recording_completion_and_cancellation(app, m
     [
         ({}, {"insert": "paste"}, ("done", "Pasted")),
         ({}, {"insert": "paste", "correction_error": "x"}, ("error", "Pasted uncorrected")),
+        # Without a clipboard, the text was typed instead of pasted.
+        ({}, {"insert": "type", "delivery_warning": "x"}, ("error", "Typed, clipboard failed")),
         # Without correction the text was already typed live.
         ({"enabled": False}, {}, ("done", "Typed")),
         (
@@ -266,6 +270,151 @@ async def test_notification_error_does_not_include_exception_content(app, monkey
     await app.command({"command": "start"})
     await app.active
     assert messages == ["Dictation failed. Run voxmasq status for details."]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("manager", ["WAYLAND_DISPLAY=wayland-1", ""])
+async def test_a_service_started_before_the_compositor_finds_its_display(
+    app, tmp_path, monkeypatch, manager
+):
+    """At login, systemd can start the service before the compositor exports
+    WAYLAND_DISPLAY: the next recording takes the user manager's, and the overlay
+    that had no display may start again."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(runtime / "wayland-1"))
+    listener.listen(1)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "systemctl").write_text(f"#!/bin/sh\nprintf 'PATH=/bin\\n{manager}\\n'\n")
+    (tools / "systemctl").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+
+    class Overlay:
+        failed = True
+        lost = False
+
+        def show(self, state, message=""):
+            pass
+
+    async def recording(*args, **kwargs):
+        return {}
+
+    app.indicator = Overlay()
+    monkeypatch.setattr(daemon, "record", recording)
+    try:
+        await app.command({"command": "start"})
+        await app.active
+        display = (await app.health())["display"]
+    finally:
+        listener.close()
+    if manager:
+        assert display["display"] == "wayland-1" and display["connected"]
+        assert os.environ["WAYLAND_DISPLAY"] == "wayland-1"
+        assert not app.indicator.failed
+    else:
+        assert not display["connected"] and app.indicator.failed
+        assert "systemctl --user import-environment WAYLAND_DISPLAY" in display["error"]
+
+
+@pytest.mark.asyncio
+async def test_overlay_recovers_when_same_named_socket_appears_without_looping(
+    app, tmp_path, monkeypatch
+):
+    """If WAYLAND_DISPLAY was set before its socket existed, creating that same socket
+    clears Indicator.failed; a failure on an unchanged live socket stays suppressed."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.setattr(daemon.wayland, "manager_display", lambda: asyncio.sleep(0, None))
+
+    class Overlay:
+        failed = True
+        lost = False
+
+        def show(self, state, message=""):
+            pass
+
+    async def recording(*args, **kwargs):
+        return {}
+
+    app.indicator = Overlay()
+    monkeypatch.setattr(daemon, "record", recording)
+
+    # Recording 1: socket missing -> failed stays True.
+    await app.command({"command": "start"})
+    await app.active
+    assert app.indicator.failed
+
+    # Socket appears under the same WAYLAND_DISPLAY name -> Recording 2 clears failed.
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(runtime / "wayland-1"))
+    listener.listen(1)
+    try:
+        await app.command({"command": "start"})
+        await app.active
+        assert not app.indicator.failed
+
+        # If the overlay fails on this same live socket (e.g. no wlr-layer-shell),
+        # Recording 3 keeps it suppressed instead of retrying every time.
+        app.indicator.failed = True
+        await app.command({"command": "start"})
+        await app.active
+        assert app.indicator.failed
+    finally:
+        listener.close()
+
+
+@pytest.mark.asyncio
+async def test_stale_wayland_socket_falls_over_to_live_manager_display(tmp_path, monkeypatch):
+    """A crashed compositor's unlinked-less stale socket is rejected so refresh() adopts
+    the live display exported by the systemd user manager."""
+    from voxmasq import wayland
+
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    stale = socket.socket(socket.AF_UNIX)
+    stale.bind(str(runtime / "wayland-1"))
+    stale.close()  # pathname still exists as a socket, but nothing listens on it
+
+    live = socket.socket(socket.AF_UNIX)
+    live.bind(str(runtime / "wayland-2"))
+    live.listen(1)
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+    monkeypatch.setattr(wayland, "manager_display", lambda: asyncio.sleep(0, "wayland-2"))
+    try:
+        assert wayland.socket("wayland-1") is None
+        report = await wayland.refresh()
+        assert report == {"display": "wayland-2", "connected": True, "error": None}
+        assert os.environ["WAYLAND_DISPLAY"] == "wayland-2"
+    finally:
+        live.close()
+
+
+@pytest.mark.asyncio
+async def test_timed_out_manager_display_reaps_systemctl(tmp_path, monkeypatch):
+    """A stalled systemctl subprocess is terminated and reaped when MANAGER_SECONDS expires."""
+    from voxmasq import wayland
+
+    pid_file = tmp_path / "systemctl.pid"
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "systemctl").write_text(f"#!/bin/sh\necho $$ > {pid_file}\nexec sleep 30\n")
+    (tools / "systemctl").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    monkeypatch.setattr(wayland, "MANAGER_SECONDS", 0.15)
+
+    assert await wayland.manager_display() is None
+    assert pid_file.exists()
+    pid = int(pid_file.read_text().strip())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
 
 
 @pytest.mark.asyncio

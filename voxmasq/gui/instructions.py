@@ -91,21 +91,23 @@ class InstructionsPage(Adw.PreferencesPage):
         self.test.connect("apply", lambda *_: self._test())
         self.test.connect("entry-activated", lambda *_: self._test())
         test.add(self.test)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=12)
+        self.test_box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=12, visible=False
+        )
         status = Gtk.Box(spacing=8)
         self.spinner = Adw.Spinner(visible=False)
         status.append(self.spinner)
         self.matched = widgets.caption()
         self.matched.set_hexpand(True)
         status.append(self.matched)
-        box.append(status)
+        self.test_box.append(status)
         self.result = Gtk.Label(xalign=0, wrap=True, selectable=True, visible=False)
         self.result.add_css_class("final-text")
-        box.append(self.result)
+        self.test_box.append(self.result)
         self.detail = widgets.caption()
         self.detail.set_visible(False)
-        box.append(self.detail)
-        test.add(box)
+        self.test_box.append(self.detail)
+        test.add(self.test_box)
         self.matched.set_visible(False)
         store.listen(self.update)
 
@@ -126,6 +128,7 @@ class InstructionsPage(Adw.PreferencesPage):
         text = self.test.get_text().strip()
         if not text or self.testing is not None or self.store.config is None:
             return
+        self.test_box.set_visible(True)
         self.spinner.set_visible(True)
         self.matched.set_label(strings.TEST_RUNNING)
         self.matched.set_visible(True)

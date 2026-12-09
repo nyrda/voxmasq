@@ -69,10 +69,7 @@ class Banner(Gtk.Revealer):
         # In line with the text's first line.
         self.dot.set_valign(Gtk.Align.START)
         self.dot.set_margin_top(5)
-        # A natural width short of the window's, so the buttons fit beside it.
-        self.text = Gtk.Label(
-            xalign=0, wrap=True, hexpand=True, use_markup=True, max_width_chars=40
-        )
+        self.text = Gtk.Label(xalign=0, wrap=True, hexpand=True, use_markup=True)
         message.append(self.dot)
         message.append(self.text)
         self.buttons = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
@@ -85,7 +82,8 @@ class Banner(Gtk.Revealer):
         """Show a message once; the same `key` again keeps the widgets as they are."""
         if self.shown != key:
             self.shown = key
-            self.text.set_markup(f"<b>{escape(title)}</b> {escape(detail)}")
+            heading = title if title.endswith((".", "!", "?")) else f"{title}."
+            self.text.set_markup(f"<b>{escape(heading)}</b> {escape(detail)}")
             clear(self.buttons)
             for widget in buttons:
                 self.buttons.append(widget)
@@ -246,7 +244,7 @@ def status_row(title=""):
     row.add_prefix(row.dot)
     # Buttons wrap onto a second line on a narrow window.
     row.suffixes = Adw.WrapBox(
-        child_spacing=6, line_spacing=6, valign=Gtk.Align.CENTER, halign=Gtk.Align.END
+        child_spacing=6, line_spacing=6, valign=Gtk.Align.CENTER, halign=Gtk.Align.END, align=1.0
     )
     row.add_suffix(row.suffixes)
     row.shown = None
@@ -280,8 +278,9 @@ class ToggleRow(Adw.PreferencesRow):
             orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, hexpand=True
         )
         labels.append(Gtk.Label(label=title, xalign=0, wrap=True))
-        if subtitle:
-            labels.append(caption(subtitle))
+        self.subtitle = caption(subtitle or "")
+        self.subtitle.set_visible(bool(subtitle))
+        labels.append(self.subtitle)
         self.box.append(labels)
         self.group = Adw.ToggleGroup(valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
         self.group.add_css_class("round")
@@ -291,6 +290,10 @@ class ToggleRow(Adw.PreferencesRow):
         self.group.connect("notify::active-name", self._changed)
         self.box.append(self.group)
         self.set_child(self.box)
+
+    def set_subtitle(self, text):
+        self.subtitle.set_label(text or "")
+        self.subtitle.set_visible(bool(text))
 
     def set_narrow(self, narrow):
         self.box.set_orientation(Gtk.Orientation.VERTICAL if narrow else Gtk.Orientation.HORIZONTAL)

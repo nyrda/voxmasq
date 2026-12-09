@@ -122,16 +122,21 @@ class InstructionEditor(Adw.Dialog):
             title=strings.EDITOR_PROMPT, description=widgets.escape(strings.EDITOR_PROMPT_DETAIL)
         )
         page.add(self.change)
-        frame = Gtk.Frame()
-        frame.add_css_class("view")
+        scrolled = Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.NEVER,
+            min_content_height=96,
+            max_content_height=200,
+            propagate_natural_height=True,
+        )
+        scrolled.add_css_class("card")
         self.prompt = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
         self.prompt.add_css_class("prompt-view")
-        self.prompt.set_size_request(-1, 90)
+        for side, margin in (("top", 10), ("bottom", 10), ("left", 12), ("right", 12)):
+            getattr(self.prompt, f"set_{side}_margin")(margin)
         self.prompt.get_buffer().set_text(self.original.get("prompt", ""))
         self.prompt.get_buffer().connect("changed", lambda *_: self._changed())
-        frame.set_child(self.prompt)
-        frame.add_css_class("card")
-        self.change.add(frame)
+        scrolled.set_child(self.prompt)
+        self.change.add(scrolled)
 
         self.delivery = Adw.PreferencesGroup(title=strings.EDITOR_DELIVERY)
         page.add(self.delivery)
@@ -284,6 +289,7 @@ class InstructionEditor(Adw.Dialog):
         discard = self.discard.get_active()
         prompt = "prompt" in entry or (discard and self._has_prompt())
         self.at.set_sensitive(not prompt)
+        self.at.set_subtitle(strings.EDITOR_AT_PROMPT if prompt else "")
         if prompt:
             self.at.set_value("start")
         self.change.set_sensitive(not discard)

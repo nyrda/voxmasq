@@ -150,7 +150,7 @@ class PushToTalkDialog(Adw.Dialog):
         title = Gtk.Label(label=strings.PTT_QUESTION, wrap=True, justify=Gtk.Justification.CENTER)
         title.add_css_class("title-3")
         box.append(title)
-        kinds = Gtk.Label(label=strings.PTT_KINDS, wrap=True)
+        kinds = Gtk.Label(label=strings.PTT_KINDS, wrap=True, justify=Gtk.Justification.CENTER)
         kinds.add_css_class("dim-label")
         box.append(kinds)
         self.capture = Capture(store, self._changed)

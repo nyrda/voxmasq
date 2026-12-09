@@ -109,10 +109,10 @@ class CorrectionPage(Adw.PreferencesPage):
         )
         switch.add(self.enabled)
 
-        engines_group = Adw.PreferencesGroup(
+        self.engines_group = Adw.PreferencesGroup(
             title=strings.CORRECTION_ENGINE, description=strings.CORRECTION_ENGINE_DETAIL
         )
-        self.add(engines_group)
+        self.add(self.engines_group)
         self.engines = {}
         first = None
         for name in strings.ENGINE_ORDER:
@@ -133,13 +133,13 @@ class CorrectionPage(Adw.PreferencesPage):
             row.action = Gtk.Box(valign=Gtk.Align.CENTER)
             row.add_suffix(row.action)
             row.shown = None
-            engines_group.add(row)
+            self.engines_group.add(row)
             self.engines[name] = row
 
-        model = Adw.PreferencesGroup()
-        self.add(model)
+        self.model_group = Adw.PreferencesGroup()
+        self.add(self.model_group)
         self.model = PickerRow(strings.CORRECTION_MODEL, self._open_models)
-        model.add(self.model)
+        self.model_group.add(self.model)
         # The engine's list for (engine, command, model), loaded in the background.
         self.listing = None
         self.listing_key = None
@@ -150,7 +150,7 @@ class CorrectionPage(Adw.PreferencesPage):
             model=Gtk.StringList.new([strings.SPEEDS[s] for s in self.speeds]),
         )
         self.speed.connect("notify::selected", self._pick_speed)
-        model.add(self.speed)
+        self.model_group.add(self.speed)
 
         self.check_group = Adw.PreferencesGroup(title=strings.CORRECTION_CHECK)
         self.add(self.check_group)
@@ -258,7 +258,7 @@ class CorrectionPage(Adw.PreferencesPage):
     # Checking
 
     def _check(self):
-        if self.checking is not None or self.store.config is None:
+        if self.checking is not None or self.store.config is None or self.check_key is None:
             return
         self.check_button.set_sensitive(False)
         name = strings.ENGINE_NAMES.get(self.check_key[0], self.check_key[0])
@@ -337,7 +337,10 @@ class CorrectionPage(Adw.PreferencesPage):
         config = store.config
         if config is None:
             return
-        self.enabled.set_value(config.value("correction", "enabled"))
+        enabled = config.value("correction", "enabled")
+        self.enabled.set_value(enabled)
+        for group in (self.engines_group, self.model_group, self.check_group):
+            group.set_sensitive(enabled)
         engine, command, current = self._settings()
         found = engines_found(store)
         for name, row in self.engines.items():

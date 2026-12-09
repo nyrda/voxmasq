@@ -152,6 +152,136 @@ async def test_an_instruction_can_hold_keys_longer_for_a_game(tmp_path, clipboar
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "insert, typed",
+    [("paste", ["Hello.<enter>"]), ("type", ["Hello.<enter>"]), ("clipboard", None)],
+)
+async def test_a_failed_clipboard_still_types_the_dictation(tmp_path, monkeypatch, insert, typed):
+    """Without a clipboard, pasting types the text instead; clipboard-only delivery
+    has no other way to deliver it and says so."""
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    received = []
+    path = tmp_path / "session.sock"
+    async with await keymasq(path, received):
+        output = Output(Config(keymasq={"session_socket": str(path), "insert": insert}))
+        try:
+            if typed is None:
+                with pytest.raises(RuntimeError, match="WAYLAND_DISPLAY is not set.*not delivered"):
+                    await asyncio.wait_for(output.deliver("Hello.", [SEND]), 2)
+            else:
+                await asyncio.wait_for(output.deliver("Hello.", [SEND]), 2)
+        finally:
+            await output.close()
+    assert [r["text"] for r in received] == (typed or [])
+    if typed:
+        assert output.inserted == "type"
+        assert "WAYLAND_DISPLAY is not set" in output.warning
+
+
+@pytest.mark.asyncio
+async def test_missing_or_timed_out_wl_copy_falls_back_to_typing(tmp_path, monkeypatch):
+    from voxmasq import output as module
+
+    received = []
+    path = tmp_path / "session.sock"
+
+    async def missing(*args, **kwargs):
+        raise FileNotFoundError("wl-copy")
+
+    monkeypatch.setattr(module.asyncio, "create_subprocess_exec", missing)
+    async with await keymasq(path, received):
+        out = Output(Config(keymasq={"session_socket": str(path), "insert": "paste"}))
+        try:
+            await asyncio.wait_for(out.deliver("Hello.", [SEND]), 2)
+        finally:
+            await out.close()
+    assert [r["text"] for r in received] == ["Hello.<enter>"]
+    assert out.inserted == "type"
+    assert "wl-copy is not installed" in out.warning
+
+    # A hung wl-copy also falls back to typing instead of failing delivery.
+    received.clear()
+
+    class HungProcess:
+        returncode = None
+
+        class Stdin:
+            def write(self, data):
+                pass
+
+            async def drain(self):
+                pass
+
+            def close(self):
+                pass
+
+        stdin = Stdin()
+
+        async def wait(self):
+            if self.returncode is None:
+                raise TimeoutError
+            return self.returncode
+
+        def terminate(self):
+            self.returncode = -15
+
+        def kill(self):
+            self.returncode = -9
+
+    async def hung(*args, **kwargs):
+        return HungProcess()
+
+    monkeypatch.setattr(module.asyncio, "create_subprocess_exec", hung)
+    async with await keymasq(path, received):
+        out = Output(Config(keymasq={"session_socket": str(path), "insert": "paste"}))
+        try:
+            await asyncio.wait_for(out.deliver("Hello.", [SEND]), 2)
+        finally:
+            await out.close()
+    assert [r["text"] for r in received] == ["Hello.<enter>"]
+    assert out.inserted == "type"
+    assert "timed out" in out.warning
+
+
+@pytest.mark.asyncio
+async def test_primary_selection_failure_keeps_standard_clipboard_paste(tmp_path, monkeypatch):
+    log = tmp_path / "clipboard.log"
+    wl = tmp_path / "bin" / "wl-copy"
+    wl.parent.mkdir()
+    wl.write_text(
+        f'#!/bin/sh\n'
+        f'for arg in "$@"; do\n'
+        f'  if [ "$arg" = "--primary" ]; then\n'
+        f'    echo "primary selection unsupported" >&2\n'
+        f'    exit 1\n'
+        f'  fi\n'
+        f'done\n'
+        f'cat >> {log}\n'
+    )
+    wl.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{wl.parent}:{os.environ['PATH']}")
+
+    received = []
+    path = tmp_path / "session.sock"
+    async with await keymasq(path, received):
+        out = Output(Config(keymasq={"session_socket": str(path), "insert": "paste"}))
+        try:
+            await asyncio.wait_for(out.deliver("Hello."), 2)
+        finally:
+            await out.close()
+    assert log.read_text() == "Hello. "
+    assert [r["text"] for r in received] == ["<shortcut:shift+insert>"]
+    assert out.inserted == "paste"
+    assert out.warning is None
+
+    # Clipboard-only delivery also succeeds when only --primary fails.
+    clip_only = Output(Config(keymasq={"session_socket": str(path), "insert": "clipboard"}))
+    await asyncio.wait_for(clip_only.deliver("Again."), 2)
+    assert clip_only.inserted == "clipboard"
+    assert clip_only.warning is None
+
+
+@pytest.mark.asyncio
 async def test_unavailable_keymasq_leaves_transcript_on_clipboard(tmp_path, clipboard):
     output = Output(Config(keymasq={"session_socket": str(tmp_path / "missing.sock")}))
     with pytest.raises(RuntimeError, match="on the clipboard"):

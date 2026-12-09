@@ -13,16 +13,18 @@ class Notifications:
         self.pending = None
         self.task = None
 
-    def show(self, message, *, ongoing=False):
+    def show(self, message, *, ongoing=False, error=False):
+        """Replace the notification; `ongoing` ones stay until replaced, and an
+        `error` stays long enough to read."""
         if not self.enabled:
             return
-        self.pending = (message, ongoing)
+        self.pending = (message, 300000 if ongoing else 10000 if error else 2000)
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self._run())
 
     async def _run(self):
         while self.pending is not None:
-            message, ongoing = self.pending
+            message, expire = self.pending
             self.pending = None
             process = None
             try:
@@ -34,7 +36,7 @@ class Notifications:
                     "--transient",
                     "--print-id",
                     f"--replace-id={self.notification_id}",
-                    f"--expire-time={300000 if ongoing else 2000}",
+                    f"--expire-time={expire}",
                     "Voxmasq",
                     message,
                     stdout=asyncio.subprocess.PIPE,

@@ -1,7 +1,9 @@
 import asyncio
 import contextlib
 import json
+import tempfile
 
+from . import wayland
 from .locations import tool
 from .process import host_environment, terminate
 
@@ -99,30 +101,57 @@ class Session:
             await self.receiver
 
 
-async def copy(text):
-    """Put text on the Wayland clipboard and primary selection."""
-    for extra in ((), ("--primary",)):
-        # wl-copy exits once it owns the selection and leaves a background server
-        # that keeps any inherited output pipe open, so it gets none.
-        process = await asyncio.create_subprocess_exec(
-            tool("wl-copy"),
-            *extra,
-            "--type",
-            "text/plain;charset=utf-8",
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
-            env=host_environment(),
-        )
+class ClipboardError(RuntimeError):
+    """wl-copy could not take the selection."""
+
+
+async def _copy_selection(text, *extra):
+    """Run wl-copy for one selection; raise ClipboardError if it cannot take it."""
+    # wl-copy exits once it owns the selection and leaves a background server
+    # that keeps any inherited output pipe open, so it gets none: its errors
+    # go to a file instead.
+    with tempfile.TemporaryFile() as errors:
+        env = host_environment()
+        try:
+            process = await asyncio.create_subprocess_exec(
+                tool("wl-copy"),
+                *extra,
+                "--type",
+                "text/plain;charset=utf-8",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=errors,
+                env=env,
+            )
+        except FileNotFoundError as error:
+            raise ClipboardError("Clipboard copy failed: wl-copy is not installed") from error
+        except OSError as error:
+            raise ClipboardError(f"Clipboard copy failed: {error}") from error
         try:
             process.stdin.write(text.encode())
             await process.stdin.drain()
             process.stdin.close()
             code = await asyncio.wait_for(process.wait(), 5)
+        except TimeoutError as error:
+            raise ClipboardError("Clipboard copy failed: wl-copy timed out") from error
+        except OSError as error:
+            raise ClipboardError(f"Clipboard copy failed: {error}") from error
         finally:
             await terminate(process)
         if code:
-            raise RuntimeError(f"Clipboard copy failed: wl-copy exited with status {code}")
+            errors.seek(0)
+            said = errors.read(2048).decode(errors="replace").strip().splitlines()
+            reason = wayland.problem(env.get("WAYLAND_DISPLAY"), env)
+            if reason is None:
+                reason = said[-1] if said else f"wl-copy exited with status {code}"
+            raise ClipboardError(f"Clipboard copy failed: {reason}")
+
+
+async def copy(text):
+    """Put text on the Wayland clipboard and, when supported, primary selection."""
+    await _copy_selection(text)
+    with contextlib.suppress(ClipboardError):
+        await _copy_selection(text, "--primary")
 
 
 def key_timing(config, instructions):
@@ -212,6 +241,9 @@ class Output:
         self.session = None
         self.chars = 0
         self.inserted = None
+        self.copied = False
+        # Why a delivery that still reached the application went differently.
+        self.warning = None
 
     async def open(self):
         return self
@@ -227,11 +259,21 @@ class Output:
                 print(text, flush=True)
             self.chars = len(text)
             return
+        macro = planned["macro"]
+        uncopied = None
         if text:
-            await copy(text)
+            try:
+                await copy(text)
+            except ClipboardError as error:
+                if macro is None:
+                    raise RuntimeError(f"{error}. The dictation was not delivered") from error
+                # Pasting needs the clipboard, typing does not: the text still arrives.
+                uncopied = error
+                macro = planned["before"] + literal_text(text) + planned["after"]
             self.chars = len(text)
-            self.inserted = planned["insert"]
-        if planned["macro"] is None:
+            self.copied = uncopied is None
+            self.inserted = "type" if uncopied else planned["insert"]
+        if macro is None:
             return
         down, pause = planned["timing"]
         try:
@@ -239,7 +281,7 @@ class Output:
             response = await self.session.request(
                 {
                     "command": "type_text",
-                    "text": planned["macro"],
+                    "text": macro,
                     "track": True,
                     "ordered": True,
                     "cancel_on_disconnect": True,
@@ -256,7 +298,14 @@ class Output:
         except Exception as error:
             if not text:
                 raise
+            if uncopied:
+                raise RuntimeError(
+                    f"The dictation was not delivered: {error}, and {uncopied}"
+                ) from error
             raise RuntimeError(f"Transcript is on the clipboard, but {error}") from error
+        if uncopied:
+            done = "typed instead of pasted" if planned["insert"] == "paste" else "typed"
+            self.warning = f"{uncopied}. The dictation was {done}, and is not on the clipboard"
 
     async def close(self):
         if self.session:

@@ -111,6 +111,9 @@ for lifecycle and protocol details.
   feeds it.
 - `voxmasq/output.py`: final delivery (stdout, clipboard, Keymasq paste or typing)
   and live typing with Backspace patches.
+- `voxmasq/wayland.py`: the daemon's Wayland display for the clipboard and the
+  overlay, taken from the systemd user manager when the service started
+  before the compositor exported it.
 - `voxmasq/locations.py`, `voxmasq/service.py`: where the worker, the overlay,
   and `voxmasq` itself are installed, the default backend, and
   `voxmasq service`, which writes the systemd user unit.
@@ -149,11 +152,14 @@ for lifecycle and protocol details.
   maintainers.
 - `scripts/check-arch.sh`: the build from source and its checks in an Arch
   container.
+- `scripts/docshots.py`: captures dark documentation screenshots of
+  `voxmasq gui` into `docs/images/` on a hidden Hyprland workspace via
+  `hyprmasq` using a deterministic fixture store.
 - `scripts/release-attach.sh`: attaches files to a tag's GitHub release,
   creating it first, for every release job.
 - `tests/`: pytest suite.
 - `docs/`, `examples/`: architecture, usage, the correction pass, benchmarks,
-  validation, and sample configuration. `docs/benchmarks/charts.py` redraws the
+  and sample configuration. `docs/benchmarks/charts.py` redraws the
   benchmark charts in `docs/images` from the JSON beside it.
 
 ## Work rules
@@ -169,8 +175,7 @@ for lifecycle and protocol details.
   For packaging or native changes, also run `nix build . .#api .#qwen-cuda`
   and `scripts/check-arch.sh`, the build without Nix. For AppImage or native
   changes, run `packaging/appimage/build-in-container.sh`, which builds and
-  verifies the AppImage, and the desktop checks in "AppImage" in
-  `docs/validation.md`.
+  verifies the AppImage, and the isolated desktop checks in `CONTRIBUTING.md`.
 - AppImage changes keep its guarantees: no step needs root, nothing written
   names a path in the AppImage's mount, an update is verified by signature and
   SHA-256 before it switches the runtime in one rename, uninstall keeps user
@@ -193,9 +198,8 @@ for lifecycle and protocol details.
   lookups go through `voxmasq/locations.py`, and Nix-only wiring such as
   `VK_ADD_DRIVER_FILES` stays in the Nix wrapper.
 - Keep verification proportional. Documentation-only edits need a diff review.
-  Live inference and desktop checks are described in `docs/validation.md`.
+  Live inference and desktop checks are described in `CONTRIBUTING.md`.
 - For speech samples, use `nix run .#tts -- "TEXT" -o FILE.wav` rather than
   another synthesizer. It speaks the text with local Qwen3-TTS in the user's
   cloned voice from `~/.local/share/voxmasq/tts-speaker[-LANG].wav` when
-  present, and `--lang de` switches language. See "Generated speech" in
-  `docs/validation.md`.
+  present, and `--lang de` switches language. See `CONTRIBUTING.md`.
