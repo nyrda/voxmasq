@@ -97,10 +97,7 @@ checks Keymasq, downloads a local model or verifies a provider key, lets you
 press the key or mouse button to hold for push-to-talk, starts the service, and
 lets you test dictation without pasting.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-home-dark.png">
-  <img alt="Voxmasq settings app Home page showing status checks and Try it" src="docs/images/settings-home-light.png">
-</picture>
+![Voxmasq settings app Home page showing status checks and Try it](docs/images/settings-home.png)
 
 Everything in the settings app also has a CLI command:
 

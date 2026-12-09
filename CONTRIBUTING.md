@@ -57,6 +57,14 @@ Test the AppImage on a desktop the same way: temporary `HOME` and XDG folders,
 `VOXMASQ_APPIMAGE_BIN_DIR` inside that home, and a no-op `systemctl` wrapper
 first on `PATH`.
 
+**Documentation screenshots** render on a hidden Hyprland workspace via
+`hyprmasq` with a deterministic fixture store (never touching your real config
+or service):
+
+```sh
+nix develop -c python3 scripts/docshots.py
+```
+
 ## Guidelines
 
 - Match surrounding code patterns and keep daemon operations async-friendly.

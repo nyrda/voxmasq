@@ -14,6 +14,11 @@ chosen with `voxmasq start --with NAME` also work with
 
 ## Shipped instructions
 
+Manage instructions on the **Instructions** page in `voxmasq gui` or in
+`instructions.toml`:
+
+![Voxmasq settings app Instructions page listing shipped and custom instructions](images/settings-instructions.png)
+
 | Name | Say | Does |
 | --- | --- | --- |
 | `send` | `"send"` (at end) | Presses Enter after the text |
@@ -61,18 +66,26 @@ literally so spoken words cannot inject keystrokes.
 
 ## Recipes
 
-Wrap a dictation with a saved Keymasq macro (combines with `send` to deliver
-`<macro:Guild chat><shortcut:shift+insert><wait:150><enter>` in one request):
+Create or edit instructions on the **Instructions** page in `voxmasq gui`, or
+add a table to `instructions.toml`.
+
+### Casual chat message
+
+Rewrite dictated text in a natural chat style and send it with Enter:
+
+![Voxmasq instruction editor dialog configured for the chat instruction](images/settings-instruction-editor.png)
 
 ```toml
-[guild]
-say = ["guild chat", "in guild chat"]
-before = "<macro:Guild chat>"
+[chat]
+say = ["chat", "casual"]
+prompt = "Write the text as a casual chat message. Start it with a lowercase letter, unless the first word is a name, leave out the period at the end. Keep question marks. Avoid dashes or commas in short sentences."
+after = "<enter>"
 ```
 
 ### Wrap and change at once
 
-Translate to English, open a game's party chat, paste with Ctrl+V, and send:
+Combine a rewrite prompt with keys before and after the text, such as opening a
+game's party chat, pasting with Ctrl+V, and sending:
 
 ```toml
 # "party chat, bin gleich da" sends "/p I'll be right there"
@@ -89,11 +102,12 @@ pause_ms = 20
 
 Games often ignore Shift+Insert and sample the keyboard once per frame, missing
 2 ms presses. Hold keys for at least one frame (16 ms at 60 fps) and wait after
-opening chat (110 ms after `/` was reliable in World of Warcraft). Better yet,
+opening chat (110 ms after `/` was reliable in World of Warcraft). You can also
 bind an in-game macro such as `/run ChatFrame_OpenChat("/p ")` to an unused key
-and use `before = "<shortcut:ctrl+f12><wait:50>"`. If a game ignores paste
-shortcuts entirely, use `insert = "type"` instead. Lower `paste_settle_ms`
-until the app sends an empty line, then raise it slightly.
+(`before = "<shortcut:ctrl+f12><wait:50>"`), or trigger a saved Keymasq macro
+with `before = "<macro:Guild chat>"`. If a game ignores paste shortcuts
+entirely, use `insert = "type"` instead. Lower `paste_settle_ms` until the app
+sends an empty line, then raise it slightly.
 
 ### Discard a dictation
 

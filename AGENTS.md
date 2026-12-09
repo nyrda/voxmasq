@@ -152,6 +152,9 @@ for lifecycle and protocol details.
   maintainers.
 - `scripts/check-arch.sh`: the build from source and its checks in an Arch
   container.
+- `scripts/docshots.py`: captures dark documentation screenshots of
+  `voxmasq gui` into `docs/images/` on a hidden Hyprland workspace via
+  `hyprmasq` using a deterministic fixture store.
 - `scripts/release-attach.sh`: attaches files to a tag's GitHub release,
   creating it first, for every release job.
 - `tests/`: pytest suite.

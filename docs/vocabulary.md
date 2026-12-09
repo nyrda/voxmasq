@@ -1,18 +1,59 @@
 # Vocabulary
 
-`~/.config/voxmasq/vocabulary.toml` (respecting `XDG_CONFIG_HOME`, or placed
-beside `--config PATH`) holds two entry types that work with every backend and
-`voxmasq demo` without retraining the speech model:
+Teach Voxmasq project names, technical terms, and stubborn mishearings without
+retraining any speech model. Everything works across every backend and
+`voxmasq demo` using two entry types:
 
-- **Terms (`terms`):** Spelling hints passed to backends that support them and
-  to the [correction pass](correction.md). Nothing is rewritten unless a model
-  chooses it.
-- **Replacements (`[replacements]`):** Exact phrase rewrites applied
-  deterministically before correction (or before live typing). Replacement
-  targets also act as terms.
+- **Terms:** Spelling hints passed to backends that support them and to the
+  [correction pass](correction.md). Nothing is rewritten unless a model chooses
+  it.
+- **Replacements:** Exact phrase rewrites applied deterministically before
+  correction (or before live typing). Replacement targets also act as terms.
 
-Start with `terms`, and add `[replacements]` for stubborn mishearings or when
-correction is off.
+Start with terms, and add replacements for phrases the recognizer consistently
+gets wrong or when correction is off.
+
+Open the **Vocabulary** page in `voxmasq gui` to add term chips, manage
+replacements, test rewrites live, or run **Teach a word**:
+
+![Voxmasq settings app Vocabulary page showing term chips, replacements, and Teach a word](images/settings-vocabulary.png)
+
+## Teach a word
+
+Click **Teach...** on the **Vocabulary** page (or run
+`voxmasq vocabulary teach "Keymasq"`) to discover how your active backend and
+microphone mishear a word. Guided training reserves the running daemon and
+records three repetitions plus one natural sentence:
+
+1. Tap the misheard words (or enter word numbers, ranges like `3-4`, or `a` in
+   the CLI). Surrounding punctuation stays outside the mapping while internal
+   apostrophes and hyphens stay in.
+2. Review the suggested replacements (short or common matches are flagged) and
+   test them on a fresh sentence before saving.
+
+Closing the dialog or pressing `Ctrl+C` exits without saving and releases the
+daemon. Training bypasses existing mappings during capture, skips variants
+already mapped to another target, never sends text to Keymasq, and never saves
+audio or transcripts (hosted backends still receive audio).
+
+## CLI and `vocabulary.toml`
+
+Every vocabulary action also has a CLI command (atomic mode `0600` writes that
+preserve comments and work without the daemon):
+
+```sh
+voxmasq vocabulary term add PipeWire
+voxmasq vocabulary term remove PipeWire
+voxmasq vocabulary add "key mask" "Keymasq"    # pass --force to overwrite an existing target
+voxmasq vocabulary list
+voxmasq vocabulary test "I configured key mask yesterday."
+voxmasq vocabulary remove "key mask"
+voxmasq vocabulary teach "Keymasq"
+```
+
+Entries live in `~/.config/voxmasq/vocabulary.toml` (respecting
+`XDG_CONFIG_HOME`, or beside `--config PATH`) and hot-reload on the next
+dictation without a restart:
 
 ```toml
 terms = ["Hyprland", "PipeWire", "Keymasq"]
@@ -22,44 +63,8 @@ terms = ["Hyprland", "PipeWire", "Keymasq"]
 "vox mask" = "Voxmasq"
 ```
 
-## Managing entries
-
-Manage entries from the CLI (atomic mode `0600` writes that preserve comments
-and layout, works without the daemon) or the settings app's **Vocabulary** page
-(term chips, replacement editor, live preview, and **Teach a word**):
-
-```sh
-voxmasq vocabulary term add PipeWire
-voxmasq vocabulary term remove PipeWire
-voxmasq vocabulary add "key mask" "Keymasq"    # pass --force to overwrite an existing target
-voxmasq vocabulary list
-voxmasq vocabulary test "I configured key mask yesterday."
-voxmasq vocabulary remove "key mask"
-voxmasq vocabulary teach "Keymasq"             # guided microphone training (requires daemon)
-```
-
-Hand-edits apply on the next recording without a restart, and a missing file
-means no terms or replacements. Duplicate terms are ignored case-insensitively,
-and invalid TOML blocks normal dictation until fixed rather than failing
-silently.
-
-## Guided training
-
-`voxmasq vocabulary teach "Keymasq"` (or **Teach a word** in the settings app)
-reserves the running daemon (normal recording and config report busy, while
-status and shutdown stay available) and records three repetitions plus one
-natural sentence using your active backend and mic:
-
-1. Mark misheard word spans (word numbers, ranges like `3-4`, or `a` in the
-   CLI, or tap words in the GUI). Surrounding punctuation stays outside the
-   mapping while internal apostrophes and hyphens stay in.
-2. Review deduplicated variants (short or common matches are flagged) and test
-   them on a fresh sentence before saving.
-
-`Ctrl+C` or closing the dialog exits without saving and releases the daemon.
-Training bypasses existing mappings during capture, skips variants already
-mapped to another target, never sends text to Keymasq, and never saves audio or
-transcripts (hosted backends still receive audio).
+Duplicate terms are ignored case-insensitively, a missing file means no entries,
+and invalid TOML blocks dictation until fixed rather than failing silently.
 
 ## Matching and limits
 

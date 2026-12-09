@@ -54,10 +54,13 @@ and reasoning above `low` does not help S-tier models. See
 
 ## Set it up
 
-Install [pi](https://github.com/badlogic/pi-mono),
+Configure correction on the **Correction** page in `voxmasq gui`, or from the
+CLI. Install [pi](https://github.com/badlogic/pi-mono),
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code), or
-[Codex](https://developers.openai.com/codex/cli), log in, and verify with a
-standalone test:
+[Codex](https://developers.openai.com/codex/cli), log in, and verify with
+**Check** (or `voxmasq correction check`):
+
+![Voxmasq settings app Correction page showing engine selection, model picker, speed tier, and Check Correction](images/settings-correction.png)
 
 ```sh
 voxmasq correct "open the read me and run pie test on the pipe wire module"

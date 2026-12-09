@@ -24,6 +24,8 @@ other corrected figures use GPT-6.1 Terra across the 91-recording benchmark,
 with vocabulary hints enabled for `qwen-local`, `inworld-api`, `voxtral-api`,
 and `openai-api`.
 
+![Voxmasq settings app Transcription page showing microphone level, local Qwen3-ASR models, and hosted providers](images/settings-transcription.png)
+
 Every package includes all five hosted backends, while the API-only Nix package
 (`#api`) omits the local worker. Switching away from `qwen-local` releases the
 local worker and its GPU memory. Voxmasq sends no language hint to any hosted

@@ -53,6 +53,8 @@ dictation buffers speech in RAM while reloading (`Loading model` in the overlay)
 
 Configure both on the **Output** page:
 
+![Voxmasq settings app Output page showing delivery mode, paste shortcut, overlay, and notifications](images/settings-output.png)
+
 - **Overlay:** spawns only while recording and exits after the result fades out.
   Requires a `wlr-layer-shell` compositor (Hyprland, Sway, niri, KDE, not
   GNOME). On Hyprland, add `layerrule = blur, voxmasq` for background blur. Nix
