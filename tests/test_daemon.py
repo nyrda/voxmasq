@@ -398,6 +398,26 @@ async def test_stale_wayland_socket_falls_over_to_live_manager_display(tmp_path,
 
 
 @pytest.mark.asyncio
+async def test_timed_out_manager_display_reaps_systemctl(tmp_path, monkeypatch):
+    """A stalled systemctl subprocess is terminated and reaped when MANAGER_SECONDS expires."""
+    from voxmasq import wayland
+
+    pid_file = tmp_path / "systemctl.pid"
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "systemctl").write_text(f"#!/bin/sh\necho $$ > {pid_file}\nexec sleep 30\n")
+    (tools / "systemctl").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+    monkeypatch.setattr(wayland, "MANAGER_SECONDS", 0.15)
+
+    assert await wayland.manager_display() is None
+    assert pid_file.exists()
+    pid = int(pid_file.read_text().strip())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+@pytest.mark.asyncio
 async def test_idle_timeout_disabled_then_evicts_and_restarts(app, monkeypatch):
     app.idle_since -= 10
     await app.evict_idle_backend()
