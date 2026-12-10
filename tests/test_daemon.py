@@ -876,6 +876,13 @@ async def test_daemon_suggest_busy_guard_and_disconnect_cancels(app, monkeypatch
                     "config_path": str(app.path.resolve()),
                 }
             )
+        with pytest.raises(daemon.CommandError, match="A term suggestion is running"):
+            await app.command(
+                {
+                    "command": "configure",
+                    "config_path": str(app.path.resolve()),
+                }
+            )
         w1.close()
         await w1.wait_closed()
         await asyncio.wait_for(cancelled.wait(), 2)

@@ -465,7 +465,7 @@ class Daemon:
                     return changed
                 running = self.active is not None and not self.active.done()
                 # A text correction keeps the engine it started with, like a recording.
-                busy = running or self.training or self.correcting
+                busy = running or self.training or self.correcting or self.suggesting
                 if not (busy or self.state in {"starting", "switching"}):
                     # Noted first, so a file that cannot be applied is reported once.
                     self.loaded = saved
@@ -866,6 +866,11 @@ class Daemon:
                 if self.correcting:
                     raise CommandError(
                         "A text correction is running; change configuration once it finishes",
+                        "busy",
+                    )
+                if self.suggesting:
+                    raise CommandError(
+                        "A term suggestion is running; change configuration once it finishes",
                         "busy",
                     )
                 self.check_path(request)
