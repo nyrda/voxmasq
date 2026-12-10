@@ -83,9 +83,10 @@ English clips it drifted into German.
 
 Dictation needs a model that is **fast, accurate, and never invents spoken
 instructions** (a false `"send"` presses Enter). Four model families clear that
-bar in S-tier at **0.8 to 1.2 seconds** after stop: **GPT-6.1 Terra**, **GPT-6.2
+bar in S-tier at **0.5 to 1.2 seconds** after stop: **GPT-6.1 Terra**, **GPT-6.2
 Sol**, **Sonnet 5.5**, and open-weight **DeepSeek V4.1 Flash** (on fast
-OpenRouter ZDR endpoints or EU-only TensorX).
+OpenRouter ZDR endpoints, EU-only TensorX, or OpenCode Zen's limited-time Ultra
+Fast endpoint, the fastest at 0.5 s).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-models-dark.svg">
@@ -100,10 +101,13 @@ OpenRouter ZDR endpoints or EU-only TensorX).
 | **GPT-6.2 Sol** | **S** | Highest accuracy measured (89% fully right, 2.2% WER), 1.2 s median on Fast tier (Fast cut 0.35 s off standard in A/B tests). **$7.37/1k** on OpenAI Fast API (**$3.34/1k** standard), or included in ChatGPT plans. |
 | **Sonnet 5.5** | **S** | 87% fully right, zero false instructions, fastest tail through Claude Code (0.8 s median, 1.0 s p90 on Nov 29). **$1.24/1k** on the Anthropic API, or included in Claude plans. |
 | **DeepSeek V4.1 Flash** | **S** | Open-weight surprise: 84 to 86% right in 0.8 to 0.9 s for **$0.15 to $0.26 per 1,000** on OpenRouter (CoreWeave / Together ZDR), or EU-only on **TensorX** ($0.82/1k, higher p90 because TensorX forces `high` reasoning). |
+| **DeepSeek V4.1 Flash Ultra Fast** | **S** | Fastest correction measured: 87% right (2.8% WER) in 0.4 to 0.5 s median with a 0.6 to 0.7 s p90, for **$1.12/1k** on OpenCode Zen (10x its regular DeepSeek price, offered for a limited time). |
 | **Opus 5.5** | **A** | Very reliable (87% right), slower and pricier (**$3.07/1k** API) than Sonnet 5.5 with no accuracy gain. |
 | **Grok 4.5** | **A** | 85% right and zero false instructions, slower at 2.1 s median (**$2.74/1k** API). |
+| **Muse Ember 1.1** | **A** | 85% right (3.1% WER), zero false instructions, **$0.18/1k** on Meta's API (free until Dec 15). Slower at 1.4 s median (3.1 s p90), as it reasons ~230 tokens even at `low`. With `muse-api` it keeps the whole dictation with Meta and lifts Muse drafts from 55% to 84% right. `minimal` was faster (1.1 s) but scored 83% and invented an instruction. |
 | **Gemini 4 Neon** | **A** | S-tier accuracy on `qwen-local` (90% right, 1.8% WER, 100% instructions), too slow (3.1 s median, 5.0 s p90) and costly ($13/1k) due to mandatory thinking tokens and 0% cache hits below Gemini's 2,048-token cache threshold. |
 | **GPT-6 Luna** | **B** | Trails at 82% even at medium reasoning (**$0.83/1k** Fast API, **$0.43/1k** standard), with timeouts under concurrency on Codex. |
+| **Qwen4 35B-A3B** | **B** | Open-weight with 3B active parameters: 82% right (3.7% WER), zero false instructions, 0.5 s median (1.1 s p90) for **$0.26/1k** on TensorX EU. Use `low`: `off` invented 15 instructions and broke 18 right drafts, and `medium` gained nothing. OpenRouter routes ran 0.8 to 1.5 s. |
 | **Haiku 5.5** | **D** | Fast and cheap (**$0.08/1k** API), yet invented **10 unspoken instructions** (more reasoning did not help). |
 
 </details>
@@ -121,6 +125,7 @@ prefix `20307baa01330da8`):
 | GPT-6.1 Terra | ChatGPT sub, Fast | low | 88% | 2.4% | 99% | 0 | 1 | 0 |
 | Sonnet 5.5 | Claude sub | low | 87% | 2.7% | 98% | 0 | 0 | 0 |
 | Opus 5.5 | Claude sub | low | 87% | 2.6% | 100% | 1 | 0 | 0 |
+| DeepSeek V4.1 Flash Ultra Fast | OpenCode Zen | low | 87% | 2.8% | 99% | 1 | 0 | 0 |
 | GPT-6.1 Terra | ChatGPT sub, standard | medium | 88% | 2.5% | 100% | 0 | 0 | 0 |
 | GPT-6.1 Terra | ChatGPT sub, Fast | medium | 87% | 2.6% | 100% | 0 | 0 | 0 |
 | DeepSeek V4.1 Flash | OpenRouter, CoreWeave | low | 86% | 2.9% | 99% | 1 | 1 | 2 |
@@ -128,14 +133,19 @@ prefix `20307baa01330da8`):
 | Sonnet 5.5 | Anthropic API | low | 85% | 2.7% | 94% | 0 | 0 | 0 |
 | Grok 4.5 | xAI sub | low | 85% | 2.8% | 97% | 0 | 0 | 0 |
 | Grok 4.7 | xAI sub | low | 85% | 3.2% | 93% | 0 | 0 | 27 |
+| Muse Ember 1.1 | Meta API | low | 85% | 3.1% | 99% | 0 | 0 | 1 |
 | DeepSeek V4.1 Flash | OpenRouter, Together | low | 84% | 3.3% | 96% | 1 | 1 | 0 |
+| Muse Ember 1.1 | Meta API | minimal | 83% | 3.2% | 95% | 1 | 0 | 0 |
 | GPT-6 Luna | ChatGPT sub | medium | 82% | 3.7% | 97% | 0 | 1 | 0 |
+| Qwen4 35B-A3B | TensorX EU | low | 82% | 3.7% | 95% | 0 | 0 | 0 |
+| Qwen4 35B-A3B | TensorX EU | medium | 81% | 3.7% | 93% | 0 | 3 | 1 |
 | Haiku 5.5 | Anthropic API | medium | 78% | 4.2% | 81% | 10 | 2 | 0 |
 | Haiku 5.5 | Anthropic API | low | 77% | 4.1% | 79% | 10 | 3 | 0 |
+| Qwen4 35B-A3B | TensorX EU | off | 74% | 5.1% | 78% | 15 | 18 | 6 |
 
 </details>
 
-<details><summary>Speed and API cost tables (Nov 29 synchronized cohort and Oct 9 cohort)</summary>
+<details><summary>Speed and API cost tables (Nov 29, Dec 9 and 10, and Oct 9 cohorts)</summary>
 
 **Synchronized S-tier cohort (November 29, 2026 at 08:15 CET):** 30 drafts one
 at a time, all seven models side by side, zero errors and zero timeouts.
@@ -153,6 +163,28 @@ at a time, all seven models side by side, zero errors and zero timeouts.
 
 API costs per 1,000 dictations are computed from measured warmup and correction
 tokens (including observed prompt cache hits) at published provider API rates.
+
+**December cohorts (Dec 9 at 23:54 and Dec 10 at 00:14 CET):** the same 30
+drafts, twice each, with DeepSeek V4.1 Flash on CoreWeave as the reference,
+zero errors and zero timeouts. Both ran late in the evening, when providers are
+less loaded.
+
+| Model | Access | Cohort | Median | p90 | Max | Startup | API / 1,000 |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| DeepSeek V4.1 Flash Ultra Fast | OpenCode Zen | Dec 9 | 0.44 s | 0.62 s | 1.14 s | 0.65 s | $1.09 |
+| DeepSeek V4.1 Flash Ultra Fast | OpenCode Zen | Dec 10 | 0.54 s | 0.74 s | 1.26 s | 0.72 s | $1.17 |
+| Qwen4 35B-A3B | TensorX EU | Dec 9 | 0.49 s | 1.13 s | 1.85 s | 0.71 s | $0.26 |
+| DeepSeek V4.1 Flash | OpenRouter, CoreWeave | Dec 9 | 0.91 s | 1.45 s | 8.86 s | 0.98 s | $0.17 |
+| DeepSeek V4.1 Flash | OpenRouter, CoreWeave | Dec 10 | 0.79 s | 1.33 s | 4.93 s | 0.98 s | $0.11 |
+| Muse Ember 1.1, `minimal` | Meta API | Dec 10 | 1.09 s | 1.92 s | 4.96 s | 1.38 s | $0.09 |
+| Muse Ember 1.1 | Meta API | Dec 10 | 1.41 s | 3.05 s | 5.13 s | 1.68 s | $0.18 |
+
+**Qwen4 35B-A3B through OpenRouter (Dec 8 at 03:26 CET):** six ZDR endpoints,
+each pinned without fallback, ran 0.83 to 1.55 s median (1.7 to 2.9 s p90)
+against 0.45 s on TensorX directly. OpenRouter's published throughput (104 to
+244 tokens/s) did not predict the order, as a ~100-token reply waits mostly for
+its first token. The priority endpoint (`primeintellect/fast`) cost twice as
+much for no gain.
 
 **Earlier full cohort (October 9, 2026 at 16:20 CEST, 30 drafts each):**
 Opus 5.5 (Anthropic API 1.95 s / $3.07, Claude plan 2.02 s), Sonnet 5.5
@@ -203,6 +235,7 @@ even on minute-long dictations.
   shifts pass rate by ~0.2 points, so differences under ~3 points are within
   noise.
 - **Data files:**
+  [results-2026-12-10.json](benchmarks/results-2026-12-10.json),
   [results-2026-11-29.json](benchmarks/results-2026-11-29.json),
   [results-2026-10-09.json](benchmarks/results-2026-10-09.json),
   [results-2026-10-20.json](benchmarks/results-2026-10-20.json),

@@ -142,9 +142,9 @@ after = "<enter>"
 ## Benchmarks
 
 91 technical English and German dictations across all six active speech
-backends and 18+ correction models. Correction cuts WER from **6.7% to 2.3%**
+backends and 20+ correction models. Correction cuts WER from **6.7% to 2.3%**
 and brings every active backend into a tight **1.5% to 3.0%** band. S-tier
-correction models run in **0.8 to 1.2 seconds** after stop. See
+correction models run in **0.5 to 1.2 seconds** after stop. See
 [benchmarks](docs/benchmarks.md) for full tables, streaming wait charts, and
 methodology.
 
