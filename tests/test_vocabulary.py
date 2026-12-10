@@ -3,7 +3,23 @@ import json
 
 import pytest
 
-from voxmasq.vocabulary import Replacer, load, marked_after, replace, span, update, validate
+from voxmasq.vocabulary import (
+    Replacer,
+    Vocabulary,
+    create_list,
+    delete_list,
+    list_path,
+    load,
+    marked_after,
+    rename_list,
+    replace,
+    selected_terms,
+    set_default,
+    set_terms,
+    span,
+    update,
+    validate,
+)
 from voxmasq.vocabulary_cli import teach
 
 
@@ -46,19 +62,23 @@ def test_prefix_buffer_and_no_cascading_or_subword_matches():
 
 def test_atomic_storage_conflicts_and_normalized_removal(tmp_path):
     path = tmp_path / "vocabulary.toml"
-    assert load(path) == ({}, [])
-    # Hand-written terms survive replacement updates.
-    path.write_text('# Names I say often.\nterms = ["Hyprland"]\n')
+    assert load(path) == Vocabulary()
+    create_list(path, "dev", ["Hyprland"], comment="Names I say often.")
+    path.write_text('# Personal replacements.\ndefault = "dev"\n')
     update(path, {"key mask": "Keymasq"})
     update(path, {"vox mask": "Voxmasq"})
     with pytest.raises(ValueError, match="already maps"):
         update(path, {"KEY  MASK": "Other"})
-    assert load(path) == ({"key mask": "Keymasq", "vox mask": "Voxmasq"}, ["Hyprland"])
+    loaded = load(path)
+    assert loaded.replacements == {"key mask": "Keymasq", "vox mask": "Voxmasq"}
+    assert loaded.lists == {"dev": ["Hyprland"]}
+    assert loaded.default == "dev"
     update(path, {"KEY MASK": "Other"}, force=True)
     update(path, remove="key mask")
-    assert load(path) == ({"vox mask": "Voxmasq"}, ["Hyprland"])
+    assert load(path).replacements == {"vox mask": "Voxmasq"}
     assert path.stat().st_mode & 0o777 == 0o600
-    assert path.read_text().startswith("# Names I say often.\n")
+    assert path.read_text().startswith("# Personal replacements.\n")
+    assert list_path(path, "dev").read_text().startswith("# Names I say often.\n")
 
 
 @pytest.mark.asyncio
@@ -67,9 +87,10 @@ async def test_term_commands_keep_the_replacements_and_comments(tmp_path):
 
     config = tmp_path / "config.toml"
     path = tmp_path / "vocabulary.toml"
-    path.write_text(
-        '# Names I say often.\nterms = ["Hyprland"]\n\n[replacements]\n"key mask" = "Keymasq"\n'
-    )
+    path.write_text('# Personal rules.\n[replacements]\n"key mask" = "Keymasq"\n')
+    terms_file = list_path(path, "default")
+    terms_file.parent.mkdir(parents=True, exist_ok=True)
+    terms_file.write_text("# Names I say often.\nHyprland\n")
 
     async def run(*arguments):
         return await cli.dispatch(cli.parser().parse_args(["--config", str(config), *arguments]))
@@ -78,15 +99,118 @@ async def test_term_commands_keep_the_replacements_and_comments(tmp_path):
     # Already there in another case: not added twice.
     assert await run("vocabulary", "term", "add", "pipewire") == 0
     assert await run("vocabulary", "term", "remove", "HYPRLAND") == 0
-    assert load(path) == ({"key mask": "Keymasq"}, ["PipeWire"])
-    assert path.read_text().startswith("# Names I say often.\n")
+    loaded = load(path)
+    assert loaded.replacements == {"key mask": "Keymasq"}
+    assert loaded.lists == {"default": ["PipeWire"]}
+    assert terms_file.read_text().startswith("# Names I say often.\n")
     with pytest.raises(ValueError, match="No term"):
         await run("vocabulary", "term", "remove", "Hyprland")
     with pytest.raises(ValueError, match="terms"):
         await run("vocabulary", "term", "add", "a\x1b")
+    with pytest.raises(ValueError, match="leading #"):
+        await run("vocabulary", "term", "add", "#comment")
     assert await run("vocabulary", "term", "remove", "PipeWire") == 0
-    # The last term removed leaves no empty list behind.
-    assert "terms" not in path.read_text()
+    assert load(path).lists == {"default": []}
+    assert terms_file.read_text() == "# Names I say often.\n"
+
+
+def test_named_term_lists_crud_default_and_merge_order(tmp_path):
+    path = tmp_path / "vocabulary.toml"
+    create_list(path, "general", ["Voxmasq", "Keymasq", "PipeWire"])
+    create_list(path, "dev", ["Hyprland", "pipewire", "T3 Code"])
+    create_list(path, "wow", ["WeakAuras", "Mythic+", "Raider.IO"])
+    # Without `default`, "default" wins if present, else first alphabetically ("dev").
+    assert load(path).default == "dev"
+    set_default(path, "general")
+    loaded = load(path)
+    assert loaded.default == "general"
+    assert loaded.configured_default == "general"
+    # Explicitly requested lists come first, then default, deduplicated keeping first spelling.
+    assert loaded.resolve(["dev"]) == ["Hyprland", "pipewire", "T3 Code", "Voxmasq", "Keymasq"]
+    assert loaded.resolve(["wow", "dev"]) == [
+        "WeakAuras",
+        "Mythic+",
+        "Raider.IO",
+        "Hyprland",
+        "pipewire",
+        "T3 Code",
+        "Voxmasq",
+        "Keymasq",
+    ]
+    with pytest.raises(ValueError, match="Unknown term list: missing"):
+        loaded.resolve(["missing"])
+    # Renaming the default list updates vocabulary.toml.
+    rename_list(path, "general", "base")
+    assert load(path).default == "base"
+    assert load(path).configured_default == "base"
+    # Deleting the default list clears `default` cleanly.
+    delete_list(path, "base")
+    assert load(path).configured_default is None
+    assert load(path).default == "dev"
+    # Adding to a new named list creates it automatically.
+    set_terms(path, add=["Orgrimmar"], list_name="raids")
+    assert load(path).lists["raids"] == ["Orgrimmar"]
+
+
+def test_selected_terms_orders_explicit_then_with_then_always():
+    chosen = {
+        "always-inst": {"always": True, "terms": ["base", "shared"]},
+        "party": {"terms": ["wow", "shared"]},
+    }
+    assert selected_terms(["extra", "wow"], chosen, {"party": {}}) == [
+        "extra",
+        "wow",
+        "shared",
+        "base",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_vocabulary_terms_and_suggest_cli(tmp_path, monkeypatch, capsys):
+    from voxmasq import cli, recording, vocabulary_cli
+
+    config = tmp_path / "config.toml"
+    path = tmp_path / "vocabulary.toml"
+
+    async def run(*arguments):
+        return await cli.dispatch(cli.parser().parse_args(["--config", str(config), *arguments]))
+
+    assert await run("vocabulary", "terms", "create", "dev") == 0
+    assert await run("vocabulary", "terms", "create", "wow") == 0
+    assert await run("vocabulary", "terms", "default", "dev") == 0
+    assert await run("vocabulary", "term", "add", "--list", "dev", "NixOS", "Hyprland") == 0
+    assert await run("vocabulary", "terms", "rename", "wow", "warcraft") == 0
+    assert await run("vocabulary", "list") == 0
+    out = capsys.readouterr().out
+    assert "dev (default): NixOS, Hyprland" in out
+    assert "warcraft: empty" in out
+
+    seen = []
+
+    async def fake_suggest(cfg, cfg_path, topic, existing=(), count=40):
+        seen.append((topic, list(existing), count))
+        return ["WeakAuras", "Mythic+", "Raider.IO"]
+
+    monkeypatch.setattr(recording, "run_suggest", fake_suggest)
+    # --yes saves without prompting and creates a new list when needed.
+    assert (
+        await run("vocabulary", "suggest", "--list", "raids", "--count", "20", "--yes", "WoW") == 0
+    )
+    assert seen == [("WoW", [], 20)]
+    assert load(path).lists["raids"] == ["WeakAuras", "Mythic+", "Raider.IO"]
+
+    # Interactive selection keeps chosen indices.
+    monkeypatch.setattr(vocabulary_cli.sys.stdin, "isatty", lambda: True)
+
+    async def fake_ask(_):
+        return "1, 3"
+
+    monkeypatch.setattr(vocabulary_cli, "ask", fake_ask)
+    assert await run("vocabulary", "suggest", "--list", "warcraft", "WoW addons") == 0
+    assert load(path).lists["warcraft"] == ["WeakAuras", "Raider.IO"]
+
+    assert await run("vocabulary", "terms", "delete", "raids") == 0
+    assert "raids" not in load(path).lists
 
 
 @pytest.mark.parametrize(
@@ -115,12 +239,22 @@ def test_invalid_rules(rules):
 
 
 @pytest.mark.parametrize(
-    "text", ['terms = [""]', 'terms = ["a\\u001b"]', 'terms = "Keymasq"', "[terms]\na = 1"]
+    "text", ['terms = ["Keymasq"]', 'default = "missing"', 'default = "bad name"']
 )
-def test_invalid_terms(tmp_path, text):
+def test_invalid_vocabulary_toml(tmp_path, text):
     path = tmp_path / "vocabulary.toml"
     path.write_text(text)
-    with pytest.raises(ValueError, match="terms"):
+    with pytest.raises(ValueError):
+        load(path)
+
+
+@pytest.mark.parametrize("content", ["a\x1b\n", "x" * 101 + "\n"])
+def test_invalid_term_file_lines(tmp_path, content):
+    path = tmp_path / "vocabulary.toml"
+    terms = tmp_path / "terms"
+    terms.mkdir()
+    (terms / "default.txt").write_text(content)
+    with pytest.raises(ValueError, match="terms/default.txt"):
         load(path)
 
 
@@ -211,7 +345,9 @@ async def test_guided_training_repetitions_sentence_trial_and_save(
     monkeypatch.setattr(cli.TrainingSession, "capture", capture)
     monkeypatch.setattr(cli.TrainingSession, "close", close)
     assert await teach(tmp_path / "config.toml", "Keymasq") == 0
-    assert load(tmp_path / "vocabulary.toml") == ({"key mask": "Keymasq", "keymas": "Keymasq"}, [])
+    assert load(tmp_path / "vocabulary.toml") == Vocabulary(
+        replacements={"key mask": "Keymasq", "keymas": "Keymasq"}
+    )
     output = capsys.readouterr().out
     assert "Try Keymasq now." in output
     assert "Mapping: 'key mask' → 'Keymasq'" in output

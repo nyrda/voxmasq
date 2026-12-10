@@ -214,3 +214,28 @@ def test_a_deletion_that_would_leave_the_file_invalid_is_refused(path):
     # Removing one of the two fixes it.
     configure.delete_instruction(path, "post")
     assert path.read_text() == FILE
+
+
+@pytest.mark.asyncio
+async def test_instruction_can_attach_and_clear_term_lists(path):
+    config = path.with_name("config.toml")
+    assert await run(config, "instructions", "set", "wow", "--terms", "wow", "--terms", "raid") == 0
+    assert tomllib.loads(path.read_text())["wow"] == {"terms": ["wow", "raid"]}
+    with pytest.raises(ValueError, match="terms must be"):
+        await run(config, "instructions", "set", "wow", "--terms", "bad name")
+    with pytest.raises(ValueError, match="discard cannot be combined"):
+        await run(
+            config,
+            "instructions",
+            "set",
+            "drop",
+            "--say",
+            "drop",
+            "--discard",
+            "--terms",
+            "wow",
+        )
+    assert await run(config, "instructions", "set", "guild", "--terms", "wow") == 0
+    assert tomllib.loads(path.read_text())["guild"]["terms"] == ["wow"]
+    assert await run(config, "instructions", "set", "guild", "--no-terms") == 0
+    assert "terms" not in tomllib.loads(path.read_text())["guild"]

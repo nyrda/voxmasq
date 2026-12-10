@@ -122,7 +122,7 @@ async def close(writer):
 
 def response_timeout(request):
     """How long a client waits for its response: past the daemon's own deadlines."""
-    if request.get("command") == "correct":
+    if request.get("command") in {"correct", "suggest"}:
         # The daemon bounds the correction by its timeout_seconds, at most 3,600.
         return 3600 + 10
     return max(request.get("timeout", 30), 90) + 5

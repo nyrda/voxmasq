@@ -227,6 +227,7 @@ INSTRUCTION_FIELDS = {
     "always": bool,
     "stream": bool,
     "discard": bool,
+    "terms": list,
 }
 # The instructions Voxmasq ships, one file each. An absent instructions.toml starts
 # with all of them, one table each, which the user then edits.
@@ -552,7 +553,7 @@ class Config:
             # A setting of its own counts too, such as a paste shortcut chosen per application.
             acts = [
                 key
-                for key in ("before", "after", "insert", "paste_shortcut")
+                for key in ("before", "after", "insert", "paste_shortcut", "terms")
                 if entry.get(key)
             ] + [
                 key
@@ -562,12 +563,13 @@ class Config:
             if entry.get("discard"):
                 # Dropping the dictation leaves nothing to wrap or change, and it only
                 # makes sense when said: chosen or always on, it would drop everything.
-                if acts:
-                    raise ValueError(f"{label}: discard cannot be combined with {acts[0]}")
+                if acts or "terms" in entry:
+                    bad = acts[0] if acts else "terms"
+                    raise ValueError(f"{label}: discard cannot be combined with {bad}")
                 if entry.get("always") or not entry.get("say"):
                     raise ValueError(f"{label}: discard needs say and cannot be always")
             elif not acts:
-                raise ValueError(f"{label} needs before, after, insert, prompt, or discard")
+                raise ValueError(f"{label} needs before, after, insert, prompt, terms, or discard")
             at = entry.get("at", "start")
             if at not in {"start", "end"}:
                 raise ValueError(f"{label}: at must be start or end")
@@ -610,6 +612,13 @@ class Config:
             say = entry.get("say", [])
             if len(say) > 16 or not all(isinstance(p, str) and len(p) <= 60 for p in say):
                 raise ValueError(f"{label}: say must be at most 16 short phrases")
+            term_lists = entry.get("terms", [])
+            if len(term_lists) > 16 or not all(
+                isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", t) for t in term_lists
+            ):
+                raise ValueError(
+                    f"{label}: terms must be at most 16 list names (letters, digits, - and _)"
+                )
             for phrase in say:
                 # A word in braces is a slot only for a prompt, which can refer to it.
                 want = pattern(phrase) if rule is not None else words(phrase)

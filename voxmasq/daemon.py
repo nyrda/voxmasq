@@ -20,7 +20,7 @@ from .output import ClipboardError
 from .process import instance_lock
 from .recording import applied, correct_text, record
 from .vocabulary import load as load_vocabulary
-from .vocabulary import path_for
+from .vocabulary import path_for, selected_terms, terms_dir
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
@@ -295,7 +295,9 @@ class Daemon:
             )
             self.check_backend()
 
-    async def _record(self, *, sink=None, chosen=None, names=(), given=None, capture=None):
+    async def _record(
+        self, *, sink=None, chosen=None, names=(), given=None, term_lists=(), capture=None
+    ):
         """Run one dictation. A captured one reports to `capture` and delivers nothing,
         even if that subscriber has gone. Training's `sink` keeps its text private."""
         attempted_inference = False
@@ -309,7 +311,9 @@ class Daemon:
             if sink is not None:
                 options["sink"] = sink
             else:
-                mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+                vocab = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+                mappings = vocab.replacements
+                terms = vocab.resolve(term_lists)
 
                 def on_text(text):
                     if captured and self.capture is not capture:
@@ -494,11 +498,16 @@ class Daemon:
         try:
             await asyncio.to_thread(load_vocabulary, path_for(self.path))
         except Exception as error:
-            self.note_reload({"ok": False, "file": "vocabulary.toml", "error": str(error)})
+            file = "terms" if str(error).startswith("terms/") else "vocabulary.toml"
+            self.note_reload({"ok": False, "file": file, "error": str(error)})
             return f"Vocabulary not loaded: {error}"
         self.note_reload({"ok": True, "file": None, "error": None, "changed": changed})
         # Named by what changed.
         return f"{' and '.join(changed).capitalize()} loaded" if changed else None
+
+    async def terms_changed(self):
+        """Re-check vocabulary and configuration after a term list file changes."""
+        return await self.settings_changed()
 
     async def models_changed(self):
         """Load qwen-local again once idle when Qwen models were downloaded or
@@ -673,8 +682,11 @@ class Daemon:
         if self.correcting:
             raise CommandError("Another text correction is running", "busy")
         names = request.get("with", [])
+        term_lists = request.get("terms", [])
         if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
             raise ValueError("with must be a list of instruction names")
+        if not isinstance(term_lists, list) or not all(isinstance(n, str) for n in term_lists):
+            raise ValueError("terms must be a list of term list names")
         self.correcting = True
 
         async def run():
@@ -682,9 +694,16 @@ class Daemon:
             # New ones wait until it finishes: see reload and configure.
             if self.preparing:
                 await asyncio.gather(self.preparing, return_exceptions=True)
-            mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+            _, preset = self.config.choose(names, correction=True)
+            selected = selected_terms(term_lists, preset, choices(names))
+            vocab = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+            terms = vocab.resolve(selected)
             return await correct_text(
-                self.config, request.get("text"), names=names, mappings=mappings, terms=terms
+                self.config,
+                request.get("text"),
+                names=names,
+                mappings=vocab.replacements,
+                terms=terms,
             )
 
         try:
@@ -695,6 +714,28 @@ class Daemon:
             self.correcting = False
         return {"status": "ok", "protocol": PROTOCOL, **result}
 
+    async def suggest(self, request):
+        """Ask the correction engine for ASR spelling hints for a topic."""
+        from .correction import suggest_terms
+
+        self.check_path(request)
+        topic = request.get("topic")
+        existing = request.get("existing", [])
+        count = request.get("count", 40)
+        if not isinstance(topic, str) or not topic.strip():
+            raise ValueError("Describe the topic or domain for term suggestions")
+        if not isinstance(existing, list) or not all(isinstance(t, str) for t in existing):
+            raise ValueError("existing must be a list of terms")
+        if type(count) is not int or not 1 <= count <= 100:
+            raise ValueError("count must be between 1 and 100")
+        if self.preparing:
+            await asyncio.gather(self.preparing, return_exceptions=True)
+        timeout = max(self.config.value("correction", "timeout_seconds"), 45) + 10
+        terms = await asyncio.wait_for(
+            suggest_terms(self.config, topic, existing=existing, count=count), timeout
+        )
+        return {"status": "ok", "protocol": PROTOCOL, "terms": terms}
+
     async def command(self, request):
         name = request["command"]
         if name == "status":
@@ -704,6 +745,8 @@ class Daemon:
         if name == "correct":
             # Outside the lock: a dictation started meanwhile is never delayed.
             return await self.correct(request)
+        if name == "suggest":
+            return await self.suggest(request)
         # Status and cancellation of startup remain responsive during preparation.
         if name == "shutdown":
             self.shutdown.set()
@@ -730,14 +773,23 @@ class Daemon:
                         "Select a backend again to recover from the backend error", "backend"
                     )
                 names = request.get("with", [])
+                term_lists = request.get("terms", [])
                 correction = request.get("correction")
                 if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
                     raise ValueError("with must be a list of instruction names")
+                if not isinstance(term_lists, list) or not all(
+                    isinstance(n, str) for n in term_lists
+                ):
+                    raise ValueError("terms must be a list of term list names")
                 if correction is not None and type(correction) is not bool:
                     raise ValueError("correction must be true or false")
                 # Recordings keep the configuration they started with.
                 self.recording, chosen = self.config.choose(names, correction)
                 given = choices(names)
+                selected = selected_terms(term_lists, chosen, given)
+                if selected:
+                    vocab = await asyncio.to_thread(load_vocabulary, path_for(self.path))
+                    vocab.resolve(selected)
                 self.error = None
                 # A service started before the compositor finds its display here,
                 # and an overlay whose socket appeared or changed may start again.
@@ -754,7 +806,13 @@ class Daemon:
                 # The overlay names what was chosen, without slot values.
                 names = list(given)
                 self.active = asyncio.create_task(
-                    self._record(chosen=chosen, names=names, given=given, capture=self.capture)
+                    self._record(
+                        chosen=chosen,
+                        names=names,
+                        given=given,
+                        term_lists=selected,
+                        capture=self.capture,
+                    )
                 )
             elif name in {"stop", "cancel"}:
                 if running:
@@ -980,6 +1038,15 @@ class Daemon:
                         "configuration",
                         self.settings_changed,
                         "Configuration not loaded",
+                    )
+                ),
+                asyncio.create_task(
+                    self.watch(
+                        terms_dir(self.path),
+                        ".txt",
+                        "term lists",
+                        self.terms_changed,
+                        "Vocabulary not loaded",
                     )
                 ),
                 # Downloads and removals rename a model's folder in or out whole.

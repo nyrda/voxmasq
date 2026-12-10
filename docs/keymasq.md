@@ -78,7 +78,7 @@ cmd = "/home/you/.nix-profile/bin/voxmasq stop --wait"
 ```
 
 Bind it in the game's profile and keep **Voxmasq** elsewhere (the same works
-for `--with clean-up` or `--with send` in chat apps). Choices lock in at start.
+for `--terms wow`, `--with clean-up`, or `--with send` in chat apps). Choices lock in at start.
 
 ### Own keys for instructions
 

@@ -53,7 +53,7 @@ enabled = true # the overlay replaces all but error notifications while it runs
 
 # Correct the draft: finished sentences while you speak, the rest after stop.
 # Sends draft text, not audio, to the engine's provider.
-# Names to spell correctly are terms in vocabulary.toml, next to this file.
+# Names to spell correctly live in terms/*.txt beside this file.
 # pi, Claude Code, and Codex are not packaged; install and log in to them separately.
 # docs/correction.md recommends a model for each subscription or API key.
 [correction]

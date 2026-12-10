@@ -122,7 +122,7 @@ async def teach(path, target):
     target = target.strip()
     vocab.validate({target: target})
     file = vocab.path_for(path)
-    existing, _ = await asyncio.to_thread(vocab.load, file)
+    existing = (await asyncio.to_thread(vocab.load, file)).replacements
     session = TrainingSession()
     drafts = {}
     try:
@@ -208,16 +208,90 @@ async def teach(path, target):
         await session.close()
 
 
+async def suggest(args):
+    from .config import load as load_config
+    from .recording import run_suggest
+
+    file = vocab.path_for(args.config)
+    config = await asyncio.to_thread(load_config, args.config)
+    loaded = await asyncio.to_thread(vocab.load, file)
+    target = args.list_name or loaded.default or "default"
+    vocab.validate_list_name(target)
+    existing = loaded.lists.get(target, [])
+    print(f"Asking {config.value('correction', 'engine')} for {target!r} terms…", file=sys.stderr)
+    proposed = await run_suggest(
+        config, args.config, args.topic, existing=existing, count=args.count
+    )
+    if not proposed:
+        print("No new terms suggested.")
+        return 0
+    if args.yes:
+        await asyncio.to_thread(vocab.set_terms, file, add=proposed, list_name=target)
+        print(f"Added {len(proposed)} term(s) to {vocab.list_path(file, target)}")
+        return 0
+    if not sys.stdin.isatty():
+        for term in proposed:
+            print(term)
+        return 0
+    print(f"\nSuggested terms for {target!r}:")
+    for index, term in enumerate(proposed, 1):
+        print(f"{index}. {term}")
+    try:
+        while True:
+            selected = (
+                await ask("\nKeep which terms? Enter=all, comma-separated numbers, or none: ")
+            ).strip()
+            if selected.lower() == "none":
+                print("Discarded.")
+                return 0
+            try:
+                indices = (
+                    list(range(len(proposed)))
+                    if not selected
+                    else sorted({int(n.strip()) - 1 for n in selected.split(",")})
+                )
+                if not indices or any(i < 0 or i >= len(proposed) for i in indices):
+                    raise ValueError
+                kept = [proposed[i] for i in indices]
+                break
+            except ValueError:
+                print("Choose numbers from the list, Enter for all, or none.")
+    except EOFError:
+        print("\nDiscarded.")
+        return 130
+    await asyncio.to_thread(vocab.set_terms, file, add=kept, list_name=target)
+    print(f"Added {len(kept)} term(s) to {vocab.list_path(file, target)}")
+    return 0
+
+
 async def dispatch(args):
     file = vocab.path_for(args.config)
     if args.action == "teach":
         return await teach(args.config, args.phrase)
+    if args.action == "suggest":
+        return await suggest(args)
     if args.action == "term":
         if args.term_action == "add":
-            await asyncio.to_thread(vocab.set_terms, file, add=[args.term])
+            await asyncio.to_thread(vocab.set_terms, file, add=args.terms, list_name=args.list_name)
         else:
-            await asyncio.to_thread(vocab.set_terms, file, remove=[args.term])
-        print(f"Saved {file}")
+            await asyncio.to_thread(
+                vocab.set_terms, file, remove=args.terms, list_name=args.list_name
+            )
+        target = args.list_name or (await asyncio.to_thread(vocab.load, file)).default or "default"
+        print(f"Saved {vocab.list_path(file, target)}")
+    elif args.action == "terms":
+        if args.lists_action == "create":
+            await asyncio.to_thread(vocab.create_list, file, args.name)
+            print(f"Created {vocab.list_path(file, args.name)}")
+        elif args.lists_action == "rename":
+            await asyncio.to_thread(vocab.rename_list, file, args.old, args.new)
+            print(f"Renamed {args.old!r} to {args.new!r}")
+        elif args.lists_action == "delete":
+            await asyncio.to_thread(vocab.delete_list, file, args.name)
+            print(f"Deleted term list {args.name!r}")
+        elif args.lists_action == "default":
+            await asyncio.to_thread(vocab.set_default, file, args.name)
+            print(f"Default term list: {args.name}")
     elif args.action == "add":
         await asyncio.to_thread(vocab.update, file, {args.source: args.target}, force=args.force)
         print(f"Saved {file}")
@@ -225,14 +299,32 @@ async def dispatch(args):
         await asyncio.to_thread(vocab.update, file, remove=args.source)
         print(f"Saved {file}")
     else:
-        mappings, terms = await asyncio.to_thread(vocab.load, file)
+        loaded = await asyncio.to_thread(vocab.load, file)
         if args.action == "list":
+            if args.list_name:
+                vocab.validate_list_name(args.list_name)
+                if args.list_name not in loaded.lists:
+                    raise ValueError(f"No term list named {args.list_name!r}")
+                terms = loaded.lists[args.list_name]
+                suffix = " (default)" if args.list_name == loaded.default else ""
+                print(
+                    f"Term list: {args.list_name}{suffix} ({vocab.list_path(file, args.list_name)})"
+                )
+                print(", ".join(terms) if terms else "No terms yet.")
+                return 0
             print(f"Vocabulary: {file}")
-            print("Terms: " + (", ".join(terms) if terms else "none"))
-            for source, target in mappings.items():
+            print(f"Term lists: {vocab.terms_dir(file)}")
+            if loaded.lists:
+                for name, terms in loaded.lists.items():
+                    suffix = " (default)" if name == loaded.default else ""
+                    summary = ", ".join(terms) if terms else "empty"
+                    print(f"  {name}{suffix}: {summary}")
+            else:
+                print("  No term lists yet.")
+            for source, target in loaded.replacements.items():
                 print(f"{source!r} → {target!r}")
-            if not mappings:
+            if not loaded.replacements:
                 print("No replacements configured.")
         elif args.action == "test":
-            print(vocab.replace(args.text, mappings))
+            print(vocab.replace(args.text, loaded.replacements))
     return 0

@@ -252,14 +252,14 @@ async def spawn(argv, env=None):
 class PiSession(Session):
     """pi in RPC mode; `speed` requests a faster service tier for OpenAI models."""
 
-    def __init__(self, settings, system):
+    def __init__(self, settings, system, *, warmup=True, session_id=PI_SESSION_ID):
+        self.warmup = warmup
         self.argv = [
             settings["command"],
             "--mode",
             "rpc",
             "--no-session",
-            "--session-id",
-            PI_SESSION_ID,
+            *(["--session-id", session_id] if session_id else []),
             "--no-tools",
             "--no-context-files",
             "--no-skills",
@@ -289,7 +289,8 @@ class PiSession(Session):
     async def start(self):
         env = {**host_environment(), "VOXMASQ_SERVICE_TIER": self.tier} if self.tier else None
         self.process = await spawn(self.argv, env)
-        await self.ask(WARMUP)
+        if self.warmup:
+            await self.ask(WARMUP)
 
     async def ask(self, text):
         self.counter += 1
@@ -324,7 +325,8 @@ class PiSession(Session):
 class ClaudeSession(Session):
     """Claude Code in print mode with streamed JSON input and output."""
 
-    def __init__(self, settings, system):
+    def __init__(self, settings, system, *, warmup=True):
+        self.warmup = warmup
         self.argv = [
             settings["command"],
             "-p",
@@ -349,7 +351,8 @@ class ClaudeSession(Session):
 
     async def start(self):
         self.process = await spawn(self.argv)
-        await self.ask(WARMUP)
+        if self.warmup:
+            await self.ask(WARMUP)
 
     async def ask(self, text):
         message = {
@@ -675,7 +678,8 @@ async def retire():
 class CodexSession(Session):
     """An ephemeral thread on the shared Codex app server."""
 
-    def __init__(self, settings, system):
+    def __init__(self, settings, system, *, warmup=True):
+        self.warmup = warmup
         self.settings = settings
         self.system = system
         self.server = None
@@ -705,7 +709,8 @@ class CodexSession(Session):
         self.thread = result["thread"]["id"]
         self.tier = result.get("serviceTier") or "default"
         server.threads[self.thread] = self.events
-        await self.ask(WARMUP)
+        if self.warmup:
+            await self.ask(WARMUP)
 
     async def ask(self, text):
         params = {
@@ -1013,3 +1018,77 @@ class Corrector:
         with contextlib.suppress(BaseException):
             await asyncio.gather(*tasks, return_exceptions=True)
         await self.session.close()
+
+
+SUGGEST_PROMPT = """You generate vocabulary spelling hints for a speech-to-text dictation tool.
+
+Given a topic, domain, application, or workflow, suggest terms that a user in that area is likely to speak aloud and that speech recognizers commonly mishear, split, or misspell.
+
+Rules:
+- Focus on proper nouns, product, tool, library, addon, character, and place names, abbreviations, acronyms, camelCase or hyphenated identifiers, and specialized jargon.
+- Exclude common everyday words that speech recognizers already spell accurately (such as tank, boss, quest, server, file, code, button, chat).
+- Write each term in the exact casing and punctuation the user wants typed.
+- Do not include duplicates or any term already listed under Existing terms.
+- Keep each term short (1 to 4 words, under 100 characters), without a leading #, explanations, or numbering.
+
+Reply ONLY with the terms inside <terms></terms> tags, one term per line."""
+
+BULLET = re.compile(r"^(?:[-*•]+|\d+[.)])\s+")
+
+
+def parse_suggested_terms(reply, existing=()):
+    """Extract and validate terms from a `<terms>...</terms>` reply, excluding `existing`."""
+    from .vocabulary import normalized, validate_terms
+
+    match = re.search(r"<terms>(.*?)</terms>", reply, re.DOTALL)
+    if not match:
+        raise ValueError("Correction model did not return a <terms> list")
+    seen = {normalized(t) for t in existing if t.strip()}
+    found = []
+    for raw in match.group(1).splitlines():
+        term = BULLET.sub("", raw.strip()).strip()
+        if not term:
+            continue
+        try:
+            validate_terms([term])
+        except ValueError:
+            continue
+        key = normalized(term)
+        if key not in seen:
+            seen.add(key)
+            found.append(term)
+    return found
+
+
+async def suggest_terms(config, topic, *, existing=(), count=40):
+    """Ask the configured correction engine for ASR spelling hints for `topic`."""
+    if not isinstance(topic, str) or not topic.strip():
+        raise ValueError("Describe the topic or domain for term suggestions")
+    if len(topic) > 1000:
+        raise ValueError("Topic description must be at most 1000 characters")
+    if type(count) is not int or not 1 <= count <= 100:
+        raise ValueError("Term suggestion count must be between 1 and 100")
+    effective, _ = config.choose((), correction=True)
+    settings = effective.corrector()
+    engine = settings["engine"]
+    kwargs = {"warmup": False}
+    if engine == "pi":
+        # Separate session so term suggestions never disturb the correction prompt cache.
+        kwargs["session_id"] = None
+    session = SESSIONS[engine](settings, SUGGEST_PROMPT, **kwargs)
+    known = list(dict.fromkeys(t.strip() for t in existing if t.strip()))
+    message = (
+        f"Topic: {topic.strip()}\n"
+        f"Target count: about {count} terms.\n"
+        f"Existing terms to exclude: {', '.join(known) if known else 'none'}"
+    )
+    timeout = max(settings["timeout_seconds"], 45)
+    try:
+        async with asyncio.timeout(timeout):
+            await session.start()
+            reply = await session.ask(message)
+    except TimeoutError:
+        raise RuntimeError("Term suggestion timed out") from None
+    finally:
+        await session.close()
+    return parse_suggested_terms(reply, existing=known)

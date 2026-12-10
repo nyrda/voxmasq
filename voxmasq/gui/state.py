@@ -95,7 +95,7 @@ class Store:
         self.bindings = []
         # Superkeys that dictate with an instruction, by instruction.
         self.instruction_keys = {}
-        # (replacements, terms) from vocabulary.toml, or the error reading it.
+        # Vocabulary (replacements, named term lists, default) or the error reading it.
         self.vocabulary = None
         self.vocabulary_error = None
         # Whether each hosted backend has a key it can use.
@@ -240,6 +240,10 @@ class Store:
     @property
     def vocabulary_path(self):
         return vocabulary.path_for(self.config_path)
+
+    @property
+    def terms_dir(self):
+        return vocabulary.terms_dir(self.config_path)
 
     @property
     def instructions_path(self):

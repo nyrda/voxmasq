@@ -72,7 +72,7 @@ or version-control your files under `~/.config/voxmasq/` (or
 - `config.toml` — main settings (see [examples/config.toml](../examples/config.toml)
   for every key and default, or run `voxmasq settings` to print active values)
 - `instructions.toml` — [instructions](instructions.md), seeded with defaults when missing
-- `vocabulary.toml` — [vocabulary](vocabulary.md) terms and replacements
+- `vocabulary.toml` and `terms/*.txt` — [vocabulary](vocabulary.md) replacements and named term lists
 - `credentials/` — private `0600` provider keys
 
 Hand-edited files hot-reload automatically when idle (`Settings loaded`

@@ -42,6 +42,8 @@ def summary(entry):
         does.append(strings.INSTRUCTION_DOES[entry["insert"]])
     if entry.get("before") or entry.get("after"):
         does.append(strings.INSTRUCTION_DOES["keys"])
+    if entry.get("terms"):
+        does.append(strings.INSTRUCTION_TERMS.format(terms=", ".join(entry["terms"])))
     return " · ".join([said or strings.INSTRUCTION_NOT_SPOKEN, *filter(None, [", ".join(does)])])
 
 
