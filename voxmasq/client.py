@@ -14,7 +14,7 @@ from .config import runtime_dir
 
 # Raised whenever a request or response changes shape. Requests carry it, the daemon
 # refuses another, and every response carries the daemon's.
-PROTOCOL = 1
+PROTOCOL = 2
 # Lines hold whole drafts and results, at most 16,384 characters of text each.
 LINE_LIMIT = 1024 * 1024
 CONNECT_SECONDS = 2

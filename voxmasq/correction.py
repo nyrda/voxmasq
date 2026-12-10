@@ -1036,7 +1036,7 @@ Reply ONLY with the terms inside <terms></terms> tags, one term per line."""
 BULLET = re.compile(r"^(?:[-*•]+|\d+[.)])\s+")
 
 
-def parse_suggested_terms(reply, existing=()):
+def parse_suggested_terms(reply, existing=(), *, limit=None):
     """Extract and validate terms from a `<terms>...</terms>` reply, excluding `existing`."""
     from .vocabulary import normalized, validate_terms
 
@@ -1057,6 +1057,8 @@ def parse_suggested_terms(reply, existing=()):
         if key not in seen:
             seen.add(key)
             found.append(term)
+            if limit is not None and len(found) >= limit:
+                break
     return found
 
 
@@ -1091,4 +1093,4 @@ async def suggest_terms(config, topic, *, existing=(), count=40):
         raise RuntimeError("Term suggestion timed out") from None
     finally:
         await session.close()
-    return parse_suggested_terms(reply, existing=known)
+    return parse_suggested_terms(reply, existing=known, limit=count)

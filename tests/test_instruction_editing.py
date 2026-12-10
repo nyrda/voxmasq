@@ -235,6 +235,8 @@ async def test_instruction_can_attach_and_clear_term_lists(path):
             "--terms",
             "wow",
         )
+    with pytest.raises(ValueError, match="not when spoken"):
+        await run(config, "instructions", "set", "spoken", "--say", "wow", "--terms", "wow")
     assert await run(config, "instructions", "set", "guild", "--terms", "wow") == 0
     assert tomllib.loads(path.read_text())["guild"]["terms"] == ["wow"]
     assert await run(config, "instructions", "set", "guild", "--no-terms") == 0

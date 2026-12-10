@@ -242,10 +242,6 @@ class Store:
         return vocabulary.path_for(self.config_path)
 
     @property
-    def terms_dir(self):
-        return vocabulary.terms_dir(self.config_path)
-
-    @property
     def instructions_path(self):
         return configure.instructions_path(self.config_path)
 

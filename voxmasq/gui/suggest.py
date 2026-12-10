@@ -112,6 +112,8 @@ class SuggestDialog(Adw.Dialog):
         self.topic.set_sensitive(not busy)
         if not ready and not busy:
             self._show_error(strings.SUGGEST_NO_ENGINE)
+        elif self.banner.get_title() == strings.SUGGEST_NO_ENGINE:
+            self._show_error(None)
         count = len(self.terms)
         self.add_button.set_sensitive(not busy and valid_target and count > 0)
         if count == 1:
@@ -166,10 +168,17 @@ class SuggestDialog(Adw.Dialog):
         existing = (
             self.store.vocabulary.lists.get(target, []) if self.store.vocabulary is not None else []
         )
+        room = vocab.MAX_TERMS_PER_LIST - len(existing)
+        if room <= 0:
+            self._show_error(
+                strings.SUGGEST_LIST_FULL.format(name=target, limit=vocab.MAX_TERMS_PER_LIST)
+            )
+            return
+        count = min(40, room)
 
         async def run():
             try:
-                found = await suggest(self.store, topic, existing=existing)
+                found = await suggest(self.store, topic, existing=existing, count=count)
             except (ValueError, RuntimeError, OSError) as error:
                 self._show_error(strings.SUGGEST_FAILED.format(error=aio.message(error)))
                 return

@@ -866,6 +866,10 @@ ExistingTerm
         "Raider.IO",
         "Orgrimmar",
     ]
+    assert parse_suggested_terms(reply, existing=["existingterm"], limit=2) == [
+        "WeakAuras",
+        "Mythic+",
+    ]
     with pytest.raises(ValueError, match="<terms>"):
         parse_suggested_terms("WeakAuras\nMythic+\n")
 

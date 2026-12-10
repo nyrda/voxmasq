@@ -619,6 +619,8 @@ class Config:
                 raise ValueError(
                     f"{label}: terms must be at most 16 list names (letters, digits, - and _)"
                 )
+            if acts == ["terms"] and say:
+                raise ValueError(f"{label}: terms only apply via --with or always, not when spoken")
             for phrase in say:
                 # A word in braces is a slot only for a prompt, which can refer to it.
                 want = pattern(phrase) if rule is not None else words(phrase)

@@ -293,7 +293,14 @@ class InstructionEditor(Adw.Dialog):
         ):
             if value:
                 entry[key] = value
-        chosen_terms = [name for name, btn in self.term_toggles.items() if btn.get_active()]
+        active_terms = {name for name, btn in self.term_toggles.items() if btn.get_active()}
+        original_terms = [name for name in self.original.get("terms", []) if name in active_terms]
+        added_terms = [
+            name
+            for name in self.term_toggles
+            if name in active_terms and name not in original_terms
+        ]
+        chosen_terms = [*original_terms, *added_terms]
         if chosen_terms:
             entry["terms"] = chosen_terms
         if self.always.get_active():

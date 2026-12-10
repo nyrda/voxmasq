@@ -22,6 +22,10 @@ MAX_TERMS_PER_LIST = 256
 MAX_REPLACEMENTS = 512
 
 
+class TermsError(ValueError):
+    """An error reading or validating files under the `terms/` directory."""
+
+
 @dataclass
 class Vocabulary:
     """Loaded replacements and named term lists."""
@@ -152,13 +156,13 @@ def _parse_terms_text(text, label):
         try:
             validate_terms([line])
         except ValueError as error:
-            raise ValueError(f"{label}: {error}") from error
+            raise TermsError(f"{label}: {error}") from error
         key = normalized(line)
         if key not in seen:
             seen.add(key)
             terms.append(line)
     if len(terms) > MAX_TERMS_PER_LIST:
-        raise ValueError(f"{label}: a term list may contain at most {MAX_TERMS_PER_LIST} names")
+        raise TermsError(f"{label}: a term list may contain at most {MAX_TERMS_PER_LIST} names")
     return terms
 
 
@@ -168,22 +172,25 @@ def _load_lists(folder):
     except FileNotFoundError:
         return {}
     except NotADirectoryError as error:
-        raise ValueError(f"{folder.name} must be a directory") from error
+        raise TermsError(f"{folder.name} must be a directory") from error
     lists = {}
     for entry in entries:
         if entry.name.startswith(".") or entry.suffix != ".txt":
             continue
         if not entry.is_file():
-            raise ValueError(f"terms/{entry.name}: must be a regular file")
+            raise TermsError(f"terms/{entry.name}: must be a regular file")
         name = entry.stem
-        validate_list_name(name)
+        try:
+            validate_list_name(name)
+        except ValueError as error:
+            raise TermsError(f"terms/{entry.name}: {error}") from error
         try:
             text = entry.read_text(encoding="utf-8")
         except UnicodeDecodeError as error:
-            raise ValueError(f"terms/{entry.name}: not valid UTF-8") from error
+            raise TermsError(f"terms/{entry.name}: not valid UTF-8") from error
         lists[name] = _parse_terms_text(text, f"terms/{entry.name}")
     if len(lists) > MAX_LISTS:
-        raise ValueError(f"Use at most {MAX_LISTS} term lists")
+        raise TermsError(f"terms: use at most {MAX_LISTS} term lists")
     return lists
 
 
@@ -297,21 +304,48 @@ def create_list(path, name, terms=(), *, comment=None):
     return cleaned
 
 
+def _instructions_using(vocab_path, list_name):
+    """Instruction names in the sibling instructions.toml that reference `list_name`."""
+    from .config import read_instructions
+
+    inst_path = Path(vocab_path).parent / "instructions.toml"
+    if not inst_path.exists():
+        return inst_path, {}
+    instructions = read_instructions(inst_path)
+    users = {
+        name: entry
+        for name, entry in instructions.items()
+        if isinstance(entry.get("terms"), list) and list_name in entry["terms"]
+    }
+    return inst_path, users
+
+
 def delete_list(path, name):
-    """Delete `terms/<name>.txt` and clear `default` in vocabulary.toml if it pointed here."""
+    """Delete `terms/<name>.txt` and clear `default` in vocabulary.toml if it pointed here.
+
+    Refuses if any instruction in the sibling `instructions.toml` references the list.
+    """
     path = Path(path)
     validate_list_name(name)
     with _locked(path):
         vocab = load(path)
         if name not in vocab.lists:
             raise ValueError(f"No term list named {name!r}")
+        _, users = _instructions_using(path, name)
+        if users:
+            raise ValueError(
+                f"Term list {name!r} is used by instruction(s): {', '.join(users)}; "
+                "remove it from them first"
+            )
         list_path(path, name).unlink()
         if vocab.configured_default == name:
             _write_toml(path, vocab.replacements, None)
 
 
 def rename_list(path, old, new):
-    """Rename `terms/<old>.txt` to `terms/<new>.txt` and update `default` if needed."""
+    """Rename `terms/<old>.txt` to `terms/<new>.txt` and update `default` and instructions."""
+    from . import configure
+
     path = Path(path)
     validate_list_name(old)
     validate_list_name(new)
@@ -323,9 +357,17 @@ def rename_list(path, old, new):
             raise ValueError(f"No term list named {old!r}")
         if new in vocab.lists:
             raise ValueError(f"Term list {new!r} already exists")
+        inst_path, users = _instructions_using(path, old)
         os.replace(list_path(path, old), list_path(path, new))
         if vocab.configured_default == old:
             _write_toml(path, vocab.replacements, new)
+        for inst_name, entry in users.items():
+            updated_terms = list(
+                dict.fromkeys(new if t == old else t for t in entry.get("terms", ()))
+            )
+            configure.save_instruction(
+                inst_path, inst_name, {**entry, "terms": updated_terms}, base=entry
+            )
 
 
 def set_default(path, name):

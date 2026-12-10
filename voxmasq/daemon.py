@@ -19,8 +19,8 @@ from .notifications import Notifications
 from .output import ClipboardError
 from .process import instance_lock
 from .recording import applied, correct_text, record
+from .vocabulary import TermsError, path_for, selected_terms, terms_dir
 from .vocabulary import load as load_vocabulary
-from .vocabulary import path_for, selected_terms, terms_dir
 from .watch import changes
 
 DELIVERED = {"paste": "Pasted", "type": "Typed", "clipboard": "Copied"}
@@ -167,6 +167,7 @@ class Daemon:
         # The subscriber that receives dictations instead of Keymasq or stdout.
         self.capture = None
         self.correcting = False
+        self.suggesting = False
         # The last time config.toml, instructions.toml, or vocabulary.toml was read.
         self.reloaded = {"ok": True, "file": None, "error": None, "at": None}
         self.backend_seen = None
@@ -496,11 +497,21 @@ class Daemon:
             self.note_reload({"ok": False, "file": file, "error": str(error)})
             raise
         try:
-            await asyncio.to_thread(load_vocabulary, path_for(self.path))
+            vocab = await asyncio.to_thread(load_vocabulary, path_for(self.path))
         except Exception as error:
-            file = "terms" if str(error).startswith("terms/") else "vocabulary.toml"
+            file = "terms" if isinstance(error, TermsError) else "vocabulary.toml"
             self.note_reload({"ok": False, "file": file, "error": str(error)})
             return f"Vocabulary not loaded: {error}"
+        dangling = [
+            f"[{inst}] -> {term_list}"
+            for inst, entry in self.config.instructions.items()
+            for term_list in entry.get("terms", ())
+            if term_list not in vocab.lists
+        ]
+        if dangling:
+            message = f"Instructions reference missing term list(s): {', '.join(dangling)}"
+            self.note_reload({"ok": False, "file": "instructions.toml", "error": message})
+            return f"Vocabulary not loaded: {message}"
         self.note_reload({"ok": True, "file": None, "error": None, "changed": changed})
         # Named by what changed.
         return f"{' and '.join(changed).capitalize()} loaded" if changed else None
@@ -719,6 +730,8 @@ class Daemon:
         from .correction import suggest_terms
 
         self.check_path(request)
+        if self.suggesting:
+            raise CommandError("Another term suggestion is running", "busy")
         topic = request.get("topic")
         existing = request.get("existing", [])
         count = request.get("count", 40)
@@ -728,12 +741,16 @@ class Daemon:
             raise ValueError("existing must be a list of terms")
         if type(count) is not int or not 1 <= count <= 100:
             raise ValueError("count must be between 1 and 100")
-        if self.preparing:
-            await asyncio.gather(self.preparing, return_exceptions=True)
-        timeout = max(self.config.value("correction", "timeout_seconds"), 45) + 10
-        terms = await asyncio.wait_for(
-            suggest_terms(self.config, topic, existing=existing, count=count), timeout
-        )
+        self.suggesting = True
+        try:
+            if self.preparing:
+                await asyncio.gather(self.preparing, return_exceptions=True)
+            timeout = max(self.config.value("correction", "timeout_seconds"), 45) + 10
+            terms = await asyncio.wait_for(
+                suggest_terms(self.config, topic, existing=existing, count=count), timeout
+            )
+        finally:
+            self.suggesting = False
         return {"status": "ok", "protocol": PROTOCOL, "terms": terms}
 
     async def command(self, request):
@@ -981,7 +998,26 @@ class Daemon:
                 if request.get("command") == "subscribe":
                     await self.subscribe(reader, writer, request)
                     return
-                response = await self.command(request)
+                if request.get("command") == "suggest":
+                    work = asyncio.create_task(self.command(request))
+                    gone = asyncio.create_task(reader.read(1))
+                    try:
+                        done, _ = await asyncio.wait(
+                            [work, gone], return_when=asyncio.FIRST_COMPLETED
+                        )
+                        if gone in done and not work.done():
+                            work.cancel()
+                            with contextlib.suppress(asyncio.CancelledError):
+                                await work
+                            return
+                        response = work.result()
+                    finally:
+                        for pending in (work, gone):
+                            if not pending.done():
+                                pending.cancel()
+                        await asyncio.gather(work, gone, return_exceptions=True)
+                else:
+                    response = await self.command(request)
                 if request.get("wait") and request["command"] in {"start", "stop", "cancel"}:
                     response = await self.wait_for_command(request, response)
             except CommandError as error:

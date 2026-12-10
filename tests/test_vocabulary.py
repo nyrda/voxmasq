@@ -213,6 +213,54 @@ async def test_vocabulary_terms_and_suggest_cli(tmp_path, monkeypatch, capsys):
     assert "raids" not in load(path).lists
 
 
+def test_delete_refuses_referenced_list_and_rename_updates_instructions(tmp_path):
+    import tomllib
+
+    path = tmp_path / "vocabulary.toml"
+    inst = tmp_path / "instructions.toml"
+    create_list(path, "wow", ["WeakAuras"])
+    create_list(path, "dev", ["Hyprland"])
+    inst.write_text('[party]\nbefore = "/p "\nterms = ["wow", "dev"]\n')
+
+    with pytest.raises(ValueError, match="used by instruction\\(s\\): party"):
+        delete_list(path, "wow")
+    assert "wow" in load(path).lists
+
+    rename_list(path, "wow", "warcraft")
+    assert "warcraft" in load(path).lists
+    assert tomllib.loads(inst.read_text())["party"]["terms"] == ["warcraft", "dev"]
+
+
+@pytest.mark.asyncio
+async def test_suggest_cli_clamps_to_remaining_list_room(tmp_path, monkeypatch):
+    from voxmasq import cli, recording, vocabulary
+
+    config = tmp_path / "config.toml"
+    path = tmp_path / "vocabulary.toml"
+    create_list(path, "full", [f"term{i}" for i in range(vocabulary.MAX_TERMS_PER_LIST)])
+    create_list(path, "almost", [f"term{i}" for i in range(vocabulary.MAX_TERMS_PER_LIST - 2)])
+
+    seen = []
+
+    async def fake_suggest(cfg, cfg_path, topic, existing=(), count=40):
+        seen.append(count)
+        return ["extra1", "extra2"][:count]
+
+    monkeypatch.setattr(recording, "run_suggest", fake_suggest)
+
+    async def run(*arguments):
+        return await cli.dispatch(cli.parser().parse_args(["--config", str(config), *arguments]))
+
+    with pytest.raises(ValueError, match="256-term limit"):
+        await run("vocabulary", "suggest", "--list", "full", "--yes", "Topic")
+    assert (
+        await run("vocabulary", "suggest", "--list", "almost", "--count", "40", "--yes", "Topic")
+        == 0
+    )
+    assert seen == [2]
+    assert len(load(path).lists["almost"]) == vocabulary.MAX_TERMS_PER_LIST
+
+
 @pytest.mark.parametrize(
     ("marked", "tapped", "after"),
     [

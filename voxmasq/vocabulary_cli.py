@@ -218,10 +218,14 @@ async def suggest(args):
     target = args.list_name or loaded.default or "default"
     vocab.validate_list_name(target)
     existing = loaded.lists.get(target, [])
+    room = vocab.MAX_TERMS_PER_LIST - len(existing)
+    if room <= 0:
+        raise ValueError(
+            f"Term list {target!r} is already at the {vocab.MAX_TERMS_PER_LIST}-term limit"
+        )
+    count = min(args.count, room)
     print(f"Asking {config.value('correction', 'engine')} for {target!r} terms…", file=sys.stderr)
-    proposed = await run_suggest(
-        config, args.config, args.topic, existing=existing, count=args.count
-    )
+    proposed = await run_suggest(config, args.config, args.topic, existing=existing, count=count)
     if not proposed:
         print("No new terms suggested.")
         return 0

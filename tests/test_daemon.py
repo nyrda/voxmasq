@@ -813,9 +813,76 @@ async def test_terms_folder_watcher_reports_reloads_and_errors(tmp_path, watchin
         assert app.snapshot()["reload"]["file"] == "terms"
         (terms / "wow.txt").write_text("WeakAuras\nMythic+\n")
         await until(lambda: app.snapshot()["reload"]["ok"])
+        (terms / "bad name.txt").write_text("Okay\n")
+        await until(lambda: not app.snapshot()["reload"]["ok"])
+        assert app.snapshot()["reload"]["file"] == "terms"
+        (terms / "bad name.txt").unlink()
+        await until(lambda: app.snapshot()["reload"]["ok"])
+        (tmp_path / "instructions.toml").write_text('[wow]\nalways = true\nterms = ["missing"]\n')
+        await until(
+            lambda: (
+                not app.snapshot()["reload"]["ok"]
+                and app.snapshot()["reload"]["file"] == "instructions.toml"
+            )
+        )
+        assert "missing" in app.snapshot()["reload"]["error"]
     finally:
         app.shutdown.set()
         await task
+
+
+@pytest.mark.asyncio
+async def test_daemon_suggest_busy_guard_and_disconnect_cancels(app, monkeypatch, tmp_path):
+    import json
+
+    from voxmasq import client, correction
+
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def slow_suggest(config, topic, *, existing=(), count=40):
+        started.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    monkeypatch.setattr(correction, "suggest_terms", slow_suggest)
+    sock = tmp_path / "control.sock"
+    server = await asyncio.start_unix_server(app.client, path=str(sock))
+    try:
+        _r1, w1 = await asyncio.open_unix_connection(str(sock))
+        w1.write(
+            (
+                json.dumps(
+                    {
+                        "command": "suggest",
+                        "topic": "WoW",
+                        "config_path": str(app.path.resolve()),
+                        "protocol": client.PROTOCOL,
+                    }
+                )
+                + "\n"
+            ).encode()
+        )
+        await w1.drain()
+        await asyncio.wait_for(started.wait(), 2)
+        with pytest.raises(daemon.CommandError, match="Another term suggestion is running"):
+            await app.command(
+                {
+                    "command": "suggest",
+                    "topic": "Dev",
+                    "config_path": str(app.path.resolve()),
+                }
+            )
+        w1.close()
+        await w1.wait_closed()
+        await asyncio.wait_for(cancelled.wait(), 2)
+        await until(lambda: not app.suggesting)
+    finally:
+        server.close()
+        await server.wait_closed()
 
 
 @pytest.mark.asyncio

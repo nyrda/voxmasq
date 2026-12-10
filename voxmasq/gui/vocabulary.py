@@ -145,7 +145,9 @@ class VocabularyPage(Adw.PreferencesPage):
             return
         index = self.list_row.get_selected()
         if 0 <= index < len(self.list_names):
-            self._select(self.list_names[index])
+            self.selected_list = self.list_names[index]
+            self.shown_terms = None
+            self._update_selected(self.store, sync_combo=False)
 
     def _rebuild_menu(self, is_default):
         menu = Gio.Menu()
@@ -351,6 +353,47 @@ class VocabularyPage(Adw.PreferencesPage):
 
     # Updates
 
+    def _update_selected(self, store, *, sync_combo=True):
+        loaded = store.vocabulary
+        lists = loaded.lists if loaded is not None else {}
+        default = loaded.default if loaded is not None else None
+        selected_state = (self.selected_list, default)
+        if selected_state != self.shown_selected:
+            self.shown_selected = selected_state
+            if self.list_names and self.selected_list in self.list_names:
+                if sync_combo:
+                    index = self.list_names.index(self.selected_list)
+                    if self.list_row.get_selected() != index:
+                        self._updating_combo = True
+                        try:
+                            self.list_row.set_selected(index)
+                        finally:
+                            self._updating_combo = False
+                is_default = self.selected_list == default
+                subtitle = (
+                    strings.TERM_LIST_DEFAULT_DETAIL
+                    if is_default
+                    else strings.TERM_LIST_EXTRA_DETAIL.format(name=self.selected_list)
+                )
+                self.list_row.set_subtitle(widgets.escape(subtitle))
+                self._rebuild_menu(is_default)
+
+        terms = lists.get(self.selected_list, []) if self.selected_list else []
+        terms_key = (self.selected_list, tuple(terms))
+        if terms_key != self.shown_terms:
+            self.shown_terms = terms_key
+            widgets.clear(self.chips)
+            for term in terms:
+                self.chips.append(
+                    widgets.chip(
+                        term,
+                        lambda t=term: self._remove_term(t),
+                        strings.TERM_REMOVE.format(term=term),
+                    )
+                )
+            if not terms:
+                self.chips.append(widgets.caption(strings.TERMS_NONE))
+
     def update(self, store):
         self.error.set_visible(store.vocabulary_error is not None)
         if store.vocabulary_error:
@@ -393,41 +436,7 @@ class VocabularyPage(Adw.PreferencesPage):
                 finally:
                     self._updating_combo = False
 
-        selected_state = (self.selected_list, default)
-        if selected_state != self.shown_selected:
-            self.shown_selected = selected_state
-            if ordered and self.selected_list in ordered:
-                index = ordered.index(self.selected_list)
-                if self.list_row.get_selected() != index:
-                    self._updating_combo = True
-                    try:
-                        self.list_row.set_selected(index)
-                    finally:
-                        self._updating_combo = False
-                is_default = self.selected_list == default
-                subtitle = (
-                    strings.TERM_LIST_DEFAULT_DETAIL
-                    if is_default
-                    else strings.TERM_LIST_EXTRA_DETAIL.format(name=self.selected_list)
-                )
-                self.list_row.set_subtitle(widgets.escape(subtitle))
-                self._rebuild_menu(is_default)
-
-        terms = lists.get(self.selected_list, []) if self.selected_list else []
-        terms_key = (self.selected_list, tuple(terms))
-        if terms_key != self.shown_terms:
-            self.shown_terms = terms_key
-            widgets.clear(self.chips)
-            for term in terms:
-                self.chips.append(
-                    widgets.chip(
-                        term,
-                        lambda t=term: self._remove_term(t),
-                        strings.TERM_REMOVE.format(term=term),
-                    )
-                )
-            if not terms:
-                self.chips.append(widgets.caption(strings.TERMS_NONE))
+        self._update_selected(store)
 
         mappings = loaded.replacements if loaded is not None else {}
         if mappings != self.shown_replacements:
