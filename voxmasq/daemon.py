@@ -112,6 +112,17 @@ class Subscriber:
                 return
 
 
+def timing(result):
+    """One dictation's steps after stop, in seconds, and what explains them, for the log
+    as `key=value` pairs that `scripts/latency.py` reads."""
+    pairs = {**result.get("timeline", {}), "audio_seconds": result.get("audio_seconds")}
+    pairs["waited_for"] = result.get("correction_waited_for")
+    pairs["rest_characters"] = result.get("correction_rest_characters")
+    for key, value in (result.get("correction_tokens") or {}).items():
+        pairs[f"{key}_tokens"] = value
+    return "timing " + " ".join(f"{k}={v}" for k, v in pairs.items() if v is not None)
+
+
 def providers(config, correction=True):
     """The dictation backend and correction engine, with their models, for the log."""
     text = f"dictation {config.backend}"
@@ -343,6 +354,7 @@ class Daemon:
             self.last_result = {"recording_id": self.recording_id, "status": "completed", **result}
             if result.get("correction_error"):
                 print(f"Voxmasq: correction skipped: {result['correction_error']}", file=sys.stderr)
+            print(f"Voxmasq: {timing(result)}", file=sys.stderr, flush=True)
             if self.indicator and sink is None:
                 if result.get("discarded"):
                     done = "Discarded"

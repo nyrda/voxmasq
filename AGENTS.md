@@ -155,6 +155,8 @@ for lifecycle and protocol details.
 - `scripts/docshots.py`: captures dark documentation screenshots of
   `voxmasq gui` into `docs/images/` on a hidden Hyprland workspace via
   `hyprmasq` using a deterministic fixture store.
+- `scripts/latency.py`: the median and p90 of each step after stop, per
+  setup, from the daemon's `timing` lines in the journal.
 - `scripts/release-attach.sh`: attaches files to a tag's GitHub release,
   creating it first, for every release job.
 - `tests/`: pytest suite.

@@ -127,6 +127,17 @@ negotiation).
   after stop. A missed spoken modifier falls back to clipboard-only delivery.
 - **Failure safety:** timeouts or session errors keep already-corrected chunks
   and deliver the remaining draft unchanged, never failing the recording.
+- **Timing after stop:** each recording's metrics hold `timeline`, the seconds
+  after stop (the `stop` command, or capture ending at its limit) at which
+  `audio_closed`, `draft_final`, `correction_sent`, `first_token`,
+  `correction_done`, and `delivered` happened. `correction_sent` is the turn
+  for the text left at stop, which waits for a turn still running or the
+  warm-up (`correction_waited_for`). `first_token` is its first streamed
+  reasoning or text, so hidden reasoning counts before it, and
+  `correction_tokens` its `input` (including `cached`), `output`, and, where
+  the engine reports it, `reasoning` tokens. Steps that did not happen are
+  left out. The daemon logs each as a `timing` line, which
+  `scripts/latency.py` summarizes per setup with median and p90.
 
 ## Overlay and notifications
 

@@ -214,8 +214,30 @@ class Cutter:
         return ends[-1] if ends else None
 
 
+def tokens(total_input, cached, output, reasoning=None):
+    """A turn's token counts as each engine reports them; None when they are missing.
+    `input` includes cached input, and `output` includes reasoning."""
+    counts = {"input": total_input, "cached": cached, "output": output}
+    if reasoning is not None:
+        counts["reasoning"] = reasoning
+    if not all(isinstance(value, int) for value in counts.values()):
+        return None
+    return counts
+
+
 class Session:
-    """One warm model conversation owned by a subprocess."""
+    """One warm model conversation owned by a subprocess.
+
+    Each `ask` sets `first_token`, the monotonic time its first streamed reasoning or
+    text arrived, and `usage`, its token counts; either stays None when the engine
+    does not report it."""
+
+    first_token = None
+    usage = None
+
+    def streamed(self):
+        if self.first_token is None:
+            self.first_token = time.monotonic()
 
     async def start(self):
         raise NotImplementedError
@@ -293,6 +315,7 @@ class PiSession(Session):
             await self.ask(WARMUP)
 
     async def ask(self, text):
+        self.first_token = self.usage = None
         self.counter += 1
         record = {"id": f"voxmasq-{self.counter}", "type": "prompt", "message": text}
         self.process.stdin.write(json.dumps(record).encode() + b"\n")
@@ -306,10 +329,23 @@ class PiSession(Session):
             kind = event.get("type")
             if kind == "response" and event.get("success") is False:
                 raise RuntimeError(event.get("error") or "pi rejected the prompt")
+            # thinking_delta or text_delta, as tokens stream in.
+            update = event.get("assistantMessageEvent") or {}
+            if kind == "message_update" and str(update.get("type")).endswith("_delta"):
+                self.streamed()
             if kind == "message_end" and event.get("message", {}).get("role") == "assistant":
                 message = event["message"]
                 if message.get("stopReason") == "error" or message.get("errorMessage"):
                     raise RuntimeError(message.get("errorMessage") or "pi request failed")
+                usage = message.get("usage") or {}
+                # pi counts cache reads and writes apart from the rest of the input.
+                cached = usage.get("cacheRead")
+                with contextlib.suppress(TypeError):
+                    self.usage = tokens(
+                        usage.get("input") + cached + usage.get("cacheWrite"),
+                        cached,
+                        usage.get("output"),
+                    )
                 reply = "".join(
                     part.get("text", "")
                     for part in message.get("content", [])
@@ -344,6 +380,8 @@ class ClaudeSession(Session):
             "--output-format",
             "stream-json",
             "--verbose",
+            # Streamed deltas, which time the first token.
+            "--include-partial-messages",
             "--system-prompt",
             system,
         ]
@@ -355,6 +393,7 @@ class ClaudeSession(Session):
             await self.ask(WARMUP)
 
     async def ask(self, text):
+        self.first_token = self.usage = None
         message = {
             "type": "user",
             "message": {"role": "user", "content": [{"type": "text", "text": text}]},
@@ -366,7 +405,21 @@ class ClaudeSession(Session):
                 event = json.loads(line)
             except ValueError:
                 continue
+            delta = (event.get("event") or {}).get("type") == "content_block_delta"
+            if event.get("type") == "stream_event" and delta:
+                self.streamed()
             if event.get("type") == "result":
+                usage = event.get("usage") or {}
+                cached = usage.get("cache_read_input_tokens")
+                with contextlib.suppress(TypeError):
+                    self.usage = tokens(
+                        usage.get("input_tokens")
+                        + cached
+                        + usage.get("cache_creation_input_tokens"),
+                        cached,
+                        usage.get("output_tokens"),
+                        (usage.get("output_tokens_details") or {}).get("thinking_tokens"),
+                    )
                 if event.get("is_error"):
                     # Claude Code's message, such as a missing login, is the result, or
                     # a list of errors when the request failed while it ran.
@@ -713,6 +766,7 @@ class CodexSession(Session):
             await self.ask(WARMUP)
 
     async def ask(self, text):
+        self.first_token = self.usage = None
         params = {
             "threadId": self.thread,
             "input": [{"type": "text", "text": text, "text_elements": []}],
@@ -725,7 +779,19 @@ class CodexSession(Session):
             params = event.get("params") or {}
             if params.get("turnId", params.get("turn", {}).get("id")) != self.turn:
                 continue
-            if event["method"] == "item/completed" and params["item"]["type"] == "agentMessage":
+            method = event["method"]
+            # item/agentMessage/delta, or a reasoning summary's, as tokens stream in.
+            if method.startswith("item/") and method.lower().endswith("delta"):
+                self.streamed()
+            elif method == "thread/tokenUsage/updated":
+                usage = (params.get("tokenUsage") or {}).get("last") or {}
+                self.usage = tokens(
+                    usage.get("inputTokens"),
+                    usage.get("cachedInputTokens"),
+                    usage.get("outputTokens"),
+                    usage.get("reasoningOutputTokens"),
+                )
+            if method == "item/completed" and params["item"]["type"] == "agentMessage":
                 reply = params["item"].get("text") or ""
             elif event["method"] == "turn/completed":
                 self.turn = None
@@ -785,6 +851,11 @@ class Chunk:
     said: list = field(default_factory=list)
     spoken: list | None = None
     error: str | None = None
+    # When its turn was sent and streamed its first token, as monotonic times, and the
+    # turn's token counts, where the engine reports them.
+    sent: float | None = None
+    first_token: float | None = None
+    usage: dict | None = None
 
 
 class Corrector:
@@ -811,6 +882,10 @@ class Corrector:
         self.discarded = 0
         self.error = None
         self.metrics = {}
+        # What still ran at stop, "turn" or "warmup", which the rest waited for.
+        self.waited_for = None
+        # The chunk sent after stop, if any text was left.
+        self.rest = None
         # The `(name, phrase)` of each instruction `split` removed, in spoken order.
         self.phrases = []
 
@@ -877,7 +952,9 @@ class Corrector:
             if chunk not in self.chunks:
                 # A revision dropped it while the session started.
                 return
+            chunk.sent = time.monotonic()
             reply = await self.session.ask(self._message(chunk))
+            chunk.first_token, chunk.usage = self.session.first_token, self.session.usage
         except Exception as error:
             # The session is unusable, so later chunks keep their drafts too.
             self.error = self.error or str(error) or type(error).__name__
@@ -947,6 +1024,8 @@ class Corrector:
         self.error = self.error or next((c.error for c in self.chunks if c.error), None)
         self.metrics = {
             "correction_seconds": round(time.monotonic() - started, 3),
+            "correction_waited_for": self.waited_for,
+            "correction_rest_characters": len(self.rest.draft) if self.rest else 0,
             "correction_chunks": len(self.chunks),
             "correction_early_chunks": sum(c.early for c in self.chunks),
             "correction_discarded_chunks": self.discarded,
@@ -954,6 +1033,8 @@ class Corrector:
             "correction_skipped_edits": sum(c.skipped for c in self.chunks),
             "correction_rewritten_chunks": sum(c.rewritten for c in self.chunks),
         }
+        if self.rest and self.rest.usage:
+            self.metrics["correction_tokens"] = self.rest.usage
         if tier := getattr(self.session, "tier", None):
             self.metrics["correction_tier"] = tier
         if self.error:
@@ -967,9 +1048,13 @@ class Corrector:
         return "".join(parts).strip()
 
     async def _rest(self, end):
-        # The session answers one turn at a time, including one for a dropped chunk.
-        if self.turn:
-            await self.turn
+        # The session answers one turn at a time, including one for a dropped chunk, so
+        # the rest waits for a turn still running at stop, or else for the warm-up.
+        running = [task for task in (self.turn, self.starting) if task and not task.done()]
+        if running:
+            self.waited_for = "turn" if self.turn in running else "warmup"
+            # Failures surface where the tasks are awaited for their results.
+            await asyncio.wait(running)
         if self.error:
             return
         if self.whole and self.chunks and self.cutter.text[self._queued() : end].strip():
@@ -981,6 +1066,8 @@ class Corrector:
             self._cut(end, early=False, complete=True, heard=heard)
         else:
             self._cut(end, early=False)
+        if self.chunks and not self.chunks[-1].early:
+            self.rest = self.chunks[-1]
         if self.turn:
             await self.turn
 
