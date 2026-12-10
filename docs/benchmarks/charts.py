@@ -15,6 +15,7 @@ OCT09 = json.loads((HERE / "results-2026-10-09.json").read_text())
 OCT20 = json.loads((HERE / "results-2026-10-20.json").read_text())
 QWEN06 = json.loads((HERE / "qwen-0.6b-2026-10-31.json").read_text())
 NOV29 = json.loads((HERE / "results-2026-11-29.json").read_text())
+DEC10 = json.loads((HERE / "results-2026-12-10.json").read_text())
 IMAGES = HERE.parent / "images"
 
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
@@ -296,6 +297,29 @@ def models_chart():
         for m in OCT20["correction_models_previous_prompt"]["models"]
         if m["id"] == "deepseek-v4.1-flash-1017/high@tensorx"
     )
+    dec_corr = {m["id"]: m for m in DEC10["correction_models"]}
+    dec_spd = {r["id"]: r for r in DEC10["speed"]["2026-12-10T00:14"]}
+    dec_spd |= {
+        r["id"]: r for r in DEC10["speed"]["2026-12-09T23:54"] if r["id"].startswith("qwen4")
+    }
+
+    def december(model_id, name, sub, tier, cost_sub):
+        m, speed = dec_corr[model_id], dec_spd[model_id]
+        return {
+            "name": name,
+            "sub": sub,
+            "tier": tier,
+            "pass": m["pass"],
+            "wer": m["wer"],
+            "instr": m["instructions"],
+            "false": m["false_instructions"],
+            "errors": m["errors"],
+            "med": speed["median_seconds"],
+            "p90": speed["p90_seconds"],
+            "cost": speed["cost_per_1000"],
+            "cost_label": f"${speed['cost_per_1000']:.2f}",
+            "cost_sub": cost_sub,
+        }
 
     rows = [
         {
@@ -343,6 +367,13 @@ def models_chart():
             "cost_label": "$1.24",
             "cost_sub": "or Claude plan",
         },
+        december(
+            "deepseek-v4.1-flash-ultra-fast/low@opencode",
+            "DeepSeek V4.1 Flash Ultra Fast",
+            "OpenCode Zen · Dec 10 speed",
+            "S",
+            "limited time",
+        ),
         {
             "name": "DeepSeek V4.1 Flash",
             "sub": "OpenRouter · CoreWeave",
@@ -418,6 +449,13 @@ def models_chart():
             "cost_label": "$2.74",
             "cost_sub": "or xAI plan",
         },
+        december(
+            "muse-ember-1.1/low@meta",
+            "Muse Ember 1.1",
+            "Meta API · Dec 10 speed",
+            "A",
+            "free until Dec 15",
+        ),
         {
             "name": "Gemini 4 Neon",
             "sub": "OpenCode API · qwen-local *",
@@ -448,6 +486,13 @@ def models_chart():
             "cost_label": "$0.83",
             "cost_sub": "$0.43 std · or plan",
         },
+        december(
+            "qwen4-35b-a3b/low@tensorx",
+            "Qwen4 35B-A3B",
+            "TensorX EU · Dec 9 speed",
+            "B",
+            None,
+        ),
         {
             "name": "Haiku 5.5",
             "sub": "Anthropic API · low",
@@ -650,7 +695,7 @@ def models_chart():
             pad,
             footer_y + 26,
             "Differences under ~3 percentage points are within noise. "
-            "All S-tier speeds measured side by side on 2026-11-29 08:15 CET (0 errors, 0 timeouts).",
+            "S-tier speeds measured side by side on 2026-11-29 08:15 CET unless marked (0 errors, 0 timeouts).",
             10.2,
             "muted",
         )

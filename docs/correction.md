@@ -4,7 +4,7 @@ Speech recognizers get the sound right and the spelling wrong ("pie test" for
 `pytest`, "Nixx OS" for NixOS, "agents MD" for `AGENTS.md`). With correction on
 (default), Voxmasq warms up a `pi`, Claude Code, or Codex session when recording
 starts, patches finished sentences while you speak (once a sentence end stays
-unchanged for 2.5 s), and fixes the tail right after stop in **0.8 to 1.2 s**
+unchanged for 2.5 s), and fixes the tail right after stop in **0.5 to 1.2 s**
 with S-tier models. Across all six active backends, this cuts WER from **6.7%
 to 2.3%** and lifts fully right dictations from **67% to 88%**.
 
@@ -32,7 +32,7 @@ to 2.3%** and lifts fully right dictations from **67% to 88%**.
 ## Choose a model
 
 Dictation needs speed, accuracy, and **instruction safety** (a false `"send"`
-presses Enter, ruling out models like Haiku 5.5 and Mistral Large 4). Four
+presses Enter, ruling out models like Haiku 5.5 and Mistral Large 4). These
 S-tier models clear that bar at `low` reasoning:
 
 <picture>
@@ -47,9 +47,13 @@ S-tier models clear that bar at `low` reasoning:
 | Claude plan or Anthropic API | `claude` or `pi` | `claude-sonnet-5-5` (or `anthropic/claude-sonnet-5-5`) | 87% (2.7%) | 0.8 / 1.0 s | $1.24 (or plan) |
 | OpenRouter (ZDR) | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84–86% (2.9–3.3%) | 0.8–0.9 / 1.3–1.4 s | $0.15–$0.26 |
 | TensorX (EU) | `pi` | `tensorx/deepseek/deepseek-v4.1-flash-1017` | 84% | 0.9 / 3.4 s | $0.82 |
+| OpenCode Zen (limited time) | `pi` | `opencode/deepseek-v4.1-flash-ultra-fast` | 87% (2.8%) | 0.4–0.5 / 0.6–0.7 s | $1.09–$1.17 |
 
 Subscriptions count corrections toward plan usage limits with no token billing,
-and reasoning above `low` does not help S-tier models. See
+and reasoning above `low` does not help S-tier models. Two more options fit
+narrower needs: **Muse Ember 1.1** on Meta's API keeps a `muse-api` dictation
+with one provider (85% right, 1.4 s, $0.18), and **Qwen4 35B-A3B** on TensorX
+is a fast, cheap EU option (82% right, 0.5 s, $0.26). See
 [benchmarks](benchmarks.md#correction-models) for all other tested models.
 
 ## Set it up
@@ -154,7 +158,58 @@ voxmasq correction set --engine pi --model openrouter/deepseek/deepseek-v4.1-fla
 
 For EU-only hosting, use **TensorX** (`tensorx/deepseek/deepseek-v4.1-flash-1017`
 via `pi`). Note that TensorX forces `high` reasoning, which raises its 90th
-percentile wait to 3.4 s.
+percentile wait to 3.4 s. On the same provider, `tensorx/qwen/qwen4-35b-a3b`
+waits 0.5 s (1.1 s p90) for $0.26 per 1,000 at 82% fully right.
+
+### OpenCode Zen, DeepSeek V4.1 Flash Ultra Fast
+
+The fastest correction measured, at 0.4 to 0.5 s after stop. OpenCode offers
+this endpoint for a limited time at 10x its regular DeepSeek price, which
+prompt caching keeps near $1.12 per 1,000 dictations. Zen's providers keep no
+data, apart from some free models. Log into `pi` with your OpenCode API key,
+then select it:
+
+```sh
+voxmasq correction set --engine pi --model opencode/deepseek-v4.1-flash-ultra-fast
+```
+
+### Meta API, Muse Ember 1.1
+
+With `muse-api` transcribing, Ember keeps the whole dictation with Meta, and the
+same Meta API key works for both. pi does not list `muse-ember-1.1` yet, so add
+it to `~/.pi/agent/models.json`:
+
+```json
+{
+  "providers": {
+    "meta": {
+      "models": [
+        {
+          "id": "muse-ember-1.1",
+          "name": "Muse Ember 1.1",
+          "api": "openai-responses",
+          "baseUrl": "https://api.meta.ai/v1",
+          "reasoning": true,
+          "input": ["text", "image"],
+          "cost": { "input": 0.07, "output": 0.35, "cacheRead": 0.002, "cacheWrite": 0 },
+          "contextWindow": 1048576,
+          "maxTokens": 524288
+        }
+      ]
+    }
+  }
+}
+```
+
+Add the key to `~/.pi/agent/auth.json` as
+`"meta": { "type": "api_key", "key": "..." }`, then select it:
+
+```sh
+voxmasq correction set --engine pi --model meta/muse-ember-1.1
+```
+
+Keep `reasoning = "low"`. Meta's API reasons at `max` unless told otherwise,
+and `minimal` scored lower and invented an instruction.
 
 ### Anthropic API
 

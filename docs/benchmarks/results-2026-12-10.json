@@ -1,0 +1,628 @@
+{
+ "date": "2026-12-10",
+ "description": "Additions to results-2026-11-29.json: Qwen4 35B-A3B on TensorX (off, low, medium) and through six OpenRouter endpoints, DeepSeek V4.1 Flash on OpenCode Zen's Ultra Fast endpoint (released 2026-12-07, offered for a limited time), and Muse Ember 1.1 on Meta's API (released 2026-12-09, minimal and low), each on the 455-draft five-backend correction set, with side-by-side speed cohorts on 2026-12-08, 2026-12-09, and 2026-12-10. Aggregates only; the recordings are private.",
+ "scoring": "As in results-2026-10-09.json, on the same 455 drafts (274 distinct texts) of voxtral-local, qwen-local, muse-api, inworld-api, and vercel-api with MAI-Transcribe-2. Same system prompt (SHA-256 prefix 20307baa01330da8). quality_run seconds come from the parallel quality run, not a speed cohort. Paired comparisons count dictations only one of two models got fully right, with a two-sided sign test.",
+ "no_correction": {
+  "wer": 8.01,
+  "pass": 61.8,
+  "instructions": 67.4,
+  "false_instructions": 19
+ },
+ "correction_models": [
+  {
+   "id": "deepseek-v4.1-flash-ultra-fast/low@opencode",
+   "label": "DeepSeek V4.1 Flash Ultra Fast",
+   "engine": "pi",
+   "model": "opencode/deepseek-v4.1-flash-ultra-fast",
+   "reasoning": "low",
+   "access": "OpenCode Zen API",
+   "date": "2026-12-09",
+   "wer": 2.8,
+   "pass": 86.8,
+   "instructions": 98.9,
+   "false_instructions": 1,
+   "missed_instructions": 1,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "quality_run_median_seconds": 0.39,
+   "quality_run_p90_seconds": 0.66,
+   "mean_output_tokens": 141.1,
+   "cost_per_1000": 1.1208
+  },
+  {
+   "id": "muse-ember-1.1/low@meta",
+   "label": "Muse Ember 1.1",
+   "engine": "pi",
+   "model": "meta/muse-ember-1.1",
+   "reasoning": "low",
+   "access": "Meta API",
+   "date": "2026-12-10",
+   "wer": 3.08,
+   "pass": 84.8,
+   "instructions": 98.9,
+   "false_instructions": 0,
+   "missed_instructions": 1,
+   "broke_correct_drafts": 0,
+   "errors": 1,
+   "quality_run_median_seconds": 1.31,
+   "quality_run_p90_seconds": 3.56,
+   "mean_output_tokens": 215.4,
+   "cost_per_1000": 0.1689
+  },
+  {
+   "id": "muse-ember-1.1/minimal@meta",
+   "label": "Muse Ember 1.1",
+   "engine": "pi",
+   "model": "meta/muse-ember-1.1",
+   "reasoning": "minimal",
+   "access": "Meta API",
+   "date": "2026-12-10",
+   "wer": 3.24,
+   "pass": 82.6,
+   "instructions": 94.7,
+   "false_instructions": 1,
+   "missed_instructions": 4,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "quality_run_median_seconds": 1.08,
+   "quality_run_p90_seconds": 5.32,
+   "mean_output_tokens": 85.4,
+   "cost_per_1000": 0.0818
+  },
+  {
+   "id": "qwen4-35b-a3b/low@tensorx",
+   "label": "Qwen4 35B-A3B",
+   "engine": "pi",
+   "model": "tensorx/qwen/qwen4-35b-a3b",
+   "reasoning": "low",
+   "access": "TensorX API (EU)",
+   "date": "2026-12-08",
+   "wer": 3.66,
+   "pass": 82.2,
+   "instructions": 94.7,
+   "false_instructions": 0,
+   "missed_instructions": 5,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "quality_run_median_seconds": 0.39,
+   "quality_run_p90_seconds": 0.88,
+   "mean_output_tokens": 104.7,
+   "cost_per_1000": 0.2485
+  },
+  {
+   "id": "qwen4-35b-a3b/medium@tensorx",
+   "label": "Qwen4 35B-A3B",
+   "engine": "pi",
+   "model": "tensorx/qwen/qwen4-35b-a3b",
+   "reasoning": "medium",
+   "access": "TensorX API (EU)",
+   "date": "2026-12-08",
+   "wer": 3.65,
+   "pass": 80.9,
+   "instructions": 92.6,
+   "false_instructions": 0,
+   "missed_instructions": 7,
+   "broke_correct_drafts": 3,
+   "errors": 1,
+   "quality_run_median_seconds": 0.54,
+   "quality_run_p90_seconds": 1.38,
+   "mean_output_tokens": 224.7,
+   "cost_per_1000": 0.3008
+  },
+  {
+   "id": "qwen4-35b-a3b/off@tensorx",
+   "label": "Qwen4 35B-A3B",
+   "engine": "pi",
+   "model": "tensorx/qwen/qwen4-35b-a3b",
+   "reasoning": "off",
+   "access": "TensorX API (EU)",
+   "date": "2026-12-08",
+   "wer": 5.05,
+   "pass": 73.6,
+   "instructions": 77.9,
+   "false_instructions": 15,
+   "missed_instructions": 10,
+   "broke_correct_drafts": 18,
+   "errors": 6,
+   "quality_run_median_seconds": 0.25,
+   "quality_run_p90_seconds": 0.39,
+   "mean_output_tokens": 25.6,
+   "cost_per_1000": 0.2096
+  }
+ ],
+ "paired": {
+  "deepseek-v4.1-flash-ultra-fast/low@opencode": {
+   "gpt-6.2-sol/low/fast": {
+    "only_this_right": 6,
+    "only_other_right": 15,
+    "p_two_sided": 0.078
+   },
+   "gpt-6.1-terra/low": {
+    "only_this_right": 4,
+    "only_other_right": 11,
+    "p_two_sided": 0.118
+   },
+   "sonnet-5.5/low": {
+    "only_this_right": 10,
+    "only_other_right": 12,
+    "p_two_sided": 0.832
+   },
+   "deepseek-v4.1-flash/low@or-coreweave": {
+    "only_this_right": 9,
+    "only_other_right": 7,
+    "p_two_sided": 0.804
+   },
+   "deepseek-v4.1-flash/low@or-together": {
+    "only_this_right": 15,
+    "only_other_right": 2,
+    "p_two_sided": 0.002
+   },
+   "gpt-6-luna/medium/fast": {
+    "only_this_right": 26,
+    "only_other_right": 5,
+    "p_two_sided": 0.0
+   },
+   "muse-ember-1.1/low@meta": {
+    "only_this_right": 10,
+    "only_other_right": 1,
+    "p_two_sided": 0.012
+   },
+   "qwen4-35b-a3b/low@tensorx": {
+    "only_this_right": 24,
+    "only_other_right": 3,
+    "p_two_sided": 0.0
+   }
+  },
+  "muse-ember-1.1/low@meta": {
+   "gpt-6.2-sol/low/fast": {
+    "only_this_right": 4,
+    "only_other_right": 22,
+    "p_two_sided": 0.001
+   },
+   "gpt-6.1-terra/low": {
+    "only_this_right": 1,
+    "only_other_right": 17,
+    "p_two_sided": 0.0
+   },
+   "sonnet-5.5/low": {
+    "only_this_right": 8,
+    "only_other_right": 19,
+    "p_two_sided": 0.052
+   },
+   "deepseek-v4.1-flash/low@or-coreweave": {
+    "only_this_right": 5,
+    "only_other_right": 12,
+    "p_two_sided": 0.143
+   },
+   "deepseek-v4.1-flash/low@or-together": {
+    "only_this_right": 10,
+    "only_other_right": 6,
+    "p_two_sided": 0.454
+   },
+   "gpt-6-luna/medium/fast": {
+    "only_this_right": 21,
+    "only_other_right": 9,
+    "p_two_sided": 0.043
+   },
+   "deepseek-v4.1-flash-ultra-fast/low@opencode": {
+    "only_this_right": 1,
+    "only_other_right": 10,
+    "p_two_sided": 0.012
+   },
+   "qwen4-35b-a3b/low@tensorx": {
+    "only_this_right": 15,
+    "only_other_right": 3,
+    "p_two_sided": 0.008
+   }
+  },
+  "qwen4-35b-a3b/low@tensorx": {
+   "gpt-6.2-sol/low/fast": {
+    "only_this_right": 2,
+    "only_other_right": 32,
+    "p_two_sided": 0.0
+   },
+   "gpt-6.1-terra/low": {
+    "only_this_right": 1,
+    "only_other_right": 29,
+    "p_two_sided": 0.0
+   },
+   "sonnet-5.5/low": {
+    "only_this_right": 5,
+    "only_other_right": 28,
+    "p_two_sided": 0.0
+   },
+   "deepseek-v4.1-flash/low@or-coreweave": {
+    "only_this_right": 2,
+    "only_other_right": 21,
+    "p_two_sided": 0.0
+   },
+   "deepseek-v4.1-flash/low@or-together": {
+    "only_this_right": 7,
+    "only_other_right": 15,
+    "p_two_sided": 0.134
+   },
+   "gpt-6-luna/medium/fast": {
+    "only_this_right": 15,
+    "only_other_right": 15,
+    "p_two_sided": 1.0
+   },
+   "deepseek-v4.1-flash-ultra-fast/low@opencode": {
+    "only_this_right": 3,
+    "only_other_right": 24,
+    "p_two_sided": 0.0
+   },
+   "muse-ember-1.1/low@meta": {
+    "only_this_right": 3,
+    "only_other_right": 15,
+    "p_two_sided": 0.008
+   }
+  }
+ },
+ "muse_api_drafts": {
+  "description": "Fully right and WER on the 91 muse-api drafts: the Meta-only path when paired with Muse Ember 1.1.",
+  "rows": {
+   "(none)": {
+    "pass": 54.9,
+    "wer": 10.13
+   },
+   "muse-ember-1.1/low@meta": {
+    "pass": 83.5,
+    "wer": 3.87
+   },
+   "deepseek-v4.1-flash-ultra-fast/low@opencode": {
+    "pass": 84.6,
+    "wer": 3.22
+   },
+   "sonnet-5.5/low": {
+    "pass": 82.4,
+    "wer": 3.87
+   },
+   "gpt-6.1-terra/low": {
+    "pass": 87.9,
+    "wer": 2.67
+   },
+   "gpt-6.2-sol/low/fast": {
+    "pass": 87.9,
+    "wer": 2.67
+   }
+  }
+ },
+ "speed": {
+  "description": "Each cohort: the same 30 drafts one at a time per model, all models side by side, run twice a minute or two apart; figures pool both runs (60 corrections). Times are local CET. cost_per_1000 is provider-reported list cost of warmup plus correction.",
+  "2026-12-08T03:26": [
+   {
+    "id": "qwen4-35b-a3b/low@tensorx",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.454,
+    "p90_seconds": 0.92,
+    "max_seconds": 1.539,
+    "startup_seconds": 0.706,
+    "run_medians": [
+     0.47,
+     0.435
+    ],
+    "cost_per_1000": 0.263
+   },
+   {
+    "id": "qwen4-35b-a3b/low@or-primeintellect-fp8",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.826,
+    "p90_seconds": 2.136,
+    "max_seconds": 4.847,
+    "startup_seconds": 0.866,
+    "run_medians": [
+     0.904,
+     0.77
+    ],
+    "cost_per_1000": 0.269
+   },
+   {
+    "id": "qwen4-35b-a3b/low@or-primeintellect-fast",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.857,
+    "p90_seconds": 2.03,
+    "max_seconds": 4.812,
+    "startup_seconds": 0.831,
+    "run_medians": [
+     0.762,
+     0.891
+    ],
+    "cost_per_1000": 0.525
+   },
+   {
+    "id": "qwen4-35b-a3b/low@or-akashml-fp8",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.878,
+    "p90_seconds": 1.718,
+    "max_seconds": 4.204,
+    "startup_seconds": 0.964,
+    "run_medians": [
+     0.89,
+     0.878
+    ],
+    "cost_per_1000": 0.216
+   },
+   {
+    "id": "qwen4-35b-a3b/low@or-makora-fp4",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 1.058,
+    "p90_seconds": 2.602,
+    "max_seconds": 9.924,
+    "startup_seconds": 1.127,
+    "run_medians": [
+     1.131,
+     0.921
+    ],
+    "cost_per_1000": 0.159
+   },
+   {
+    "id": "qwen4-35b-a3b/low@or-venice-fp8",
+    "runs": 2,
+    "n": 60,
+    "errors": 2,
+    "median_seconds": 1.172,
+    "p90_seconds": 2.555,
+    "max_seconds": 6.619,
+    "startup_seconds": 1.17,
+    "run_medians": [
+     1.04,
+     1.183
+    ],
+    "cost_per_1000": 0.234
+   },
+   {
+    "id": "qwen4-35b-a3b/low@or-featherless-bf16",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 1.547,
+    "p90_seconds": 2.938,
+    "max_seconds": 10.079,
+    "startup_seconds": 1.518,
+    "run_medians": [
+     1.554,
+     1.547
+    ],
+    "cost_per_1000": 0.084
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-coreweave",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.855,
+    "p90_seconds": 1.234,
+    "max_seconds": 5.903,
+    "startup_seconds": 0.957,
+    "run_medians": [
+     0.926,
+     0.797
+    ],
+    "cost_per_1000": 0.151
+   }
+  ],
+  "2026-12-09T23:54": [
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@opencode",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.438,
+    "p90_seconds": 0.622,
+    "max_seconds": 1.142,
+    "startup_seconds": 0.65,
+    "run_medians": [
+     0.423,
+     0.44
+    ],
+    "cost_per_1000": 1.091
+   },
+   {
+    "id": "qwen4-35b-a3b/low@tensorx",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.491,
+    "p90_seconds": 1.131,
+    "max_seconds": 1.845,
+    "startup_seconds": 0.712,
+    "run_medians": [
+     0.495,
+     0.491
+    ],
+    "cost_per_1000": 0.263
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-coreweave",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.906,
+    "p90_seconds": 1.448,
+    "max_seconds": 8.864,
+    "startup_seconds": 0.982,
+    "run_medians": [
+     0.993,
+     0.809
+    ],
+    "cost_per_1000": 0.165
+   }
+  ],
+  "2026-12-10T00:14": [
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@opencode",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.542,
+    "p90_seconds": 0.744,
+    "max_seconds": 1.258,
+    "startup_seconds": 0.716,
+    "run_medians": [
+     0.572,
+     0.522
+    ],
+    "cost_per_1000": 1.166
+   },
+   {
+    "id": "muse-ember-1.1/low@meta",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 1.414,
+    "p90_seconds": 3.051,
+    "max_seconds": 5.129,
+    "startup_seconds": 1.676,
+    "run_medians": [
+     1.375,
+     1.436
+    ],
+    "cost_per_1000": 0.176
+   },
+   {
+    "id": "muse-ember-1.1/minimal@meta",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 1.085,
+    "p90_seconds": 1.923,
+    "max_seconds": 4.957,
+    "startup_seconds": 1.38,
+    "run_medians": [
+     1.083,
+     1.085
+    ],
+    "cost_per_1000": 0.085
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-coreweave",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.786,
+    "p90_seconds": 1.326,
+    "max_seconds": 4.926,
+    "startup_seconds": 0.976,
+    "run_medians": [
+     0.766,
+     0.819
+    ],
+    "cost_per_1000": 0.112
+   }
+  ]
+ },
+ "openrouter_qwen4_endpoints": {
+  "description": "OpenRouter's published 30-minute endpoint statistics for qwen/qwen4-35b-a3b on 2026-12-08 03:20 CET. Latency is time to first token in seconds, throughput in output tokens per second. zdr: listed among OpenRouter's zero-data-retention endpoints.",
+  "rows": [
+   {
+    "endpoint": "primeintellect/flex",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.51,
+    "latency_p90_seconds": 1.36,
+    "throughput_p50": 146,
+    "uptime_1d": 100
+   },
+   {
+    "endpoint": "chutes/fp4",
+    "quantization": "fp4",
+    "zdr": false,
+    "latency_p50_seconds": 2.89,
+    "latency_p90_seconds": 9.69,
+    "throughput_p50": 87,
+    "uptime_1d": 96.7
+   },
+   {
+    "endpoint": "venice/fp8",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.6,
+    "latency_p90_seconds": 1.49,
+    "throughput_p50": 210,
+    "uptime_1d": 100
+   },
+   {
+    "endpoint": "io-net/fp8",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.72,
+    "latency_p90_seconds": 1.15,
+    "throughput_p50": 78,
+    "uptime_1d": 99.8
+   },
+   {
+    "endpoint": "makora/fp4",
+    "quantization": "fp4",
+    "zdr": true,
+    "latency_p50_seconds": 0.38,
+    "latency_p90_seconds": 1.07,
+    "throughput_p50": 244,
+    "uptime_1d": 100
+   },
+   {
+    "endpoint": "featherless/bf16",
+    "quantization": "bf16",
+    "zdr": true,
+    "latency_p50_seconds": 1.03,
+    "latency_p90_seconds": 2.76,
+    "throughput_p50": 104,
+    "uptime_1d": 99.9
+   },
+   {
+    "endpoint": "primeintellect/fp8",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.4,
+    "latency_p90_seconds": 1.07,
+    "throughput_p50": 158,
+    "uptime_1d": 100
+   },
+   {
+    "endpoint": "morph/fp8",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.42,
+    "latency_p90_seconds": 1.4,
+    "throughput_p50": 93,
+    "uptime_1d": 75.8
+   },
+   {
+    "endpoint": "akashml/fp8",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.56,
+    "latency_p90_seconds": 1.61,
+    "throughput_p50": 154,
+    "uptime_1d": 100
+   },
+   {
+    "endpoint": "alibaba",
+    "quantization": "unknown",
+    "zdr": false,
+    "latency_p50_seconds": 0.73,
+    "latency_p90_seconds": 2.02,
+    "throughput_p50": 128,
+    "uptime_1d": 100
+   },
+   {
+    "endpoint": "primeintellect/fast",
+    "quantization": "fp8",
+    "zdr": true,
+    "latency_p50_seconds": 0.33,
+    "latency_p90_seconds": 1.17,
+    "throughput_p50": 198,
+    "uptime_1d": 99.9
+   }
+  ]
+ }
+}
