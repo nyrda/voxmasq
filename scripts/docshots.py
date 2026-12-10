@@ -296,21 +296,23 @@ enabled = true
     (config_dir / "instructions.toml").write_text("\n".join(lines), encoding="utf-8")
 
     (config_dir / "vocabulary.toml").write_text(
-        """terms = [
-  "Voxmasq",
-  "Keymasq",
-  "PipeWire",
-  "Hyprland",
-  "NixOS",
-  "pyproject.toml",
-  "wl-copy",
-]
+        """default = "dev"
 
 [replacements]
 "pipe wire" = "PipeWire"
 "nix flag" = "nix flake"
 "pie test" = "pytest"
 """,
+        encoding="utf-8",
+    )
+    terms_folder = config_dir / "terms"
+    terms_folder.mkdir(parents=True, exist_ok=True)
+    (terms_folder / "dev.txt").write_text(
+        "Voxmasq\nKeymasq\nPipeWire\nHyprland\nNixOS\npyproject.toml\nwl-copy\n",
+        encoding="utf-8",
+    )
+    (terms_folder / "wow.txt").write_text(
+        "WeakAuras\nMythic+\nRaider.IO\nOrgrimmar\n",
         encoding="utf-8",
     )
     return config_path
@@ -326,7 +328,7 @@ def _serve(sock_path: Path, mode: str) -> int:
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-    from voxmasq import engines, firstrun, keymasq, locations, models
+    from voxmasq import engines, firstrun, keymasq, locations, models, vocabulary
     from voxmasq.config import load
     from voxmasq.gui import aio, strings
     from voxmasq.gui import transcription as transcription_mod
@@ -451,9 +453,22 @@ def _serve(sock_path: Path, mode: str) -> int:
         "voxtral-api": True,
     }
     store.vercel_names = {"microsoft/mai-transcribe-2-streaming": "MAI-Transcribe-2 Streaming"}
-    store.vocabulary = (
-        {"pipe wire": "PipeWire", "nix flag": "nix flake", "pie test": "pytest"},
-        ["Voxmasq", "Keymasq", "PipeWire", "Hyprland", "NixOS", "pyproject.toml", "wl-copy"],
+    store.vocabulary = vocabulary.Vocabulary(
+        replacements={"pipe wire": "PipeWire", "nix flag": "nix flake", "pie test": "pytest"},
+        lists={
+            "dev": [
+                "Voxmasq",
+                "Keymasq",
+                "PipeWire",
+                "Hyprland",
+                "NixOS",
+                "pyproject.toml",
+                "wl-copy",
+            ],
+            "wow": ["WeakAuras", "Mythic+", "Raider.IO", "Orgrimmar"],
+        },
+        default="dev",
+        configured_default="dev",
     )
     store.capture_armed = True
     store.want_capture = lambda _wanted: None
@@ -473,9 +488,7 @@ def _serve(sock_path: Path, mode: str) -> int:
             Adw.Application.do_startup(self)
             GLib.set_application_name(strings.APP_NAME)
             Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
-            scheme = (
-                Adw.ColorScheme.FORCE_LIGHT if mode == "light" else Adw.ColorScheme.FORCE_DARK
-            )
+            scheme = Adw.ColorScheme.FORCE_LIGHT if mode == "light" else Adw.ColorScheme.FORCE_DARK
             Adw.StyleManager.get_default().set_color_scheme(scheme)
             display = Gdk.Display.get_default()
             Gtk.IconTheme.get_for_display(display).add_search_path(str(DATA / "icons"))

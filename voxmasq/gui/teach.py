@@ -301,7 +301,9 @@ class TeachDialog(Adw.Dialog):
         if selection is None:
             return
         source, start, end = selection
-        mapped = vocab.mapped_to(self.store.vocabulary[0] if self.store.vocabulary else {}, source)
+        mapped = vocab.mapped_to(
+            self.store.vocabulary.replacements if self.store.vocabulary else {}, source
+        )
         if mapped is not None and mapped != self.target:
             self.preview.set_label(strings.TEACH_MAPPED.format(source=source, target=mapped))
             return

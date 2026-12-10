@@ -14,7 +14,7 @@ from .config import runtime_dir
 
 # Raised whenever a request or response changes shape. Requests carry it, the daemon
 # refuses another, and every response carries the daemon's.
-PROTOCOL = 1
+PROTOCOL = 2
 # Lines hold whole drafts and results, at most 16,384 characters of text each.
 LINE_LIMIT = 1024 * 1024
 CONNECT_SECONDS = 2
@@ -122,7 +122,7 @@ async def close(writer):
 
 def response_timeout(request):
     """How long a client waits for its response: past the daemon's own deadlines."""
-    if request.get("command") == "correct":
+    if request.get("command") in {"correct", "suggest"}:
         # The daemon bounds the correction by its timeout_seconds, at most 3,600.
         return 3600 + 10
     return max(request.get("timeout", 30), 90) + 5

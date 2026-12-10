@@ -93,3 +93,31 @@ async def test_terms_reach_the_worker_and_its_final_transcript_wins(tmp_path, mo
         str(tmp_path / "models" / "0.6b"),
     ]
     assert result["inference_seconds"] == 0.5
+
+
+@pytest.mark.asyncio
+async def test_qwen_begin_bounds_prompt_to_worker_limit(monkeypatch, capsys):
+    from voxmasq.backends import qwen
+    from voxmasq.config import Config
+
+    backend = qwen.Backend(Config(backend="qwen-local"))
+    sent = []
+
+    async def fake_send(count, pcm=b""):
+        sent.append((count, pcm))
+
+    async def fake_expect(tag):
+        return b""
+
+    monkeypatch.setattr(backend, "_send", fake_send)
+    monkeypatch.setattr(backend, "_expect", fake_expect)
+    # Build hints that exceed 1 MiB total.
+    terms = [f"term-{i:05d}-" + ("x" * 90) for i in range(12000)]
+    await backend.begin(lambda _: None, terms=terms)
+    assert len(sent) == 1
+    count, payload = sent[0]
+    assert count == 0
+    prompt = payload[4:]
+    assert len(prompt) <= qwen.MAX_PROMPT_BYTES
+    assert b"term-00000-" in prompt
+    assert "qwen-local uses the first" in capsys.readouterr().err

@@ -154,7 +154,7 @@ sent on every request and returned on every response (checked once per
 connection). Limits: 256 KiB request, 1 MiB response/event, 5 s read/write
 timeout, `wait` timeout default 30 s (max 3,600 s).
 
-Failed requests return `{"status": "error", "code": CODE, "message": TEXT, "protocol": 1}`
+Failed requests return `{"status": "error", "code": CODE, "message": TEXT, "protocol": 2}`
 (or `"status": "timeout"` on wait expiry). Codes: `invalid`, `busy`, `backend`,
 `config_path`, `capture_taken`, `protocol`, `timeout`, `failed`. `client.py`
 maps these to `NotRunning`, `ProtocolMismatch`, `WaitTimeout`, and `Error`.

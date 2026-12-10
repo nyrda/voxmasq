@@ -119,7 +119,7 @@ async def correct_text(config, text, *, names=(), mappings=None, terms=()):
 CHECK_TEXT = "this is a short check of the correction pass, it's fixes the grammar"
 
 
-async def daemon_correction(path, text, names=()):
+async def daemon_correction(path, text, names=(), term_lists=()):
     """Correct text in the running daemon, with its warm Codex server and settings.
     Returns its result, or None when no daemon runs or it uses another configuration
     file. Raises ValueError for a request it refuses and RuntimeError when it fails."""
@@ -131,6 +131,8 @@ async def daemon_correction(path, text, names=()):
         "with": list(names),
         "config_path": str(path.resolve()),
     }
+    if term_lists:
+        request["terms"] = list(term_lists)
     response = await control(request, optional=True)
     if response is None or response.get("code") == "config_path":
         return None
@@ -140,26 +142,70 @@ async def daemon_correction(path, text, names=()):
     return response
 
 
-async def local_correction(config, path, text, names=()):
+async def local_correction(config, path, text, names=(), term_lists=()):
     """Correct text here, as the daemon would, with the vocabulary beside `path`."""
     from .correction import retire
     from .vocabulary import load as load_vocabulary
-    from .vocabulary import path_for
+    from .vocabulary import path_for, selected_terms
 
-    mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(path))
+    _, preset = config.choose(names, correction=True)
+    selected = selected_terms(term_lists, preset, choices(names))
+    vocab = await asyncio.to_thread(load_vocabulary, path_for(path))
+    terms = vocab.resolve(selected)
     try:
-        return await correct_text(config, text, names=names, mappings=mappings, terms=terms)
+        return await correct_text(
+            config, text, names=names, mappings=vocab.replacements, terms=terms
+        )
     finally:
         await retire()
 
 
-async def run_correction(config, path, text, names=()):
+async def run_correction(config, path, text, names=(), term_lists=()):
     """Correct text in the running daemon, or here when no daemon runs or it uses
     another configuration file."""
-    result = await daemon_correction(path, text, names)
+    result = await daemon_correction(path, text, names, term_lists)
     if result is not None:
         return result
-    return await local_correction(config, path, text, names)
+    return await local_correction(config, path, text, names, term_lists)
+
+
+async def daemon_suggest(path, topic, existing=(), count=40):
+    """Ask the running daemon's correction engine for term suggestions, or None if
+    no daemon runs or it uses another configuration file."""
+    from .client import control
+
+    request = {
+        "command": "suggest",
+        "topic": topic,
+        "existing": list(existing),
+        "count": count,
+        "config_path": str(path.resolve()),
+    }
+    response = await control(request, optional=True)
+    if response is None or response.get("code") == "config_path":
+        return None
+    if response.get("status") != "ok":
+        message = response.get("message", "Term suggestion failed")
+        raise ValueError(message) if response.get("code") == "invalid" else RuntimeError(message)
+    return response.get("terms", [])
+
+
+async def local_suggest(config, topic, existing=(), count=40):
+    """Ask the configured correction engine here for term suggestions."""
+    from .correction import retire, suggest_terms
+
+    try:
+        return await suggest_terms(config, topic, existing=existing, count=count)
+    finally:
+        await retire()
+
+
+async def run_suggest(config, path, topic, existing=(), count=40):
+    """Ask for term suggestions via the running daemon, or locally when unavailable."""
+    result = await daemon_suggest(path, topic, existing=existing, count=count)
+    if result is not None:
+        return result
+    return await local_suggest(config, topic, existing=existing, count=count)
 
 
 async def record(

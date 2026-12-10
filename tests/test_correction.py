@@ -17,9 +17,7 @@ from voxmasq.recording import record
 
 # The shipped instructions that only act on delivery; tests add their own prompts.
 BASIC = {
-    name: entry
-    for name, entry in load_files(DEFAULT_INSTRUCTIONS).items()
-    if "prompt" not in entry
+    name: entry for name, entry in load_files(DEFAULT_INSTRUCTIONS).items() if "prompt" not in entry
 }
 
 # Stand-ins for the pi, Claude Code, and Codex CLIs. Each speaks its tool's line
@@ -96,7 +94,7 @@ COMMON = """
             f.write(json.dumps(entry) + "\\n")
     def patch(message):
         global drafts
-        if "<draft" not in message:
+        if message.startswith("Setup check:"):
             time.sleep(float(os.environ.get("WARMUP_DELAY", "0")))
             return "ready"
         time.sleep(float(os.environ.get("DELAY", "0")))
@@ -689,8 +687,7 @@ async def test_one_instruction_can_change_the_text_and_wrap_it(tmp_path, capsys,
         "prompt": "Translate the text into English.",
     }
     reply = (
-        "<text>Party chat, good morning.</text>\n"
-        "<instructions>\nparty: Party chat\n</instructions>"
+        "<text>Party chat, good morning.</text>\n<instructions>\nparty: Party chat\n</instructions>"
     )
     await dictate(
         tmp_path,
@@ -714,9 +711,7 @@ async def test_replies_for_chunks_a_revision_dropped_do_not_count(engine, monkey
     # the turn runs or after it answered; the whole draft's reply then names none.
     command = engine("pi", [f"<text>Good.</text>\n{HEARD}", "<patch>\n</patch>"])
     monkeypatch.setenv("DELAY", "0" if answered else "0.3")
-    config = Config(
-        correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE}
-    )
+    config = Config(correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE})
     corrector = Corrector(config.validate().corrector())
     corrector.start()
     try:
@@ -742,14 +737,10 @@ async def test_replies_for_chunks_a_revision_dropped_do_not_count(engine, monkey
 
 
 @pytest.mark.asyncio
-async def test_correct_command_fails_when_a_spoken_prompt_was_not_applied(
-    tmp_path, capsys, engine
-):
+async def test_correct_command_fails_when_a_spoken_prompt_was_not_applied(tmp_path, capsys, engine):
     # A patch without an instruction list: the phrase is matched exactly, untranslated.
     command = engine("pi", "<patch>\n</patch>")
-    config = Config(
-        correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE}
-    )
+    config = Config(correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE})
     assert await correct(config, tmp_path / "config.toml", "Translate to English, hallo") == 1
     out, err = capsys.readouterr()
     assert out == "hallo\n" and "not applied" in err
@@ -839,9 +830,7 @@ async def test_daemon_corrects_text_and_reports_the_spoken_instruction(
 
 
 @pytest.mark.asyncio
-async def test_correct_command_applies_a_chosen_instruction_with_its_slot(
-    tmp_path, capsys, engine
-):
+async def test_correct_command_applies_a_chosen_instruction_with_its_slot(tmp_path, capsys, engine):
     reply = "<text>Je serai là à cinq heures.</text>\n<instructions>\n</instructions>"
     command = engine("pi", reply)
     config = Config(correction={"command": command}, instructions={**BASIC, "translate": TRANSLATE})
@@ -855,3 +844,69 @@ async def test_correct_command_applies_a_chosen_instruction_with_its_slot(
     ]
     # The model was told the value, as with `start --with`.
     assert any("into French" in (call.get("system") or str(call)) for call in engine.calls())
+
+
+def test_parse_suggested_terms_cleans_deduplicates_and_excludes_existing():
+    from voxmasq.correction import parse_suggested_terms
+
+    reply = """Here are the terms:
+<terms>
+- WeakAuras
+1. Mythic+
+• weakauras
+#comment
+Raider.IO
+ExistingTerm
+  Orgrimmar
+</terms>
+"""
+    assert parse_suggested_terms(reply, existing=["existingterm"]) == [
+        "WeakAuras",
+        "Mythic+",
+        "Raider.IO",
+        "Orgrimmar",
+    ]
+    assert parse_suggested_terms(reply, existing=["existingterm"], limit=2) == [
+        "WeakAuras",
+        "Mythic+",
+    ]
+    with pytest.raises(ValueError, match="<terms>"):
+        parse_suggested_terms("WeakAuras\nMythic+\n")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["pi", "claude", "codex"])
+async def test_suggest_terms_queries_correction_harness_without_warmup(kind, engine):
+    from voxmasq.correction import retire, suggest_terms
+
+    command = engine(kind, "<terms>\nWeakAuras\nMythic+\nRaider.IO\n</terms>")
+    config = Config(correction={"enabled": False, "engine": kind, "command": command})
+    try:
+        terms = await suggest_terms(
+            config, "World of Warcraft Mythic+ and addons", existing=["Mythic+"], count=20
+        )
+    finally:
+        await retire()
+    assert terms == ["WeakAuras", "Raider.IO"]
+    calls = engine.calls()
+    # One-shot turn without the dictation warmup message or pi's shared session id.
+    assert not any("Setup check:" in str(call) for call in calls)
+    if kind == "pi":
+        assert all("--session-id" not in (call.get("argv") or []) for call in calls)
+
+
+@pytest.mark.asyncio
+async def test_correct_command_merges_selected_term_lists(tmp_path, capsys, engine):
+    reply = "<patch>\n</patch>\n<instructions>\n</instructions>"
+    command = engine("pi", reply)
+    terms = tmp_path / "terms"
+    terms.mkdir()
+    (terms / "default.txt").write_text("Voxmasq\n")
+    (terms / "wow.txt").write_text("WeakAuras\n")
+    config = Config(correction={"command": command})
+    assert (
+        await correct(config, tmp_path / "config.toml", "Check WeakAuras", term_lists=["wow"]) == 0
+    )
+    assert capsys.readouterr().out == "Check WeakAuras\n"
+    system_calls = [str(call) for call in engine.calls()]
+    assert any("WeakAuras, Voxmasq" in call for call in system_calls)

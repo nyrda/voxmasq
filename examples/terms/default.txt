@@ -1,0 +1,7 @@
+# Copy to ~/.config/voxmasq/terms/default.txt (one term per line).
+# Blank lines and # comments are ignored.
+Hyprland
+PipeWire
+NixOS
+Keymasq
+Voxmasq

@@ -19,7 +19,13 @@ from gi.repository import Adw, Gtk
 
 from .. import configure, engines
 from ..config import ENGINES, SPEEDS
-from ..recording import CHECK_TEXT, daemon_correction, local_correction
+from ..recording import (
+    CHECK_TEXT,
+    daemon_correction,
+    daemon_suggest,
+    local_correction,
+    local_suggest,
+)
 from . import aio, strings, widgets
 from .picker import Item, Loaded, PickerDialog, PickerRow
 
@@ -78,9 +84,9 @@ def model_name(listing, engine, model):
     return entry["name"]
 
 
-async def correct(store, text, names=()):
+async def correct(store, text, names=(), term_lists=()):
     """Correct text in the daemon, or here in a thread when no daemon answers."""
-    result = await daemon_correction(store.config_path, text, names)
+    result = await daemon_correction(store.config_path, text, names, term_lists)
     if result is not None:
         return result
     config = store.config
@@ -89,7 +95,21 @@ async def correct(store, text, names=()):
         # Both pages may check at once, and every run here shares the one Codex
         # server, which belongs to the loop that started it.
         with LOCAL:
-            return asyncio.run(local_correction(config, store.config_path, text, names))
+            return asyncio.run(local_correction(config, store.config_path, text, names, term_lists))
+
+    return await aio.blocking(run)
+
+
+async def suggest(store, topic, existing=(), count=40):
+    """Ask the correction engine for term suggestions in the daemon, or locally."""
+    result = await daemon_suggest(store.config_path, topic, existing, count)
+    if result is not None:
+        return result
+    config = store.config
+
+    def run():
+        with LOCAL:
+            return asyncio.run(local_suggest(config, topic, existing, count))
 
     return await aio.blocking(run)
 

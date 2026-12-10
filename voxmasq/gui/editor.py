@@ -29,6 +29,7 @@ EDITED = {
     "always",
     "stream",
     "discard",
+    "terms",
 }
 
 
@@ -167,6 +168,28 @@ class InstructionEditor(Adw.Dialog):
             self.delivery, strings.EDITOR_AFTER, self.original.get("after", ""), self._changed
         )
 
+        self.terms_group = Adw.PreferencesGroup(
+            title=strings.EDITOR_TERMS, description=widgets.escape(strings.EDITOR_TERMS_DETAIL)
+        )
+        page.add(self.terms_group)
+        available_lists = list((store.vocabulary.lists if store.vocabulary else {}).keys())
+        attached = list(self.original.get("terms", []))
+        term_choices = list(dict.fromkeys([*available_lists, *attached]))
+        self.term_toggles = {}
+        terms_row = Adw.PreferencesRow(activatable=False, focusable=False)
+        terms_box = Adw.WrapBox(child_spacing=6, line_spacing=6)
+        terms_box.add_css_class("chips-row")
+        for list_name in term_choices:
+            toggle = Gtk.ToggleButton(label=list_name, active=list_name in attached)
+            toggle.add_css_class("pill")
+            toggle.connect("toggled", lambda *_: self._changed())
+            self.term_toggles[list_name] = toggle
+            terms_box.append(toggle)
+        if not term_choices:
+            terms_box.append(widgets.caption(strings.EDITOR_TERMS_NONE))
+        terms_row.set_child(terms_box)
+        self.terms_group.add(terms_row)
+
         flags = Adw.PreferencesGroup()
         page.add(flags)
         self.always = widgets.switch_row(
@@ -270,6 +293,16 @@ class InstructionEditor(Adw.Dialog):
         ):
             if value:
                 entry[key] = value
+        active_terms = {name for name, btn in self.term_toggles.items() if btn.get_active()}
+        original_terms = [name for name in self.original.get("terms", []) if name in active_terms]
+        added_terms = [
+            name
+            for name in self.term_toggles
+            if name in active_terms and name not in original_terms
+        ]
+        chosen_terms = [*original_terms, *added_terms]
+        if chosen_terms:
+            entry["terms"] = chosen_terms
         if self.always.get_active():
             entry["always"] = True
         # A default the table states, with any comment on its line, stays while the
@@ -294,6 +327,7 @@ class InstructionEditor(Adw.Dialog):
             self.at.set_value("start")
         self.change.set_sensitive(not discard)
         self.delivery.set_sensitive(not discard)
+        self.terms_group.set_sensitive(not discard)
         self.always.set_sensitive(not discard)
         self.wait.set_sensitive(not discard and "prompt" in entry)
         changed = name != (self.old or "") or entry != self.original

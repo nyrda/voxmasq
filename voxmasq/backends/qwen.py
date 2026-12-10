@@ -13,6 +13,8 @@ from . import Transcript
 # One bulleted hint per line: a comma list makes the model recite it when speech
 # starts with the first hint, and an English sentence makes it translate German.
 HEADER = "Preserve spelling:"
+# Matches native/qwen/worker.cpp's 1 MiB prompt limit.
+MAX_PROMPT_BYTES = 1024 * 1024
 
 
 async def check_gpu(worker):
@@ -204,8 +206,26 @@ class Backend:
 
     async def begin(self, emit, terms=()):
         # Spelling hints bias recognition; they are not forced into the output.
-        hints = dict.fromkeys(t.strip() for t in terms if t.strip())
-        prompt = "".join([HEADER, *("\n- " + hint for hint in hints)]).encode() if hints else b""
+        hints = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
+        prompt = b""
+        if hints:
+            parts = [HEADER.encode()]
+            size = len(parts[0])
+            kept = 0
+            for hint in hints:
+                entry = ("\n- " + hint).encode()
+                if size + len(entry) > MAX_PROMPT_BYTES:
+                    break
+                parts.append(entry)
+                size += len(entry)
+                kept += 1
+            if kept < len(hints):
+                print(
+                    f"Voxmasq: qwen-local uses the first {kept} of {len(hints)} vocabulary hints",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            prompt = b"".join(parts) if kept else b""
         self.emit = emit
         self.processed = 0
         await self._send(0, struct.pack("<I", len(prompt)) + prompt)

@@ -54,6 +54,13 @@ def parser():
             s.add_argument("--sample", type=Path)
             s.add_argument("--fast", action="store_true")
             s.add_argument("--no-correction", action="store_true", help="Print the raw draft")
+            s.add_argument(
+                "--terms",
+                action="append",
+                default=[],
+                metavar="LIST",
+                help="Merge a named term list on top of the default list; repeat for more",
+            )
     for name, help_text in {
         "start": "Start recording",
         "stop": "Stop recording and finish recognition and typing",
@@ -76,6 +83,13 @@ def parser():
                 metavar="NAME[:SLOT=VALUE]",
                 help="Apply an instruction to this dictation, as if said first; "
                 "fill a slot of its prompt as translate:language=English",
+            )
+            s.add_argument(
+                "--terms",
+                action="append",
+                default=[],
+                metavar="LIST",
+                help="Merge a named term list on top of the default list; repeat for more",
             )
             s.add_argument(
                 "--correction",
@@ -219,6 +233,17 @@ def parser():
     s.add_argument(
         "--discard", action=argparse.BooleanOptionalAction, help="Drop the dictation when said"
     )
+    s.add_argument(
+        "--terms",
+        action="append",
+        metavar="LIST",
+        help="Merge a named term list when this instruction applies; repeat for more",
+    )
+    s.add_argument(
+        "--no-terms",
+        action="store_true",
+        help="Remove attached term lists from this instruction",
+    )
     i.add_parser("remove", help="Delete an instruction and its own key").add_argument("name")
     s = i.add_parser("rename", help="Rename an instruction and its own key")
     s.add_argument("old")
@@ -244,7 +269,9 @@ def parser():
     v = sub.add_parser("vocabulary", help="Manage corrections and train vocabulary").add_subparsers(
         dest="action", required=True
     )
-    v.add_parser("list")
+    v.add_parser("list", help="Show term lists and replacements").add_argument(
+        "--list", dest="list_name", metavar="NAME", help="Show only one named term list"
+    )
     a = v.add_parser("add")
     a.add_argument("source")
     a.add_argument("target")
@@ -252,11 +279,35 @@ def parser():
     v.add_parser("remove").add_argument("source")
     v.add_parser("test").add_argument("text")
     v.add_parser("teach").add_argument("phrase")
-    t = v.add_parser("term", help="Add or remove a term, a spelling hint").add_subparsers(
+    t = v.add_parser("term", help="Add or remove terms in a term list").add_subparsers(
         dest="term_action", required=True
     )
-    t.add_parser("add").add_argument("term")
-    t.add_parser("remove").add_argument("term")
+    ta = t.add_parser("add", help="Add one or more spelling hints to a term list")
+    ta.add_argument("--list", dest="list_name", metavar="NAME", help="Target term list")
+    ta.add_argument("terms", nargs="+", metavar="TERM")
+    tr = t.add_parser("remove", help="Remove one or more spelling hints from a term list")
+    tr.add_argument("--list", dest="list_name", metavar="NAME", help="Target term list")
+    tr.add_argument("terms", nargs="+", metavar="TERM")
+    tl = v.add_parser(
+        "terms", help="Create, rename, delete, or choose the default term list"
+    ).add_subparsers(dest="lists_action", required=True)
+    tl.add_parser("create", help="Create an empty named term list").add_argument("name")
+    tlr = tl.add_parser("rename", help="Rename a term list")
+    tlr.add_argument("old")
+    tlr.add_argument("new")
+    tl.add_parser("delete", help="Delete a named term list").add_argument("name")
+    tl.add_parser("default", help="Choose the default term list").add_argument("name")
+    ts = v.add_parser(
+        "suggest", help="Ask the correction engine to suggest spelling hints for a topic"
+    )
+    ts.add_argument("topic", help="Domain, app, or workflow to generate terms for")
+    ts.add_argument(
+        "--list", dest="list_name", metavar="NAME", help="Term list to populate (created if new)"
+    )
+    ts.add_argument("--count", type=int, default=40, help="Approximate number of terms (1–100)")
+    ts.add_argument(
+        "--yes", "-y", action="store_true", help="Save all suggested terms without prompting"
+    )
     o = sub.add_parser(
         "output", help="Show and change delivery, the overlay, and notifications"
     ).add_subparsers(dest="action", required=True)
@@ -296,6 +347,13 @@ def parser():
         default=[],
         metavar="NAME[:SLOT=VALUE]",
         help="Apply an instruction as if said first, as with `start --with`",
+    )
+    s.add_argument(
+        "--terms",
+        action="append",
+        default=[],
+        metavar="LIST",
+        help="Merge a named term list on top of the default list; repeat for more",
     )
     s.add_argument("--json", action="store_true", help="Print the whole result as JSON")
     s = sub.add_parser("overlay", help="Preview the recording overlay with synthetic speech")
@@ -805,6 +863,8 @@ def describe(entry):
         timing = [f"holds keys {entry['down_ms']} ms"] if "down_ms" in entry else []
         timing += [f"{entry['pause_ms']} ms apart"] if "pause_ms" in entry else []
         does.append(", ".join(timing))
+    if entry.get("terms"):
+        does.append("terms: " + ", ".join(entry["terms"]))
     if "prompt" in entry:
         rule = " ".join(entry["prompt"].split())
         does.append("prompt: " + (rule if len(rule) <= 72 else rule[:71] + "…"))
@@ -848,6 +908,11 @@ async def demo(config, args):
     interactive = args.seconds is None and args.sample is None
     if interactive and not sys.stdin.isatty():
         raise ValueError("Use a terminal, --seconds, or --sample")
+    from .vocabulary import load as load_vocabulary
+    from .vocabulary import path_for
+
+    if args.terms:
+        (await asyncio.to_thread(load_vocabulary, path_for(args.config))).resolve(args.terms)
     backend = BACKENDS[config.backend].create(config)
     with instance_lock():
         lines = asyncio.Queue()
@@ -908,10 +973,9 @@ async def demo(config, args):
                         break
                 stop = asyncio.Event()
                 current_state = "connecting"
-                from .vocabulary import load as load_vocabulary
-                from .vocabulary import path_for
-
-                mappings, terms = await asyncio.to_thread(load_vocabulary, path_for(args.config))
+                vocab = await asyncio.to_thread(load_vocabulary, path_for(args.config))
+                mappings = vocab.replacements
+                terms = vocab.resolve(args.terms)
                 current = asyncio.create_task(
                     record(
                         config,
@@ -965,8 +1029,8 @@ async def demo(config, args):
     return 0
 
 
-async def correct(config, path, text, names=(), as_json=False):
-    result = await run_correction(config, path, text, names)
+async def correct(config, path, text, names=(), as_json=False, term_lists=()):
+    result = await run_correction(config, path, text, names, term_lists)
     if as_json:
         print(json.dumps({key: value for key, value in result.items() if key != "protocol"}))
         return 1 if result["error"] else 0
@@ -1213,6 +1277,8 @@ def edit_instruction(args):
             always=args.always,
             stream=args.stream,
             discard=args.discard,
+            terms=args.terms,
+            no_terms=args.no_terms,
         )
         configure.save_instruction(path, args.name, entry, base=present.get(args.name))
         print(f"Saved [{args.name}] in {path}")
@@ -1314,6 +1380,8 @@ async def dispatch(args):
         }
         if getattr(args, "chosen", None):
             request["with"] = args.chosen
+        if getattr(args, "terms", None):
+            request["terms"] = args.terms
         if getattr(args, "correction", None) is not None:
             request["correction"] = args.correction
         return result(await control(request), args.json)
@@ -1389,7 +1457,7 @@ async def dispatch(args):
 
         os.execvpe(path, argv, host_environment())
     if args.command == "correct":
-        return await correct(config, args.config, args.text, args.chosen, args.json)
+        return await correct(config, args.config, args.text, args.chosen, args.json, args.terms)
     if args.command == "push-to-talk":
         return await set_push_to_talk(config, args.timeout)
     if args.command == "settings":

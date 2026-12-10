@@ -1,10 +1,10 @@
-# Copy to ~/.config/voxmasq/vocabulary.toml; changes apply to the next dictation.
-# Terms are spelling hints for the correction pass and for qwen-local,
-# voxtral-api, inworld-api, and openai-api recognition.
-terms = ["Hyprland", "PipeWire", "NixOS", "Keymasq"]
+# Copy to ~/.config/voxmasq/vocabulary.toml. Changes apply to the next dictation.
+# Named term lists live beside this file in ~/.config/voxmasq/terms/<name>.txt,
+# one term per line. Set `default` to choose which list always applies.
+default = "default"
 
 # Replacements always rewrite a recognized phrase, also with correction off.
 # Their targets count as terms. `voxmasq vocabulary add` and `teach` edit this
-# table and keep the terms, but not comments.
+# table while keeping comments.
 [replacements]
 "key mask" = "Keymasq"

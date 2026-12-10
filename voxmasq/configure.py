@@ -503,6 +503,15 @@ def changed_instruction(entry, **changes):
         entry.pop("say", None)
     elif say is not None:
         entry["say"] = list(say)
+    terms = changes.pop("terms", None)
+    if changes.pop("no_terms", False):
+        entry.pop("terms", None)
+    elif terms is not None:
+        unique = list(dict.fromkeys(terms))
+        if unique:
+            entry["terms"] = unique
+        else:
+            entry.pop("terms", None)
     defaults = {"at": "start", "always": False, "stream": True, "discard": False}
     for key, value in changes.items():
         if value is None:

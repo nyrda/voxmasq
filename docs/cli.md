@@ -15,8 +15,8 @@ client leaves the daemon recording, so use `cancel` explicitly).
 | `gui [--setup]` | Open the GTK 4 / libadwaita 1.7+ settings app (single instance `tools.keymasq.Voxmasq`). `--setup` opens first-run setup. Mirrors every CLI command below. |
 | `setup` | Interactive setup for backend, credentials, microphone, correction engine, push-to-talk key, and systemd service. |
 | `doctor` | Print a JSON health report (config, tools, GPU/model, Keymasq, correction engine, overlay). Never pastes, loads models, or calls APIs. |
-| `demo [OPTIONS]` | Terminal test pipeline (Enter to start/stop, draft/timings on stderr, final text on stdout). Options: `--backend NAME`, `--seconds N`, `--sample WAV` (mono PCM16 at backend rate), `--fast`, `--no-correction`. |
-| `correct TEXT` | Run the configured correction pass on one draft without delivering (even when correction is off). Options: `--with NAME[:SLOT=VALUE]`, `--json`. |
+| `demo [OPTIONS]` | Terminal test pipeline (Enter to start/stop, draft/timings on stderr, final text on stdout). Options: `--backend NAME`, `--seconds N`, `--sample WAV` (mono PCM16 at backend rate), `--fast`, `--no-correction`, `--terms LIST`. |
+| `correct TEXT` | Run the configured correction pass on one draft without delivering (even when correction is off). Options: `--with NAME[:SLOT=VALUE]`, `--terms LIST`, `--json`. |
 | `overlay [--state S]` | Preview the Wayland overlay (`recording`, `correcting`, `done`, `error`, or cycling). Requires `wlr-layer-shell`. |
 
 ```sh
@@ -59,10 +59,12 @@ only:
 | --- | --- |
 | `--with NAME` | Apply an [instruction](instructions.md) as if spoken first (repeatable). |
 | `--with NAME:SLOT=VALUE` | Apply an instruction and fill a `{slot}` in its prompt (quote values with spaces). |
+| `--terms LIST` | Merge a named [term list](vocabulary.md#named-term-lists) on top of the default list (repeatable). |
 | `--correction`, `--no-correction` | Force the [correction pass](correction.md) on or off for this dictation. |
 
 ```sh
 voxmasq start --with type
+voxmasq start --terms wow
 voxmasq start --with guild --with send
 voxmasq start --with "translate:language=Brazilian Portuguese"
 voxmasq start --no-correction
@@ -106,7 +108,7 @@ settings untouched keep a loaded local model in memory.
 | `push-to-talk set [--timeout S]` | Capture one pressed key/button via Keymasq (default `60` s) and write the Voxmasq superkey and profile. |
 | `push-to-talk show [--json]` | List all inputs bound to the Voxmasq superkey across Keymasq profiles. |
 | `push-to-talk refresh`, `remove` | Repoint Voxmasq-managed superkeys to this executable, or remove unmodified Voxmasq profile/superkeys. |
-| `vocabulary ...` | Manage terms and replacements: `list`, `add SOURCE TARGET [--force]`, `remove SOURCE`, `test TEXT`, `term add\|remove TERM`, `teach PHRASE`. See [Vocabulary](vocabulary.md). |
+| `vocabulary ...` | Manage term lists and replacements: `list [--list NAME]`, `terms create\|rename\|delete\|default`, `term add\|remove [--list NAME] TERM...`, `suggest [--list NAME] [--count N] [--yes] TOPIC`, `add SOURCE TARGET [--force]`, `remove SOURCE`, `test TEXT`, `teach PHRASE`. See [Vocabulary](vocabulary.md). |
 
 **Common examples:**
 
@@ -141,7 +143,7 @@ saving and edit only the target table, keeping comments and other tables intact.
 | Command | Purpose |
 | --- | --- |
 | `instructions list` | List active instructions, phrases, missing shipped defaults, and own keys. |
-| `instructions set NAME [OPTIONS]` | Add or update an instruction: `--say PHRASE` (repeatable), `--no-say`, `--at`, `--prompt`, `--insert`, `--paste-shortcut`, `--before`, `--after`, `--[no-]always`, `--[no-]stream`, `--[no-]discard`. Pass `""` or `default` to clear a field. |
+| `instructions set NAME [OPTIONS]` | Add or update an instruction: `--say PHRASE` (repeatable), `--no-say`, `--at`, `--prompt`, `--insert`, `--paste-shortcut`, `--before`, `--after`, `--terms LIST` (repeatable), `--no-terms`, `--[no-]always`, `--[no-]stream`, `--[no-]discard`. Pass `""` or `default` to clear a field. |
 | `instructions rename OLD NEW` | Rename an instruction table in place and update its own key if present. |
 | `instructions remove NAME` | Remove an instruction table and its own key (refused if bound in a user Keymasq profile). |
 | `instructions key NAME [OPTIONS]` | Create/update Keymasq superkey **Voxmasq NAME** (`--value SLOT=VALUE`, `--press` to bind in Voxmasq profile, `--remove` to delete). See [own keys](keymasq.md#own-keys-for-instructions). |

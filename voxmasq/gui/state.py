@@ -95,7 +95,7 @@ class Store:
         self.bindings = []
         # Superkeys that dictate with an instruction, by instruction.
         self.instruction_keys = {}
-        # (replacements, terms) from vocabulary.toml, or the error reading it.
+        # Vocabulary (replacements, named term lists, default) or the error reading it.
         self.vocabulary = None
         self.vocabulary_error = None
         # Whether each hosted backend has a key it can use.

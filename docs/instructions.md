@@ -54,10 +54,11 @@ points):
 | `down_ms`, `pause_ms` | Override Keymasq key hold and pause duration in ms (default 2 ms). Raise for games that drop fast presses. |
 | `always` | `true` applies to every dictation without saying it (default `false`). |
 | `stream` | `false` waits until stop to rewrite the full dictation in one turn instead of sentence by sentence (default `true`). |
+| `terms` | Named [term lists](vocabulary.md#named-term-lists) merged when this instruction applies via `--with` or `always = true`. |
 | `discard` | `true` throws the dictation away completely when said. |
 
 Rules: every table needs at least one action (`before`, `after`, `insert`, paste
-settings, `prompt`, or `discard`). Table names use letters, digits, `-`, and
+settings, `prompt`, `terms`, or `discard`). Table names use letters, digits, `-`, and
 `_`. Each phrase belongs to at most one instruction per edge (overlapping
 patterns like `"translate to {language}"` and `"translate to English"` collide).
 Every `<` in `before`/`after` must be closed with `>` or escaped as `\<`, and
