@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import wave
 from argparse import Namespace
 from contextlib import asynccontextmanager
 
@@ -11,6 +12,8 @@ from websockets.asyncio.server import serve
 from voxmasq import cli
 from voxmasq.backends import Transcript, model_name, vercel
 from voxmasq.config import Config, load, save
+from voxmasq.recording import record
+from voxmasq.training import CaptureText
 
 MAI = "microsoft/mai-transcribe-2-streaming"
 
@@ -169,11 +172,6 @@ ONE_TURN = {"streaming": {"automaticActivityDetection": {"disabled": True}}}
     "options, terms, provider",
     [
         (
-            {"model": "google/gemini-transcribe-live-1"},
-            ["Hyprland", " Hyprland ", "", "Keymasq"],
-            {"google": {**ONE_TURN, "customVocabulary": ["Hyprland", "Keymasq"]}},
-        ),
-        (
             {"model": "google/gemini-3.5-transcribe-live", "mode": "smart"},
             [],
             {"google": {**ONE_TURN, "mode": "SMART"}},
@@ -185,7 +183,7 @@ ONE_TURN = {"streaming": {"automaticActivityDetection": {"disabled": True}}}
         ),
         ({"model": MAI, "mode": "smart"}, ["Hyprland"], None),
     ],
-    ids=["google-vocabulary", "google-smart", "google-capped", "mai"],
+    ids=["google-smart", "google-capped", "mai"],
 )
 async def test_google_models_get_vocabulary_and_one_turn(
     monkeypatch, capsys, options, terms, provider
@@ -198,15 +196,55 @@ async def test_google_models_get_vocabulary_and_one_turn(
     await run(
         monkeypatch, session, options={**options, "sample_rate": 16000}, terms=terms, starts=starts
     )
-    assert starts[0].get("providerOptions") == provider
+    assert starts[0].get("providerOptions", "absent") == (provider or "absent")
     capped = "sends the first 1000 of 1002 vocabulary hints" in capsys.readouterr().err
     assert capped == (len(terms) > 1000)
 
 
 @pytest.mark.asyncio
+async def test_dictation_vocabulary_reaches_google_models(monkeypatch, tmp_path):
+    sample = tmp_path / "sample.wav"
+    with wave.open(str(sample), "wb") as output:
+        output.setparams((1, 2, 16000, 0, "NONE", ""))
+        output.writeframes(b"\x00\x40" * 8000)
+
+    async def session(ws):
+        while isinstance(message := await ws.recv(), bytes):
+            pass
+        assert json.loads(message) == {"type": "transcription-stream.audio-done"}
+        await ws.send(json.dumps(finish("Ship Hyprland.")))
+
+    starts = []
+    options = {"model": "google/gemini-transcribe-live-1"}
+    config = Config(
+        backend="vercel-api",
+        output="stdout",
+        correction={"enabled": False},
+        backends={"vercel-api": options},
+    )
+    sink = CaptureText()
+    async with gateway(monkeypatch, session, options=options, starts=starts) as (backend, _):
+        await record(
+            config,
+            backend,
+            asyncio.Event(),
+            lambda _: None,
+            sample=sample,
+            fast=True,
+            sink=sink,
+            mappings={"key mask": "Keymasq"},
+            terms=["Hyprland", " Hyprland ", "", "   "],
+        )
+    assert sink.text == "Ship Hyprland."
+    vocabulary = ["Hyprland", "Keymasq"]
+    assert starts[0]["providerOptions"] == {"google": {**ONE_TURN, "customVocabulary": vocabulary}}
+
+
+@pytest.mark.asyncio
 async def test_final_transcript_does_not_wait_for_the_socket_to_close(monkeypatch):
     # The gateway answers the close handshake but holds the TCP connection open.
-    released = asyncio.Event()
+    closing, released = asyncio.Event(), asyncio.Event()
+    closed = []
 
     async def session(ws):
         await replay(ws, [])
@@ -219,17 +257,25 @@ async def test_final_transcript_does_not_wait_for_the_socket_to_close(monkeypatc
         close = ws.close
 
         async def held():
+            closing.set()
             await released.wait()
             await close()
+            closed.append(ws)
 
         monkeypatch.setattr(ws, "close", held)
         await backend.send(bytes(320))
         try:
             await asyncio.wait_for(backend.finish(), 1)
+            assert heard == [Transcript("Hello.", final=True)]
+            assert backend.ws is None
+            # The close has started and is still held, after the final transcript.
+            await asyncio.wait_for(closing.wait(), 1)
+            assert not closed
         finally:
             released.set()
-        assert heard == [Transcript("Hello.", final=True)]
         await asyncio.wait_for(asyncio.gather(*vercel.CLOSING), 1)
+    assert closed == [ws]
+    assert not vercel.CLOSING
 
 
 @pytest.mark.asyncio

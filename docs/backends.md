@@ -45,8 +45,9 @@ pages when written and may change.
   variables (`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`,
   `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) override their backend's file in the
   daemon environment.
-- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, and `gemini-api` receive
-  your vocabulary terms and replacement targets with each recording.
+- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, `gemini-api`, and
+  `vercel-api` with Google's models receive your vocabulary terms and replacement
+  targets with each recording.
 - **Correction pass.** Separate from the speech backend. When enabled (default),
   draft text, vocabulary terms/targets, and instruction phrases/prompts go to
   your correction provider through your own `pi`, Claude Code, or Codex login,

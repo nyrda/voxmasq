@@ -90,6 +90,14 @@ async def drop(ws):
         await ws.close()
 
 
+def dropped(task, ws):
+    CLOSING.discard(task)
+    # A close cancelled as the event loop ends, as when a one-shot command exits,
+    # aborts the connection rather than leaving the socket open.
+    if task.cancelled():
+        ws.transport.abort()
+
+
 def join(prefix, text):
     """Append text, adding a space when neither side brings one."""
     if prefix and text and not prefix[-1].isspace() and not text[0].isspace():
@@ -295,7 +303,7 @@ class Backend(WebSocketBackend):
             if ws:
                 task = asyncio.create_task(drop(ws))
                 CLOSING.add(task)
-                task.add_done_callback(CLOSING.discard)
+                task.add_done_callback(lambda task: dropped(task, ws))
 
     async def finish(self):
         metrics = await super().finish()
