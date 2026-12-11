@@ -16,6 +16,7 @@ OCT20 = json.loads((HERE / "results-2026-10-20.json").read_text())
 QWEN06 = json.loads((HERE / "qwen-0.6b-2026-10-31.json").read_text())
 NOV29 = json.loads((HERE / "results-2026-11-29.json").read_text())
 DEC10 = json.loads((HERE / "results-2026-12-10.json").read_text())
+DEC11 = json.loads((HERE / "results-2026-12-11.json").read_text())
 IMAGES = HERE.parent / "images"
 
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
@@ -303,6 +304,9 @@ def models_chart():
         r["id"]: r for r in DEC10["speed"]["2026-12-09T23:54"] if r["id"].startswith("qwen4")
     }
 
+    dec_corr |= {m["id"]: m for m in DEC11["correction_models"]}
+    dec_spd |= {r["id"]: r for r in DEC11["speed"]["2026-12-11T02:32"]}
+
     def december(model_id, name, sub, tier, cost_sub):
         m, speed = dec_corr[model_id], dec_spd[model_id]
         return {
@@ -368,11 +372,11 @@ def models_chart():
             "cost_sub": "or Claude plan",
         },
         december(
-            "deepseek-v4.1-flash-ultra-fast/low@opencode",
+            "deepseek-v4.1-flash-ultra-fast/low@fireworks",
             "DeepSeek V4.1 Flash Ultra Fast",
-            "OpenCode Zen · Dec 10 speed",
+            "Fireworks API · Dec 11 speed",
             "S",
-            "limited time",
+            None,
         ),
         {
             "name": "DeepSeek V4.1 Flash",
