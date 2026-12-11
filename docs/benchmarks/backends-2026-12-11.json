@@ -1,6 +1,6 @@
 {
  "date": "2026-12-11",
- "description": "The active speech backends on the 91-recording set. Every draft is corrected by Sonnet 5.5 (low) through Claude Code on the current prompt. Drafts come from paced replays with the benchmark vocabulary as each backend's recognition hints (results-2026-11-29.json, gemini-api from 2026-12-10). The 0.6B CPU row's accuracy is from 2026-10-31. Times after stop come from Voxmasq's timeline (feat/latency-timeline): 31 recordings replayed twice each through the full pipeline with correction on, with Sonnet 5.5 (low) through pi and the Anthropic API, one dictation at a time, rotating through the backends so they share the same API conditions. Aggregates only; the recordings are private.",
+ "description": "The active speech backends on the 91-recording set. Every draft is corrected by Sonnet 5.5 (low) through Claude Code on the current prompt. Drafts come from paced replays with the benchmark vocabulary as each backend's recognition hints (results-2026-11-29.json, gemini-api from 2026-12-10). The 0.6B CPU row's accuracy is from 2026-10-31. Times after stop come from Voxmasq's timeline (feat/latency-timeline): 31 recordings replayed twice each through the full pipeline with correction on, with Sonnet 5.5 (low) through pi and the Anthropic API, one dictation at a time, rotating through the backends so they share the same API conditions. Aggregates only; the recordings are private. vercel-api's times are from a second run the same day, after Voxmasq stopped waiting for the gateway to close the connection before taking the final transcript: the same 31 recordings replayed twice, taking turns with gemini-api, whose times matched the first run within 0.03 s.",
  "scoring": "As in results-2026-10-09.json, same system prompt (SHA-256 prefix 20307baa01330da8). WER is word-weighted, draft right counts text and instructions after exact phrase matching, and times are medians and p90 in seconds after stop.",
  "correction_timing": "The correction after the final draft took about 0.66 s or about 1.0 s per backend within a run (Sonnet's first token after 0.55 s or 0.88 s), with the same prompt, cache, and output for every backend. Which backends fell in the slower group changed between runs, except openai-api and inworld-api, which were in it in every run, for a reason not yet known.",
  "recordings": 91,
@@ -77,10 +77,10 @@
    ],
    "corrected_wer": 1.93,
    "corrected_pass": 91.2,
-   "final_draft_seconds": 0.42,
-   "final_draft_p90_seconds": 0.56,
-   "text_ready_seconds": 1.45,
-   "text_ready_p90_seconds": 1.71
+   "final_draft_seconds": 0.26,
+   "final_draft_p90_seconds": 0.37,
+   "text_ready_seconds": 0.88,
+   "text_ready_p90_seconds": 1.09
   },
   {
    "backend": "openai-api",

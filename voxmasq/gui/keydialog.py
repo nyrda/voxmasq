@@ -11,7 +11,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
 from .. import configure, doclinks
-from ..backends import BACKENDS
+from ..backends import BACKENDS, vercel
 from . import aio, strings, widgets
 
 
@@ -100,12 +100,15 @@ class KeyForm(Gtk.Box):
             current = config.options(backend)["region"] if config else spec.fields["region"].default
             self.region.set_selected(self.regions.index(current))
             rows.append(self.region)
-        # Gemini's Smart transcription, which matters only for live typing.
+        # Gemini's Smart transcription, which matters only for live typing. Vercel
+        # offers it only with Google's models.
         self.smart = None
-        if "mode" in spec.fields:
+        options = (
+            config.options(backend) if config else {k: f.default for k, f in spec.fields.items()}
+        )
+        if "mode" in spec.fields and (backend != "vercel-api" or vercel.google(options["model"])):
             self.smart = Adw.SwitchRow(title=strings.KEY_SMART, subtitle=strings.KEY_SMART_ABOUT)
-            current = config.options(backend)["mode"] if config else spec.fields["mode"].default
-            self.smart.set_active(current == "smart")
+            self.smart.set_active(options["mode"] == "smart")
             rows.append(self.smart)
         self.append(rows)
         if spec.api_key_env and os.environ.get(spec.api_key_env):

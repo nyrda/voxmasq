@@ -13,7 +13,7 @@ metrics, and why batch models are not shipped.
 | --- | --- | --- | ---: | --- | ---: | --- | --- |
 | **S** | [`gemini-api`](#gemini-api) (Transcribe Live 1) | Hosted | 3.5% | 2.4% / 89% | 0.14 s | $0.38 (Google AI credits) | Most accurate draft, fast and cheap |
 | **S** | [`qwen-local`](#qwen-local) (1.7B GPU) | Local | 6.1% | 2.2% / 89% | 0.12 s | Local | Local GPU dictation |
-| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.42 s | $0.54 (promo) | Fast draft and high accuracy |
+| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.26 s | $0.54 (promo) | Fast draft and high accuracy |
 | **S** | [`openai-api`](#openai-api) (GPT Live) | Hosted | 5.6% | 2.0% / 88% | 0.87 s | $1.02 (Pro credits) | Best custom term spelling (36/37) |
 | **A** | [`inworld-api`](#inworld-api) | Hosted | 6.2% | 1.7% / 93% | 2.23 s | $0.10–$0.15 | Best corrected accuracy at low cost |
 | **A** | [`muse-api`](#muse-api) | Hosted | 10.1% | 3.9% / 82% | 0.20 s | $0.18 | Fast hosted finalization and cheap |
@@ -45,8 +45,9 @@ pages when written and may change.
   variables (`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`,
   `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) override their backend's file in the
   daemon environment.
-- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, and `gemini-api` receive
-  your vocabulary terms and replacement targets with each recording.
+- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, `gemini-api`, and
+  `vercel-api` with Google's models receive your vocabulary terms and replacement
+  targets with each recording.
 - **Correction pass.** Separate from the speech backend. When enabled (default),
   draft text, vocabulary terms/targets, and instruction phrases/prompts go to
   your correction provider through your own `pi`, Claude Code, or Codex login,
@@ -175,9 +176,17 @@ envelope, may change without notice).
   (Vercel passes provider rates through without markup):
   `microsoft/mai-transcribe-2-streaming` **$0.54/h** ($0.009/min, introductory
   rate through December 2026), `spacexai/grok-stt` $0.10/h,
-  `google/gemini-3.5-transcribe-live` $0.54/h, `openai/gpt-realtime-whisper`
-  $1.02/h.
-- **Vocabulary hints:** None (no language hint or provider options sent).
+  `google/gemini-transcribe-live-1` $0.38/h, `google/gemini-3.5-transcribe-live`
+  $0.54/h, `openai/gpt-realtime-whisper` $1.02/h.
+- **Vocabulary hints:** Google's models (`google/…`) take up to 1,000 terms as
+  custom vocabulary, the same as [`gemini-api`](#gemini-api). Beyond that, the
+  first 1,000 are used and the rest are skipped with a one-time warning, because
+  Google refuses the whole session for more. Other models take no hints:
+  MAI's streaming session refuses phrase lists through the gateway.
+- **Google's models:** Voxmasq sends them the recording as one turn, so pauses
+  do not end it early, and `mode = "smart"` opts into Smart transcription as for
+  [`gemini-api`](#gemini-api), with the same caveat about spoken instructions.
+  `mode` has no effect on other models. Both take 16 kHz only.
 - **Languages:** Automatic detection per chosen model.
 - **Setup:** Create an AI Gateway key in the Vercel dashboard, then run
   `voxmasq backend configure vercel-api` (env: `AI_GATEWAY_API_KEY`). List
@@ -186,9 +195,9 @@ envelope, may change without notice).
   [model catalog](https://ai-gateway.vercel.sh/v1/models) work (`configure` and
   `setup` reject batch models, `doctor` checks `model`). Set `sample_rate` to a
   rate the model accepts: `microsoft/mai-transcribe-2-streaming` (16 or 24 kHz),
-  `openai/gpt-realtime-whisper` (24 kHz), `spacexai/grok-stt` (16 kHz).
-  (`google/gemini-3.5-transcribe-live` stopped after its first segment in
-  testing.) Gateway warnings appear in result metrics as `provider_warnings`.
+  `openai/gpt-realtime-whisper` (24 kHz), `spacexai/grok-stt` (16 kHz), and
+  Google's models (16 kHz). Picking a model in the settings app sets the rate.
+  Gateway warnings appear in result metrics as `provider_warnings`.
   MAI is marked zero data retention and no training in the catalog, though audio
   transits both Vercel and the model provider.
 

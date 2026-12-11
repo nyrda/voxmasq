@@ -52,7 +52,9 @@ recording pipeline.
   Vocabulary terms are key-term hints.
 - `vercel-api`: a streaming model through Vercel AI Gateway's beta WebSocket
   envelope, `microsoft/mai-transcribe-2-streaming` by default, using an AI
-  Gateway key. Configuration checks the model in the public catalog.
+  Gateway key. Configuration checks the model in the public catalog. Google's
+  models get vocabulary terms as custom vocabulary and the recording as one
+  turn.
 - `openai-api`: OpenAI's GPT Live Transcribe in a Realtime transcription
   session, using an OpenAI API key. Vocabulary terms are keywords.
 - `gemini-api`: Google's Gemini Transcribe Live 1 through the Gemini Live API,
