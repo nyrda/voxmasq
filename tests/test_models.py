@@ -31,7 +31,6 @@ class Server(http.server.ThreadingHTTPServer):
         self.gate = None
         # Set to hold the first response after some bytes until the test releases it.
         self.stall = None
-        self.stalled = threading.Event()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -61,7 +60,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             stall, server.stall = server.stall, None
             self.wfile.write(body[:200000])
             self.wfile.flush()
-            server.stalled.set()
             stall.wait(5)
             body = body[200000:]
         self.wfile.write(body)
@@ -141,7 +139,11 @@ def test_verify_reports_a_damaged_installed_file(server):
 async def test_cancelling_keeps_the_partial_download_and_frees_the_lock(server):
     server.stall = stall = threading.Event()
     task = asyncio.create_task(models.download_async("0.6b"))
-    await asyncio.to_thread(server.stalled.wait, 5)
+    # Cancel only once bytes are on disk: the server having sent them does not
+    # mean the download thread has read them yet.
+    async with asyncio.timeout(5):
+        while models.status("0.6b")["downloaded"] == 0:
+            await asyncio.sleep(0.01)
     task.cancel()
     # The thread notices at its next read.
     asyncio.get_running_loop().call_later(0.2, stall.set)
