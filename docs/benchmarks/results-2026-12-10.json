@@ -1,6 +1,6 @@
 {
  "date": "2026-12-10",
- "description": "Additions to results-2026-11-29.json: Qwen4 35B-A3B on TensorX (off, low, medium) and through six OpenRouter endpoints, DeepSeek V4.1 Flash on OpenCode Zen's Ultra Fast endpoint (released 2026-12-07, offered for a limited time), and Muse Ember 1.1 on Meta's API (released 2026-12-09, minimal and low), each on the 455-draft five-backend correction set, with side-by-side speed cohorts on 2026-12-08, 2026-12-09, and 2026-12-10. Aggregates only; the recordings are private.",
+ "description": "Additions to results-2026-11-29.json: Qwen4 35B-A3B on TensorX (off, low, medium) and through six OpenRouter endpoints, DeepSeek V4.1 Flash on Fireworks' Ultra-fast endpoint through OpenCode Zen (released 2026-12-07, offered for a limited time) and through Vercel AI Gateway (public preview without a time limit, Fireworks its only provider, both at Fireworks' list price), and Muse Ember 1.1 on Meta's API (released 2026-12-09, minimal and low), each on the 455-draft five-backend correction set, with side-by-side speed cohorts on 2026-12-08, 2026-12-09, and 2026-12-10 (twice). Aggregates only; the recordings are private.",
  "scoring": "As in results-2026-10-09.json, on the same 455 drafts (274 distinct texts) of voxtral-local, qwen-local, muse-api, inworld-api, and vercel-api with MAI-Transcribe-2. Same system prompt (SHA-256 prefix 20307baa01330da8). quality_run seconds come from the parallel quality run, not a speed cohort. Paired comparisons count dictations only one of two models got fully right, with a two-sided sign test.",
  "no_correction": {
   "wer": 8.01,
@@ -128,6 +128,46 @@
    "quality_run_p90_seconds": 0.39,
    "mean_output_tokens": 25.6,
    "cost_per_1000": 0.2096
+  },
+  {
+   "id": "deepseek-v4.1-flash-ultra-fast/low@vercel",
+   "label": "DeepSeek V4.1 Flash Ultra Fast",
+   "engine": "pi",
+   "model": "vercel-ai-gateway/deepseek/deepseek-v4.1-flash-1017-ultrafast",
+   "reasoning": "low",
+   "access": "Vercel AI Gateway API (pi's built-in provider)",
+   "date": "2026-12-10",
+   "wer": 3.2,
+   "pass": 85.3,
+   "instructions": 100,
+   "false_instructions": 0,
+   "missed_instructions": 0,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "quality_run_median_seconds": 0.37,
+   "quality_run_p90_seconds": 0.64,
+   "mean_output_tokens": 150.5,
+   "cost_per_1000": 1.1602
+  },
+  {
+   "id": "deepseek-v4.1-flash-ultra-fast/low@vercel-openai",
+   "label": "DeepSeek V4.1 Flash Ultra Fast",
+   "engine": "pi",
+   "model": "vercel-openai/deepseek/deepseek-v4.1-flash-1017-ultrafast",
+   "reasoning": "low",
+   "access": "Vercel AI Gateway API (OpenAI protocol)",
+   "date": "2026-12-10",
+   "wer": 3.11,
+   "pass": 85.5,
+   "instructions": 95.8,
+   "false_instructions": 0,
+   "missed_instructions": 4,
+   "broke_correct_drafts": 1,
+   "errors": 0,
+   "quality_run_median_seconds": 0.39,
+   "quality_run_p90_seconds": 0.65,
+   "mean_output_tokens": 139.6,
+   "cost_per_1000": 1.1122
   }
  ],
  "paired": {
@@ -171,6 +211,16 @@
     "only_this_right": 24,
     "only_other_right": 3,
     "p_two_sided": 0.0
+   },
+   "deepseek-v4.1-flash-ultra-fast/low@vercel": {
+    "only_this_right": 9,
+    "only_other_right": 2,
+    "p_two_sided": 0.065
+   },
+   "deepseek-v4.1-flash-ultra-fast/low@vercel-openai": {
+    "only_this_right": 11,
+    "only_other_right": 5,
+    "p_two_sided": 0.21
    }
   },
   "muse-ember-1.1/low@meta": {
@@ -519,6 +569,68 @@
     ],
     "cost_per_1000": 0.112
    }
+  ],
+  "2026-12-10T20:07": [
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@opencode",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.484,
+    "p90_seconds": 0.74,
+    "max_seconds": 1.343,
+    "startup_seconds": 0.7,
+    "run_medians": [
+     0.486,
+     0.479
+    ],
+    "cost_per_1000": 1.162
+   },
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@vercel",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.454,
+    "p90_seconds": 0.675,
+    "max_seconds": 1.704,
+    "startup_seconds": 0.669,
+    "run_medians": [
+     0.541,
+     0.433
+    ],
+    "cost_per_1000": 1.298
+   },
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@vercel-openai",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.444,
+    "p90_seconds": 0.68,
+    "max_seconds": 1.314,
+    "startup_seconds": 0.706,
+    "run_medians": [
+     0.441,
+     0.448
+    ],
+    "cost_per_1000": 1.15
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-coreweave",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.887,
+    "p90_seconds": 1.458,
+    "max_seconds": 2.35,
+    "startup_seconds": 0.99,
+    "run_medians": [
+     0.981,
+     0.793
+    ],
+    "cost_per_1000": 0.134
+   }
   ]
  },
  "openrouter_qwen4_endpoints": {
@@ -624,5 +736,6 @@
     "uptime_1d": 99.9
    }
   ]
- }
+ },
+ "vercel_ultrafast_routes": "The two Vercel routes reach the same Fireworks endpoint as OpenCode Zen. pi's built-in vercel-ai-gateway provider speaks the Anthropic protocol and sends a 2,048-token thinking budget for low; the OpenAI-protocol route sends reasoning_effort low, as OpenCode Zen does. Both ran on 2026-12-10, a day after the Zen quality run."
 }

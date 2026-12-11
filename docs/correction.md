@@ -4,7 +4,7 @@ Speech recognizers get the sound right and the spelling wrong ("pie test" for
 `pytest`, "Nixx OS" for NixOS, "agents MD" for `AGENTS.md`). With correction on
 (default), Voxmasq warms up a `pi`, Claude Code, or Codex session when recording
 starts, patches finished sentences while you speak (once a sentence end stays
-unchanged for 2.5 s), and fixes the tail right after stop in **0.5 to 1.2 s**
+unchanged for 2.5 s), and fixes the tail right after stop in **0.3 to 1.2 s**
 with S-tier models. Across all six active backends, this cuts WER from **6.7%
 to 2.3%** and lifts fully right dictations from **67% to 88%**.
 
@@ -47,7 +47,7 @@ S-tier models clear that bar at `low` reasoning:
 | Claude plan or Anthropic API | `claude` or `pi` | `claude-sonnet-5-5` (or `anthropic/claude-sonnet-5-5`) | 87% (2.7%) | 0.8 / 1.0 s | $1.24 (or plan) |
 | OpenRouter (ZDR) | `pi` | `openrouter/deepseek/deepseek-v4.1-flash` | 84–86% (2.9–3.3%) | 0.8–0.9 / 1.3–1.4 s | $0.15–$0.26 |
 | TensorX (EU) | `pi` | `tensorx/deepseek/deepseek-v4.1-flash-1017` | 84% | 0.9 / 3.4 s | $0.82 |
-| OpenCode Zen (limited time) | `pi` | `opencode/deepseek-v4.1-flash-ultra-fast` | 87% (2.8%) | 0.4–0.5 / 0.6–0.7 s | $1.09–$1.17 |
+| Fireworks API | `pi` | `fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast` | 85% (3.1%) | 0.3 / 0.5 s | $1.05–$1.21 |
 
 Subscriptions count corrections toward plan usage limits with no token billing,
 and reasoning above `low` does not help S-tier models. Two more options fit
@@ -123,7 +123,7 @@ voxmasq correction set --engine claude
 
 ### OpenRouter, DeepSeek V4.1 Flash
 
-The fastest and cheapest API option. Pin DeepSeek to fast zero-data-retention
+The cheapest API option. Pin DeepSeek to fast zero-data-retention
 (ZDR) providers in `~/.pi/agent/models.json`:
 
 ```json
@@ -161,17 +161,29 @@ via `pi`). Note that TensorX forces `high` reasoning, which raises its 90th
 percentile wait to 3.4 s. On the same provider, `tensorx/qwen/qwen4-35b-a3b`
 waits 0.5 s (1.1 s p90) for $0.26 per 1,000 at 82% fully right.
 
-### OpenCode Zen, DeepSeek V4.1 Flash Ultra Fast
+### Fireworks, DeepSeek V4.1 Flash Ultra Fast
 
-The fastest correction measured, at 0.4 to 0.5 s after stop. OpenCode offers
-this endpoint for a limited time at 10x its regular DeepSeek price, which
-prompt caching keeps near $1.12 per 1,000 dictations. Zen's providers keep no
-data, apart from some free models. Log into `pi` with your OpenCode API key,
-then select it:
+The fastest correction measured, at 0.3 s median and 0.5 s p90 after stop.
+Fireworks serves DeepSeek V4.1 Flash on its Ultra-fast endpoint with no time
+limit, and prompt caching keeps it at $1.05 to $1.21 per 1,000 dictations.
+pi already lists the model. Create a Fireworks API key, ideally for a service
+account with Inference user access, log into `pi` with it (or set
+`FIREWORKS_API_KEY` in the service environment), then select it:
 
 ```sh
-voxmasq correction set --engine pi --model opencode/deepseek-v4.1-flash-ultra-fast
+voxmasq correction set --engine pi --model fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast
 ```
+
+Vercel AI Gateway and OpenCode Zen forward to the same endpoint at the same
+token price, about 0.08 s slower at the median:
+
+- **Vercel AI Gateway**, with zero data retention and no time limit, using the
+  same kind of AI Gateway key `vercel-api` uses:
+  `vercel-ai-gateway/deepseek/deepseek-v4.1-flash-1017-ultrafast`. pi asks
+  this route for a 2,048-token thinking budget rather than `low` reasoning,
+  which costs a few cents more per 1,000 dictations.
+- **OpenCode Zen**, for a limited time, with your OpenCode API key:
+  `opencode/deepseek-v4.1-flash-ultra-fast`.
 
 ### Meta API, Muse Ember 1.1
 

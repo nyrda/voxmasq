@@ -1,0 +1,143 @@
+{
+ "date": "2026-12-11",
+ "description": "Additions to results-2026-12-10.json: DeepSeek V4.1 Flash Ultra Fast on Fireworks' API directly, the endpoint OpenCode Zen and Vercel AI Gateway forward to, through pi's built-in fireworks provider and through the OpenAI protocol, on the 455-draft five-backend correction set, with a side-by-side speed cohort against Vercel AI Gateway, OpenCode Zen, and DeepSeek V4.1 Flash on CoreWeave. Aggregates only; the recordings are private.",
+ "scoring": "As in results-2026-12-10.json, same drafts and system prompt (SHA-256 prefix 20307baa01330da8). The quality runs ran with four workers per model, and the requests Fireworks refused with a rate limit were retried one at a time, so none remain. Paired comparisons count dictations only one of two models got fully right, with a two-sided sign test.",
+ "correction_models": [
+  {
+   "id": "deepseek-v4.1-flash-ultra-fast/low@fireworks",
+   "label": "DeepSeek V4.1 Flash Ultra Fast",
+   "engine": "pi",
+   "model": "fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": "low",
+   "access": "Fireworks API (pi's built-in provider, Anthropic protocol, effort low)",
+   "date": "2026-12-11",
+   "wer": 3.11,
+   "pass": 85.1,
+   "instructions": 96.8,
+   "false_instructions": 0,
+   "missed_instructions": 3,
+   "broke_correct_drafts": 0,
+   "errors": 0,
+   "quality_run_median_seconds": 0.3,
+   "quality_run_p90_seconds": 0.52,
+   "mean_output_tokens": 129.3,
+   "cost_per_1000": 1.0516
+  },
+  {
+   "id": "deepseek-v4.1-flash-ultra-fast/low@fireworks-openai",
+   "label": "DeepSeek V4.1 Flash Ultra Fast",
+   "engine": "pi",
+   "model": "fireworks-openai/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": "low",
+   "access": "Fireworks API (OpenAI protocol, reasoning_effort low)",
+   "date": "2026-12-11",
+   "wer": 2.6,
+   "pass": 86.6,
+   "instructions": 97.9,
+   "false_instructions": 0,
+   "missed_instructions": 2,
+   "broke_correct_drafts": 1,
+   "errors": 0,
+   "quality_run_median_seconds": 0.32,
+   "quality_run_p90_seconds": 0.56,
+   "mean_output_tokens": 118.3,
+   "cost_per_1000": 0.9899
+  }
+ ],
+ "paired": {
+  "deepseek-v4.1-flash-ultra-fast/low@fireworks": {
+   "deepseek-v4.1-flash-ultra-fast/low@opencode": {
+    "only_this_right": 5,
+    "only_other_right": 13,
+    "p_two_sided": 0.096
+   }
+  },
+  "deepseek-v4.1-flash-ultra-fast/low@fireworks-openai": {
+   "deepseek-v4.1-flash-ultra-fast/low@opencode": {
+    "only_this_right": 3,
+    "only_other_right": 4,
+    "p_two_sided": 1.0
+   }
+  }
+ },
+ "speed": {
+  "description": "The same 30 drafts one at a time per model, all models side by side, run twice a minute apart; figures pool both runs. Times are local CET, late at night. OpenCode Zen answered every request of the first run with 503 Endpoint is unavailable, so its figures come from the second run alone, and errors counts the failed requests. cost_per_1000 is provider-reported list cost of warmup plus correction.",
+  "2026-12-11T02:32": [
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@fireworks",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.329,
+    "p90_seconds": 0.512,
+    "max_seconds": 0.739,
+    "startup_seconds": 0.568,
+    "run_medians": [
+     0.335,
+     0.327
+    ],
+    "cost_per_1000": 1.213
+   },
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@fireworks-openai",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.342,
+    "p90_seconds": 0.524,
+    "max_seconds": 0.682,
+    "startup_seconds": 0.593,
+    "run_medians": [
+     0.342,
+     0.343
+    ],
+    "cost_per_1000": 1.055
+   },
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@vercel",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.406,
+    "p90_seconds": 0.591,
+    "max_seconds": 0.812,
+    "startup_seconds": 0.631,
+    "run_medians": [
+     0.379,
+     0.429
+    ],
+    "cost_per_1000": 1.238
+   },
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast/low@opencode",
+    "runs": 2,
+    "n": 60,
+    "errors": 30,
+    "median_seconds": 0.424,
+    "p90_seconds": 0.624,
+    "max_seconds": 1.009,
+    "startup_seconds": 0.651,
+    "run_medians": [
+     null,
+     0.424
+    ],
+    "cost_per_1000": 1.322
+   },
+   {
+    "id": "deepseek-v4.1-flash/low@or-coreweave",
+    "runs": 2,
+    "n": 60,
+    "errors": 0,
+    "median_seconds": 0.792,
+    "p90_seconds": 1.458,
+    "max_seconds": 3.135,
+    "startup_seconds": 0.966,
+    "run_medians": [
+     0.861,
+     0.764
+    ],
+    "cost_per_1000": 0.136
+   }
+  ]
+ }
+}
