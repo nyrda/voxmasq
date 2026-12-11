@@ -81,7 +81,7 @@ Leaving backend settings untouched keeps a loaded local model in memory.
 
 A few fine-tuning options live in `config.toml` or the CLI rather than the
 settings app: `idle_timeout_seconds`, CPU `threads`, and `chunk_ms` under
-`[backends.qwen-local]`, `reasoning`, `command`, and `timeout_seconds` under
+`[backends.qwen-local]`, Gemini's `mode` under `[backends.gemini-api]`, `reasoning`, `command`, and `timeout_seconds` under
 `[correction]`, `margin` under `[overlay]`, key timings (`paste_settle_ms`,
 `down_ms`, `pause_ms`, `ordered`, `session_socket`) under `[keymasq]`, and
 `output = "stdout"`.

@@ -114,6 +114,7 @@ BACKENDS = {
         {
             "api_key_file": Field("API key", "", secret=True),
             "chunk_ms": Field("Audio chunk milliseconds", 100, (80, 100, 160)),
+            "mode": Field("Transcription (verbatim, smart)", "verbatim", ("verbatim", "smart")),
         },
         flush_timeout=60,
         capture_during_begin=True,

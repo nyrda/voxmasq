@@ -233,6 +233,15 @@ Google's Gemini Transcribe Live 1 over the Gemini Live API
   warning, because Google refuses the whole session for more. See [recognition hints](vocabulary.md#recognition-hints).
 - **Languages:** 88 languages with automatic detection, including language
   switching within a recording.
+- **Smart mode:** `mode = "smart"` has Google clean up the final transcript
+  for live typing with correction off. It removes fillers and false starts,
+  applies spoken self-corrections such as "no wait, Friday", and formats
+  numbers and lists. The draft typed while you speak stays literal, and at stop
+  Voxmasq backspaces to the first change and types the cleaned text. Caveat:
+  Google treats spoken instructions such as "send" or "type out" as edits and
+  removes them, so leave the default `"verbatim"` with correction on. On the
+  benchmark, smart drafts corrected by Sonnet 5.5 were fully right in 80% of
+  dictations against 89% for verbatim.
 - **Setup:** Create a key in [Google AI Studio](https://aistudio.google.com/api-keys),
   then run `voxmasq backend configure gemini-api` (env: `GEMINI_API_KEY`).
   [Gemini with a Google AI subscription](google-setup.md) walks through

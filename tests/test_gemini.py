@@ -102,6 +102,8 @@ async def test_one_turn_streams_a_draft_and_the_final_transcript_replaces_it(mon
     # Google's own speech detection would split the recording at pauses.
     assert setups[0]["realtimeInputConfig"] == {"automaticActivityDetection": {"disabled": True}}
     assert setups[0]["model"] == "models/gemini-transcribe-live-1"
+    # Verbatim transcription is Google's default, so it sends no mode.
+    assert "mode" not in setups[0]["inputAudioTranscription"]
     assert backend.ws is None
 
 
@@ -217,6 +219,37 @@ async def test_the_draft_replaces_a_final_transcript_only_when_it_dropped_speech
     assert heard[-1] == Transcript(kept.strip(), final=True)
     dropped = "final transcript dropped speech" in capsys.readouterr().err
     assert dropped == (kept != final)
+
+
+@pytest.mark.asyncio
+async def test_smart_mode_asks_for_smart_transcription_and_keeps_its_shorter_final(
+    monkeypatch, capsys
+):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-only")
+    config = Config(backend="gemini-api", backends={"gemini-api": {"mode": "smart"}})
+    backend = gemini.Backend(config.options())
+    heard, setups = [], []
+    # Interims stay literal, and the final drops the fillers and the false start.
+    draft = "So um the the meeting is on Monday, uh, no wait, Friday at ten, um, yeah, I think."
+    final = "The meeting is on Friday at 10."
+
+    async def peer(ws):
+        setups.append(await session(ws))
+        await ws.send(json.dumps(interim(draft)))
+        await turn_audio(ws)
+        await finished(ws, final)
+        await ws.wait_closed()
+
+    async with serving(monkeypatch, peer):
+        try:
+            await backend.begin(heard.append)
+            await backend.send(bytes(1600 * 4))
+            await asyncio.wait_for(backend.finish(), 2)
+        finally:
+            await backend.close()
+    assert setups[0]["inputAudioTranscription"] == {"mode": "SMART"}
+    assert heard == [Transcript(draft), Transcript(final, final=True)]
+    assert "dropped speech" not in capsys.readouterr().err
 
 
 async def refuse(ws, reason):

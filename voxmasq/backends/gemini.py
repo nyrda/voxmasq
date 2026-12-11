@@ -61,6 +61,9 @@ class Backend(WebSocketBackend):
         super().__init__(options)
         self.vocabulary = []
         self.warned = set()
+        # Smart transcription: Google removes fillers and false starts, applies spoken
+        # self-corrections and edits, and formats the final transcript.
+        self.smart = options.get("mode") == "smart"
 
     async def begin(self, emit, terms=()):
         # Custom vocabulary biases recognition without forcing the terms.
@@ -105,6 +108,8 @@ class Backend(WebSocketBackend):
         transcription = {}
         if self.vocabulary:
             transcription["customVocabulary"] = self.vocabulary
+        if self.smart:
+            transcription["mode"] = "SMART"
         setup = {
             "model": f"models/{MODEL}",
             "generationConfig": {"responseModalities": ["TEXT"]},
@@ -169,6 +174,9 @@ class Backend(WebSocketBackend):
     def _settled(self):
         """The final transcript, or the draft when the final dropped much of it."""
         final = self.final if self.final is not None else self.draft
+        # A smart transcript is shorter than the literal draft on purpose.
+        if self.smart:
+            return final
         if len(final) < TRUNCATED * len(self.draft) and len(self.draft) - len(final) >= DROPPED:
             self._warn("Gemini's final transcript dropped speech; using its draft")
             return self.draft
