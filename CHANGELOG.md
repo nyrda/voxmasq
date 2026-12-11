@@ -24,7 +24,8 @@
 - `vercel-api` delivers the final transcript about 0.2 seconds sooner. The
   gateway keeps the connection open after closing a session, and Voxmasq
   waited for it before taking the final transcript. The socket now closes in
-  the background.
+  the background. On the benchmark, MAI-Transcribe-2's final draft arrives a
+  median 0.26 s after stop instead of 0.42 s.
 - The speech backend benchmark and its chart cover all seven active backends
   corrected with Sonnet 5.5, and show the seconds from stop to the final draft
   from Voxmasq's timeline.

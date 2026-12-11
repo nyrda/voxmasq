@@ -24,14 +24,18 @@ no correction errors. The times after stop come from Voxmasq's timeline over
 62 live dictations per backend with correction on, one at a time and taking
 turns between backends. The correction part, from final draft to corrected
 text, took about 0.66 s or about 1.0 s depending on the run, with the same
-prompt for every backend. GPT-6.1 Terra, the default correction model, was
-measured in November.
+prompt for every backend. `vercel-api` was timed again the same day, after
+Voxmasq stopped waiting for the gateway to close the connection before taking
+the final transcript, which had cost it 0.16 s at the median. It took turns
+with `gemini-api`, whose times matched the first run within 0.03 s, and its
+correction fell in the faster group this time. GPT-6.1 Terra, the default
+correction model, was measured in November.
 
 | Backend | Draft WER (all / EN / DE) | Draft right | Terms spelled | Final draft (med / p90) | Corrected text (med / p90) | Sonnet 5.5 WER / right | Terra WER / right |
 | --- | --- | ---: | ---: | --- | --- | --- | --- |
 | `gemini-api` (Transcribe Live 1) | 3.5 / 4.3 / 1.4% | 81% | 32 / 37 | 0.14 / 0.19 s | 0.82 / 0.99 s | **2.4% / 89%** | — |
 | `qwen-local` (1.7B GPU) | 6.1 / 7.2 / 3.1% | 70% | 30 / 37 | 0.12 / 0.22 s | 0.82 / 1.07 s | **2.2% / 89%** | 2.0% / 88% |
-| `vercel-api` (MAI-Transcribe-2) | 5.5 / 6.4 / 3.1% | 68% | 19 / 37 | 0.42 / 0.56 s | 1.45 / 1.71 s | **1.9% / 91%** | 2.0% / 90% |
+| `vercel-api` (MAI-Transcribe-2) | 5.5 / 6.4 / 3.1% | 68% | 19 / 37 | 0.26 / 0.37 s | 0.88 / 1.09 s | **1.9% / 91%** | 2.0% / 90% |
 | `openai-api` (GPT Live) | 5.6 / 6.5 / 3.1% | 70% | 36 / 37 | 0.87 / 0.92 s | 1.85 / 2.04 s | **2.0% / 88%** | 2.6% / 87% |
 | `inworld-api` (hints) | 6.2 / 7.4 / 2.8% | 72% | 27 / 37 | 2.23 / 2.28 s | 3.25 / 3.61 s | **1.7% / 93%** | 1.5% / 93% |
 | `muse-api` | 10.1 / 11.7 / 5.9% | 55% | 13 / 37 | 0.20 / 0.22 s | 0.88 / 1.04 s | **3.9% / 82%** | 3.0% / 87% |

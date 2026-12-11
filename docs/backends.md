@@ -13,7 +13,7 @@ metrics, and why batch models are not shipped.
 | --- | --- | --- | ---: | --- | ---: | --- | --- |
 | **S** | [`gemini-api`](#gemini-api) (Transcribe Live 1) | Hosted | 3.5% | 2.4% / 89% | 0.14 s | $0.38 (Google AI credits) | Most accurate draft, fast and cheap |
 | **S** | [`qwen-local`](#qwen-local) (1.7B GPU) | Local | 6.1% | 2.2% / 89% | 0.12 s | Local | Local GPU dictation |
-| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.42 s | $0.54 (promo) | Fast draft and high accuracy |
+| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.26 s | $0.54 (promo) | Fast draft and high accuracy |
 | **S** | [`openai-api`](#openai-api) (GPT Live) | Hosted | 5.6% | 2.0% / 88% | 0.87 s | $1.02 (Pro credits) | Best custom term spelling (36/37) |
 | **A** | [`inworld-api`](#inworld-api) | Hosted | 6.2% | 1.7% / 93% | 2.23 s | $0.10–$0.15 | Best corrected accuracy at low cost |
 | **A** | [`muse-api`](#muse-api) | Hosted | 10.1% | 3.9% / 82% | 0.20 s | $0.18 | Fast hosted finalization and cheap |
