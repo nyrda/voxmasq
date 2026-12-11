@@ -164,10 +164,12 @@ class Backend(WebSocketBackend):
             # One recording is one turn, so its final transcript ends it.
             self._settle(emit)
             return True
-        # generationComplete or ACTIVITY_END ends the turn, ACTIVITY_END alone when it
-        # held no speech. The transcript usually comes first but is not ordered with them.
+        # generationComplete, turnComplete, or ACTIVITY_END ends the turn, ACTIVITY_END
+        # alone when it held no speech. The transcript usually comes first but is not
+        # ordered with them.
         ended = isinstance(activity, dict) and activity.get("type") == "ACTIVITY_END"
-        if self.finishing and (content.get("generationComplete") or ended) and not self.late:
+        complete = content.get("generationComplete") or content.get("turnComplete")
+        if self.finishing and (complete or ended) and not self.late:
             self.late = asyncio.get_running_loop().call_later(
                 LATE_FINAL_SECONDS, self._without_final, emit
             )

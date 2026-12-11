@@ -151,16 +151,18 @@ async def test_vocabulary_reaches_gemini_as_custom_vocabulary(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "drafts, text",
+    "drafts, text, end",
     [
-        ([], ""),
+        # As for silence: neither a transcript nor generationComplete, only the end.
+        ([], "", {"serverContent": {}, "voiceActivity": {"type": "ACTIVITY_END"}}),
         # A turn Gemini closes without a transcript keeps what the draft heard.
-        (["Hello there"], "Hello there"),
+        (["Hello there"], "Hello there", {"serverContent": {"generationComplete": True}}),
+        (["Hello there"], "Hello there", {"serverContent": {"turnComplete": True}}),
     ],
-    ids=["silence", "draft"],
+    ids=["silence", "draft", "turn-complete"],
 )
 async def test_a_turn_ended_without_a_transcript_waits_briefly_for_it(
-    monkeypatch, backend, drafts, text
+    monkeypatch, backend, drafts, text, end
 ):
     monkeypatch.setattr(gemini, "LATE_FINAL_SECONDS", 0.05)
     heard = []
@@ -170,8 +172,7 @@ async def test_a_turn_ended_without_a_transcript_waits_briefly_for_it(
         for draft in drafts:
             await ws.send(json.dumps(interim(draft)))
         await turn_audio(ws)
-        # As for silence: neither a transcript nor generationComplete, only the end.
-        await ended(ws)
+        await ws.send(json.dumps(end))
         await ws.wait_closed()
 
     async with serving(monkeypatch, peer):
