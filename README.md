@@ -167,7 +167,8 @@ methodology.
 - **Credentials and logs.** API keys live in private `0600` credential files,
   never in `config.toml`. Logs record states and timings, never transcripts.
 - **Desktop support.** Tested on x86_64 Wayland with PipeWire (AMD RX 7900 XT,
-  Steam Deck, Intel Arc A310). NVIDIA Vulkan/CUDA is untested. The overlay needs
+  Steam Deck, Intel Arc A310, and an NVIDIA RTX 5060 Ti with the 595 driver on
+  Vulkan and CUDA). The overlay needs
   `wlr-layer-shell` (Hyprland, Sway, niri, KDE) and falls back to desktop
   notifications on GNOME.
 - **Short dictations.** Recordings cap at 60 seconds (no continuous meeting

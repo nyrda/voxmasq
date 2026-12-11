@@ -57,6 +57,11 @@ Test the AppImage on a desktop the same way: temporary `HOME` and XDG folders,
 `VOXMASQ_APPIMAGE_BIN_DIR` inside that home, and a no-op `systemctl` wrapper
 first on `PATH`.
 
+**NVIDIA** needs a card this project has no machine for:
+[lab/nvidia](lab/nvidia/README.md) installs a NixOS test VM on a card rented
+from Vast.ai and runs both packages, the overlay, and `voxmasq doctor` on it.
+Build everything before renting, and destroy the instance afterwards.
+
 **Documentation screenshots** render on a hidden Hyprland workspace via
 `hyprmasq` with a deterministic fixture store (never touching your real config
 or service):
