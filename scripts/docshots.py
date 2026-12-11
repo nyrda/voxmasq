@@ -448,6 +448,7 @@ def _serve(sock_path: Path, mode: str) -> int:
     store.keys = {
         "vercel-api": True,
         "openai-api": False,
+        "gemini-api": False,
         "muse-api": False,
         "inworld-api": False,
         "voxtral-api": True,

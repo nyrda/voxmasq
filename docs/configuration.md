@@ -19,8 +19,8 @@ For headless or scripted setup, every page has matching
 Hosted provider keys are checked with the provider on save and stored in private
 `0600` files under `~/.config/voxmasq/credentials/`, never in `config.toml`.
 Environment variables (`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`,
-`AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`) override saved files when set in the
-daemon's environment.
+`AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) override saved files
+when set in the daemon's environment.
 
 ## Qwen models
 

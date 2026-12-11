@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- `gemini-api` backend: Google's Gemini Transcribe Live 1 through the Gemini
+  Live API, using a Gemini API key from Google AI Studio (about $0.38/hour).
+  Voxmasq marks the whole recording as one turn, so the draft is a single
+  revisable snapshot and the final transcript arrives about 0.1 to 0.7 seconds
+  after stop. Up to 1,000 vocabulary terms are sent as custom vocabulary. On
+  the 91-recording benchmark its drafts are the most accurate of any backend,
+  3.5% WER and 81% fully right before correction, final 0.14 s after stop. The
+  settings app lists Google alongside the other providers, and
+  [Gemini with a Google AI subscription](docs/google-setup.md) walks through
+  paying for it with a Google AI subscription's monthly credit.
+- The speech backend benchmark and its chart cover all seven active backends
+  corrected with Sonnet 5.5, and show the seconds from stop to the final draft
+  from Voxmasq's timeline.
+
 ## 0.2.0 - 2026-12-04
 
 - A service that systemd started before the compositor exported

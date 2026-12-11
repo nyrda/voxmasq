@@ -10,11 +10,17 @@ from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
 from voxmasq import recording
-from voxmasq.backends import BACKENDS, api, muse, openai_api, vercel
+from voxmasq.backends import BACKENDS, api, gemini, muse, openai_api, vercel
 from voxmasq.config import Config
 from voxmasq.training import CaptureText
 
-MODULES = {"voxtral-api": api, "muse-api": muse, "vercel-api": vercel, "openai-api": openai_api}
+MODULES = {
+    "voxtral-api": api,
+    "muse-api": muse,
+    "vercel-api": vercel,
+    "openai-api": openai_api,
+    "gemini-api": gemini,
+}
 
 
 @pytest.fixture(params=list(MODULES))
@@ -73,6 +79,10 @@ async def handshake(ws, config, accepted=None, release=None):
             "turn_detection": None,
         }
         ack = {"type": "session.updated"}
+    elif config.backend == "gemini-api":
+        assert ws.request.headers["x-goog-api-key"] == "test-only"
+        assert "setup" in json.loads(await ws.recv())
+        ack = {"setupComplete": {}}
     else:
         assert "Authorization" not in ws.request.headers
         request = json.loads(await ws.recv())
@@ -104,6 +114,15 @@ async def collect_audio(ws, name):
         if name == "muse-api":
             assert event == {"type": "endStream"}
             return bytes(audio)
+        if name == "gemini-api":
+            realtime = event["realtimeInput"]
+            if "audio" in realtime:
+                audio.extend(base64.b64decode(realtime["audio"]["data"]))
+                continue
+            if "activityStart" in realtime:
+                continue
+            assert realtime == {"activityEnd": {}}
+            return bytes(audio)
         if name == "openai-api":
             if event["type"] == "input_audio_buffer.append":
                 audio.extend(base64.b64decode(event["audio"]))
@@ -127,6 +146,12 @@ async def transcript(ws, name, text, final=False):
             event = {"type": "transcript-partial", "text": text}
     elif name == "muse-api":
         event = {"type": "transcript", "transcript": text, "final": final}
+    elif name == "gemini-api":
+        if final:
+            await ws.send(json.dumps({"serverContent": {"inputTranscription": {"text": text}}}))
+            event = {"serverContent": {"generationComplete": True}}
+        else:
+            event = {"serverContent": {"interimInputTranscription": {"text": text}}}
     elif name == "openai-api":
         kind = "completed" if final else "delta"
         event = {

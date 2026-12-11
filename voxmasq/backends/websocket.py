@@ -76,12 +76,24 @@ class WebSocketBackend:
                 if self._handle(event, emit):
                     self.done.set_result(None)
                     return
-            raise RuntimeError(f"{self.label} disconnected before transcription finished")
+            raise RuntimeError(self._disconnected())
         except Exception as error:
             if isinstance(error, WebSocketException):
-                error = RuntimeError(f"{self.label} disconnected before transcription finished")
+                error = RuntimeError(self._disconnected())
             if not self.done.done():
                 self.done.set_exception(error)
+
+    def _disconnected(self, what="disconnected before transcription finished"):
+        """Why the provider closed the session, for providers that say so in the close
+        frame; never the provider's own words."""
+        return f"{self.label} {what}"
+
+    def _closed(self, what):
+        """The error for a session found closed while writing to it: the reader's when
+        it already ended the session, else why the provider closed it."""
+        if self.done.done() and not self.done.cancelled() and self.done.exception():
+            return self.done.exception()
+        return RuntimeError(self._disconnected(what))
 
     def _failed(self, event):
         # Provider errors may contain credentials or request details.
@@ -94,14 +106,16 @@ class WebSocketBackend:
         try:
             await self._send_audio(float_to_pcm16(pcm))
         except WebSocketException:
-            raise RuntimeError(f"{self.label} disconnected while sending audio") from None
+            raise self._closed("disconnected while sending audio") from None
 
     async def finish(self):
         self.finishing = True
-        try:
-            await self._end_audio()
-        except WebSocketException:
-            raise RuntimeError(f"{self.label} disconnected before transcription finished") from None
+        # A session the provider already ended reports why instead of a failed write.
+        if not self.done.done():
+            try:
+                await self._end_audio()
+            except WebSocketException:
+                raise self._closed("disconnected before transcription finished") from None
         await self.done
         await self.cancel()
         return {}

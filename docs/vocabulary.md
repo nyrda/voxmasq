@@ -134,7 +134,7 @@ and invalid files block dictation until fixed rather than failing silently.
   word-boundary aware, longest match wins, non-cascading, no fuzzy matching.
 - **Streaming:** Potential prefixes buffer until they match or diverge (flushed
   at stop, discarded on cancel). Revisable backends (`qwen-local`, Muse,
-  Inworld, Vercel, OpenAI) recompute rules on each snapshot, while append-only
+  Inworld, Vercel, OpenAI, Gemini) recompute rules on each snapshot, while append-only
   live typing never edits already-typed text.
 - **Limits:** Up to **512 replacements** (sources and targets 1–200 chars,
   sources unique ignoring case and whitespace), up to **64 term lists** (names
@@ -153,3 +153,4 @@ support them (`muse-api` and `vercel-api` take no hints):
 | `voxtral-api` | `context_bias` | Any characters, no hard count limit (long lists dilute bias, keep focused) |
 | `inworld-api` | Key terms (`prompts`) | Max **100** hints (requested lists, then default list, then replacement targets). Only letters, digits, spaces, and `. , ' ( ) : ! ? -` plus semicolons. Unsupported chars (like `&`, `_`) and overflow past 100 are skipped and logged once |
 | `openai-api` | Keywords | No documented count limit. Hints containing `<` or `>` are skipped and logged once because OpenAI rejects the session for them |
+| `gemini-api` | Custom vocabulary (`customVocabulary`) | Max **1000** hints. Overflow past 1000 is skipped and logged once because Google rejects the session for more |

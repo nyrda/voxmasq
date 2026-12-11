@@ -1,0 +1,188 @@
+{
+ "date": "2026-12-11",
+ "description": "The active speech backends on the 91-recording set. Every draft is corrected by Sonnet 5.5 (low) through Claude Code on the current prompt. Drafts come from paced replays with the benchmark vocabulary as each backend's recognition hints (results-2026-11-29.json, gemini-api from 2026-12-10). The 0.6B CPU row's accuracy is from 2026-10-31. Times after stop come from Voxmasq's timeline (feat/latency-timeline): 31 recordings replayed twice each through the full pipeline with correction on, with Sonnet 5.5 (low) through pi and the Anthropic API, one dictation at a time, rotating through the backends so they share the same API conditions. Aggregates only; the recordings are private.",
+ "scoring": "As in results-2026-10-09.json, same system prompt (SHA-256 prefix 20307baa01330da8). WER is word-weighted, draft right counts text and instructions after exact phrase matching, and times are medians and p90 in seconds after stop.",
+ "correction_timing": "The correction after the final draft took about 0.66 s or about 1.0 s per backend within a run (Sonnet's first token after 0.55 s or 0.88 s), with the same prompt, cache, and output for every backend. Which backends fell in the slower group changed between runs, except openai-api and inworld-api, which were in it in every run, for a reason not yet known.",
+ "recordings": 91,
+ "correction_label": "Sonnet 5.5",
+ "correction_after_draft_seconds": {
+  "median": 0.88,
+  "p90": 1.12,
+  "runs": 494
+ },
+ "summary": {
+  "draft_wer": 6.2,
+  "draft_pass": 69.1,
+  "corrected_wer": 2.35,
+  "corrected_pass": 88.2,
+  "backends": 7,
+  "false_instructions": 0,
+  "damaged": 0,
+  "errors": 0
+ },
+ "footnote": "Then Sonnet 5.5 corrects the rest in a median 0.88 s (0.7 to 1.0 s by run), the same for every backend. Times from 62 live dictations per backend. MAI price is a promo through Dec 2026.",
+ "backends": [
+  {
+   "backend": "gemini-api",
+   "label": "gemini-api",
+   "model": "Gemini Transcribe Live 1",
+   "price": "$0.38 / hr",
+   "draft_wer": 3.5,
+   "draft_wer_en": 4.27,
+   "draft_wer_de": 1.38,
+   "draft_pass": 81.3,
+   "terms_spelled": [
+    32,
+    37
+   ],
+   "corrected_wer": 2.39,
+   "corrected_pass": 89.0,
+   "final_draft_seconds": 0.14,
+   "final_draft_p90_seconds": 0.19,
+   "text_ready_seconds": 0.82,
+   "text_ready_p90_seconds": 0.99
+  },
+  {
+   "backend": "qwen-local",
+   "label": "qwen-local (GPU)",
+   "model": "Qwen3-ASR 1.7B · Vulkan",
+   "price": "Local",
+   "draft_wer": 6.08,
+   "draft_wer_en": 7.16,
+   "draft_wer_de": 3.1,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    30,
+    37
+   ],
+   "corrected_wer": 2.21,
+   "corrected_pass": 89.0,
+   "final_draft_seconds": 0.12,
+   "final_draft_p90_seconds": 0.22,
+   "text_ready_seconds": 0.82,
+   "text_ready_p90_seconds": 1.07
+  },
+  {
+   "backend": "vercel-api",
+   "label": "vercel-api",
+   "model": "MAI-Transcribe-2",
+   "price": "$0.54 / hr",
+   "draft_wer": 5.52,
+   "draft_wer_en": 6.41,
+   "draft_wer_de": 3.1,
+   "draft_pass": 68.1,
+   "terms_spelled": [
+    19,
+    37
+   ],
+   "corrected_wer": 1.93,
+   "corrected_pass": 91.2,
+   "final_draft_seconds": 0.42,
+   "final_draft_p90_seconds": 0.56,
+   "text_ready_seconds": 1.45,
+   "text_ready_p90_seconds": 1.71
+  },
+  {
+   "backend": "openai-api",
+   "label": "openai-api",
+   "model": "GPT Live Transcribe",
+   "price": "$1.02 / hr",
+   "draft_wer": 5.62,
+   "draft_wer_en": 6.53,
+   "draft_wer_de": 3.1,
+   "draft_pass": 70.3,
+   "terms_spelled": [
+    36,
+    37
+   ],
+   "corrected_wer": 2.03,
+   "corrected_pass": 87.9,
+   "final_draft_seconds": 0.87,
+   "final_draft_p90_seconds": 0.92,
+   "text_ready_seconds": 1.85,
+   "text_ready_p90_seconds": 2.04
+  },
+  {
+   "backend": "inworld-api",
+   "label": "inworld-api",
+   "model": "Inworld STT-1 · hints",
+   "price": "$0.10–0.15 / hr",
+   "draft_wer": 6.17,
+   "draft_wer_en": 7.41,
+   "draft_wer_de": 2.76,
+   "draft_pass": 72.5,
+   "terms_spelled": [
+    27,
+    37
+   ],
+   "corrected_wer": 1.66,
+   "corrected_pass": 93.4,
+   "final_draft_seconds": 2.23,
+   "final_draft_p90_seconds": 2.28,
+   "text_ready_seconds": 3.25,
+   "text_ready_p90_seconds": 3.61
+  },
+  {
+   "backend": "muse-api",
+   "label": "muse-api",
+   "model": "Muse Voice Transcribe",
+   "price": "$0.18 / hr",
+   "draft_wer": 10.13,
+   "draft_wer_en": 11.68,
+   "draft_wer_de": 5.86,
+   "draft_pass": 54.9,
+   "terms_spelled": [
+    13,
+    37
+   ],
+   "corrected_wer": 3.87,
+   "corrected_pass": 82.4,
+   "final_draft_seconds": 0.2,
+   "final_draft_p90_seconds": 0.22,
+   "text_ready_seconds": 0.88,
+   "text_ready_p90_seconds": 1.04
+  },
+  {
+   "backend": "voxtral-api",
+   "label": "voxtral-api",
+   "model": "Realtime 3 · context bias",
+   "price": "$0.48 / hr",
+   "draft_wer": 6.35,
+   "draft_wer_en": 7.66,
+   "draft_wer_de": 2.76,
+   "draft_pass": 65.9,
+   "terms_spelled": [
+    35,
+    37
+   ],
+   "corrected_wer": 2.39,
+   "corrected_pass": 84.6,
+   "final_draft_seconds": 1.32,
+   "final_draft_p90_seconds": 1.39,
+   "text_ready_seconds": 2.3,
+   "text_ready_p90_seconds": 2.49
+  },
+  {
+   "backend": "qwen-local",
+   "label": "qwen-local (CPU)",
+   "model": "Qwen3-ASR 0.6B · 8 cores",
+   "price": "Local",
+   "draft_wer": 9.67,
+   "draft_wer_en": 11.93,
+   "draft_wer_de": 3.45,
+   "draft_pass": 62.6,
+   "terms_spelled": [
+    28,
+    37
+   ],
+   "corrected_wer": 4.51,
+   "corrected_pass": 84.6,
+   "final_draft_seconds": 0.51,
+   "final_draft_p90_seconds": 0.85,
+   "text_ready_seconds": 1.21,
+   "text_ready_p90_seconds": 1.54,
+   "separate": true,
+   "accuracy_measured": "2026-10-31 (qwen-0.6b-2026-10-31.json)"
+  }
+ ]
+}

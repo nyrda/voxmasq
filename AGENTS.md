@@ -55,8 +55,11 @@ recording pipeline.
   Gateway key. Configuration checks the model in the public catalog.
 - `openai-api`: OpenAI's GPT Live Transcribe in a Realtime transcription
   session, using an OpenAI API key. Vocabulary terms are keywords.
+- `gemini-api`: Google's Gemini Transcribe Live 1 through the Gemini Live API,
+  using a Gemini API key, with the recording marked as one turn. Vocabulary
+  terms are custom vocabulary.
   Hosted backends capture audio while opening their per-recording session.
-  Qwen, Muse, Inworld, Vercel, and OpenAI emit revisable transcript snapshots that
+  Qwen, Muse, Inworld, Vercel, OpenAI, and Gemini emit revisable transcript snapshots that
   replace the draft, or, when typing live, become ordered Backspace patches.
 
 Backend descriptors and adapters provide a shared interface. Configuration uses
