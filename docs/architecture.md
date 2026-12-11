@@ -136,7 +136,8 @@ negotiation).
   reasoning or text, so hidden reasoning counts before it, and
   `correction_tokens` its `input` (including `cached`), `output`, and, where
   the engine reports it, `reasoning` tokens. Steps that did not happen are
-  left out. The daemon logs each as a `timing` line, which
+  left out. The daemon logs each completed dictation as one self-contained
+  `done` line with its models and per-step durations in milliseconds, which
   `scripts/latency.py` summarizes per setup with median and p90.
 
 ## Overlay and notifications

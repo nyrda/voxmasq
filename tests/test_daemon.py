@@ -71,18 +71,18 @@ async def test_correction_preparations_run_one_after_another(app, monkeypatch):
     assert events == [("start", "codex"), ("end", "codex"), ("start", None), ("end", None)]
 
 
-def test_each_recording_logs_its_providers(app, capsys):
-    app.config.correction = {"engine": "codex"}
-    app.set_state("recording")
-    app.set_state("idle")
-    app.training = True
-    app.set_state("recording")
-    corrected = "correction codex, model gpt-6.1-terra, reasoning low, fast"
-    assert capsys.readouterr().err.splitlines() == [
-        f"Voxmasq: recording with dictation qwen-local; {corrected}",
-        "Voxmasq: idle",
-        "Voxmasq: recording with dictation qwen-local",
-    ]
+def test_state_transitions_do_not_spam_the_log(app, capsys):
+    for state in (
+        "connecting",
+        "recording",
+        "flushing",
+        "flushing",
+        "correcting",
+        "draining",
+        "idle",
+    ):
+        app.set_state(state)
+    assert capsys.readouterr().err == ""
 
 
 @pytest.mark.asyncio
