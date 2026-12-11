@@ -75,11 +75,14 @@ Local Qwen3-ASR streaming through Voxmasq's own `llama.cpp` worker (`libmtmd` +
   `Loading model`) and stays resident (~0.5 GiB RAM) unless
   `idle_timeout_seconds` is set (reloads while buffering speech in RAM).
   `voxmasq doctor` reports the target model/device without loading. Tested on
-  AMD RX 7900 XT, Steam Deck, and Intel Arc A310 (slower GPUs adapt step size
-  automatically to keep up). Nix packages bundle Mesa Vulkan drivers alongside
-  system drivers. Experimental `#qwen-cuda` builds locally against CUDA
-  (Turing / compute capability 7.5+, untested on NVIDIA hardware, falls back to
-  the default Vulkan build).
+  AMD RX 7900 XT, Steam Deck, Intel Arc A310, and NVIDIA RTX 5060 Ti (slower
+  GPUs adapt step size automatically to keep up). Nix packages bundle Mesa
+  Vulkan drivers alongside system drivers, and NVIDIA's own driver serves
+  Vulkan on NVIDIA. Experimental `#qwen-cuda` builds locally against CUDA
+  (Turing / compute capability 7.5+, falls back to the default Vulkan build).
+  On the RTX 5060 Ti with driver 595, both packages ran 1.7B and 0.6B, and
+  1.7B finished a median 0.06 s after stop with CUDA and 0.09 s with Vulkan.
+  See [lab/nvidia](../lab/nvidia/README.md).
 
 ### Models and devices
 

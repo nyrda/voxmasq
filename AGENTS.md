@@ -159,6 +159,9 @@ for lifecycle and protocol details.
   setup, from the daemon's `done` lines in the journal.
 - `scripts/release-attach.sh`: attaches files to a tag's GitHub release,
   creating it first, for every release job.
+- `lab/nvidia/`: a NixOS test VM with one NVIDIA card, rented on Vast.ai, and
+  the checks run on it, `check.sh` and `nvml.py`. Its README records the
+  procedure and each run.
 - `tests/`: pytest suite.
 - `docs/`, `examples/`: architecture, usage, the correction pass, benchmarks,
   and sample configuration. `docs/benchmarks/charts.py` redraws the

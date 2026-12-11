@@ -1,0 +1,84 @@
+# nvidia
+
+A rented test machine for Voxmasq on NVIDIA: a KVM virtual machine with one whole card
+passed through (VFIO), so the guest loads its own NVIDIA driver and the card behaves as in
+a desktop without a monitor. NixOS from this flake, with Hyprland on the card's own KMS
+device and a headless output `LAB-1`, the default (Vulkan) package installed, and the
+`#qwen-cuda` package at `/etc/voxmasq-lab/cuda`. It holds no data: passwordless sudo, the
+SSH keys given at install. The rental ends by destroying the machine.
+
+## Before renting
+
+Build everything here first, so no rented time goes to building:
+
+    nix build .#nixosConfigurations.nvidia.config.system.build.toplevel
+
+The install uploads what cache.nixos.org lacks, about 1.9 GB: the NVIDIA driver, the
+CUDA libraries and the two workers. Generate the samples with `nix run .#tts` in the
+model's own voice (an empty `XDG_DATA_HOME` and no `VOXMASQ_TTS_SPEAKER`), so no voice
+of yours goes to the rented host, and add the public sample from `nix build .#sample`.
+
+## The machine
+
+Vast.ai, on-demand, `vms_enabled=true` (a VM, not a container), an RTX 20 series card
+or newer (the open kernel module), 100 GB disk, Vast's VM template:
+
+    vastai search offers 'vms_enabled=true rentable=true rented=false num_gpus=1 gpu_name=RTX_4060' --raw
+    vastai create instance <offer> --image docker.io/vastai/kvm:ubuntu_cli_22.04-2025-11-21 \
+      --disk 100 --ssh --direct --env '-p 741641:741641/udp' --cancel-unavail \
+      --label voxmasq-nvidia --raw
+
+Create one instance and check `"success": true` before trying another offer. Arm a
+destroy timer at once, so a forgotten machine stops billing:
+
+    systemd-run --user --on-active=150m /bin/sh -c 'echo y | vastai destroy instance <id>'
+
+SSH goes to `public_ipaddr` on `.ports["22/tcp"][0].HostPort` from
+`vastai show instance <id> --raw`, as root on Vast's image.
+
+## Install
+
+It wipes the VM's disk. From this directory:
+
+    keys=$(mktemp -d) && chmod 755 "$keys"
+    install -Dm644 ~/.ssh/id_ed25519.pub "$keys/var/lib/voxmasq-lab/authorized_keys"
+    nix run github:nix-community/nixos-anywhere -- --flake .#nvidia \
+      --extra-files "$keys" \
+      --ssh-port <port> --post-kexec-ssh-port <port> \
+      --ssh-option Compression=yes root@<address>
+
+`--extra-files` puts your public key where sshd looks for it, so the repository holds
+none. Its folder becomes the new system's `/`, so it must be mode 755, which `mktemp -d`
+is not. Without `--post-kexec-ssh-port` the installer looks for the machine on port 22
+after kexec. Afterwards the login is `lab@<address>`, and the session starts on tty1.
+`nvidia-latest` and `nvidia-beta` install other driver branches.
+
+## Checks
+
+Copy `check.sh`, `nvml.py` and the samples over and start it detached, so a dropped
+connection does not stop it:
+
+    scp check.sh nvml.py lab@<address>: && scp -r samples lab@<address>:
+    ssh lab@<address> 'setsid nohup bash check.sh ~/samples >/dev/null 2>&1 &'
+
+It writes `~/results`: the card (`nvidia-smi`, `vulkaninfo`, the session's monitors),
+`voxmasq doctor` for both packages, the model downloads, every sample through
+`voxmasq demo` for 1.7B and 0.6B on the GPU with each package and 0.6B on the CPU, with
+NVML sampling memory and load, a screenshot of the overlay on the session, and
+the boot's warnings. `steps.log` ends with `done`. Copy `~/results` back, then destroy
+the instance and check that `vastai show instances` is empty.
+
+`nvml.py` reads the card's memory and load through `libnvidia-ml`, because the
+`nvidia-smi` of nixpkgs' 595.104.02 driver segfaulted in the dynamic loader on the first
+run. The driver itself worked.
+
+## Runs
+
+2026-12-11, RTX 5060 Ti 16 GB (ASUS) in Manitoba at $0.135/h, driver 595.104.02 (open
+module), 15 vCPUs, 24 GB RAM. An RTX 4060 offer failed first with "GPU error, unable to
+start instance" and was destroyed. The install took 9 minutes and the checks 6, and both
+rentals cost $0.05 in all. Both packages transcribed all five samples on the GPU, with
+1.7B and 0.6B, and 0.6B on the CPU. The final text came 0.06 s (Vulkan 1.7B: 0.09 s) after
+the audio ended, against 0.15 s on an RX 7900 XT, and 1.7B took 2.8 GiB (Vulkan) and
+3.0 GiB (CUDA) of the card's memory. The overlay drew on the Hyprland session on the card,
+and `voxmasq doctor` passed with both packages.
