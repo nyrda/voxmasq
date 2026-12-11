@@ -175,9 +175,17 @@ envelope, may change without notice).
   (Vercel passes provider rates through without markup):
   `microsoft/mai-transcribe-2-streaming` **$0.54/h** ($0.009/min, introductory
   rate through December 2026), `spacexai/grok-stt` $0.10/h,
-  `google/gemini-3.5-transcribe-live` $0.54/h, `openai/gpt-realtime-whisper`
-  $1.02/h.
-- **Vocabulary hints:** None (no language hint or provider options sent).
+  `google/gemini-transcribe-live-1` $0.38/h, `google/gemini-3.5-transcribe-live`
+  $0.54/h, `openai/gpt-realtime-whisper` $1.02/h.
+- **Vocabulary hints:** Google's models (`google/…`) take up to 1,000 terms as
+  custom vocabulary, the same as [`gemini-api`](#gemini-api). Beyond that, the
+  first 1,000 are used and the rest are skipped with a one-time warning, because
+  Google refuses the whole session for more. Other models take no hints:
+  MAI's streaming session refuses phrase lists through the gateway.
+- **Google's models:** Voxmasq sends them the recording as one turn, so pauses
+  do not end it early, and `mode = "smart"` opts into Smart transcription as for
+  [`gemini-api`](#gemini-api), with the same caveat about spoken instructions.
+  `mode` has no effect on other models. Both take 16 kHz only.
 - **Languages:** Automatic detection per chosen model.
 - **Setup:** Create an AI Gateway key in the Vercel dashboard, then run
   `voxmasq backend configure vercel-api` (env: `AI_GATEWAY_API_KEY`). List
@@ -186,9 +194,9 @@ envelope, may change without notice).
   [model catalog](https://ai-gateway.vercel.sh/v1/models) work (`configure` and
   `setup` reject batch models, `doctor` checks `model`). Set `sample_rate` to a
   rate the model accepts: `microsoft/mai-transcribe-2-streaming` (16 or 24 kHz),
-  `openai/gpt-realtime-whisper` (24 kHz), `spacexai/grok-stt` (16 kHz).
-  (`google/gemini-3.5-transcribe-live` stopped after its first segment in
-  testing.) Gateway warnings appear in result metrics as `provider_warnings`.
+  `openai/gpt-realtime-whisper` (24 kHz), `spacexai/grok-stt` (16 kHz), and
+  Google's models (16 kHz). Picking a model in the settings app sets the rate.
+  Gateway warnings appear in result metrics as `provider_warnings`.
   MAI is marked zero data retention and no training in the catalog, though audio
   transits both Vercel and the model provider.
 

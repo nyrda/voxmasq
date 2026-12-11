@@ -145,7 +145,7 @@ and invalid files block dictation until fixed rather than failing silently.
 ## Recognition hints
 
 Every resolved term and replacement target is passed as a hint on backends that
-support them (`muse-api` and `vercel-api` take no hints):
+support them (`muse-api` takes no hints, and `vercel-api` only with Google's models):
 
 | Backend | Mechanism | Limits and filtering |
 | --- | --- | --- |
@@ -154,3 +154,4 @@ support them (`muse-api` and `vercel-api` take no hints):
 | `inworld-api` | Key terms (`prompts`) | Max **100** hints (requested lists, then default list, then replacement targets). Only letters, digits, spaces, and `. , ' ( ) : ! ? -` plus semicolons. Unsupported chars (like `&`, `_`) and overflow past 100 are skipped and logged once |
 | `openai-api` | Keywords | No documented count limit. Hints containing `<` or `>` are skipped and logged once because OpenAI rejects the session for them |
 | `gemini-api` | Custom vocabulary (`customVocabulary`) | Max **1000** hints. Overflow past 1000 is skipped and logged once because Google rejects the session for more |
+| `vercel-api` | Custom vocabulary (`providerOptions.google.customVocabulary`), Google's models only | Same as `gemini-api`. Other models get no hints |

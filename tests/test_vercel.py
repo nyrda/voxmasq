@@ -16,13 +16,17 @@ MAI = "microsoft/mai-transcribe-2-streaming"
 
 
 @asynccontextmanager
-async def gateway(monkeypatch, session, process_request=None, options=None):
-    """A fake gateway session; yields the backend after begin() and the URLs it used."""
+async def gateway(monkeypatch, session, process_request=None, options=None, starts=None):
+    """A fake gateway session; yields the backend after begin() and the URLs it used.
+    Start frames are appended to `starts` when given."""
     monkeypatch.setenv("AI_GATEWAY_API_KEY", "test-only")
     urls = []
 
     async def handler(ws):
-        assert json.loads(await ws.recv())["type"] == "transcription-stream.start"
+        start = json.loads(await ws.recv())
+        assert start["type"] == "transcription-stream.start"
+        if starts is not None:
+            starts.append(start)
         await session(ws)
 
     async with serve(
@@ -48,11 +52,14 @@ async def gateway(monkeypatch, session, process_request=None, options=None):
             await backend.close()
 
 
-async def run(monkeypatch, session, process_request=None, options=None):
+async def run(monkeypatch, session, process_request=None, options=None, terms=(), starts=None):
     """Record one packet; return emitted text, metrics, and connection URLs."""
     heard = []
-    async with gateway(monkeypatch, session, process_request, options) as (backend, urls):
-        await backend.begin(heard.append)
+    async with gateway(monkeypatch, session, process_request, options, starts) as (
+        backend,
+        urls,
+    ):
+        await backend.begin(heard.append, terms=terms)
         await backend.send(bytes(320))
         metrics = await asyncio.wait_for(backend.finish(), 2)
     return heard, metrics, urls
@@ -150,6 +157,50 @@ async def test_session_uses_model_rate_and_reports_warnings(monkeypatch):
     assert urls == [f"{vercel.URL}?ai-model-id=openai%2Fgpt-realtime-whisper"]
     assert heard == [Transcript("", final=True)]
     assert metrics == {"provider_warnings": ["unsupported: providerOptions.azure"]}
+
+
+ONE_TURN = {"streaming": {"automaticActivityDetection": {"disabled": True}}}
+
+
+# Probed live: Google refuses a session with 1001 terms, and the gateway warns
+# that MAI's streaming session does not take `azure.phraseList`.
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "options, terms, provider",
+    [
+        (
+            {"model": "google/gemini-transcribe-live-1"},
+            ["Hyprland", " Hyprland ", "", "Keymasq"],
+            {"google": {**ONE_TURN, "customVocabulary": ["Hyprland", "Keymasq"]}},
+        ),
+        (
+            {"model": "google/gemini-3.5-transcribe-live", "mode": "smart"},
+            [],
+            {"google": {**ONE_TURN, "mode": "SMART"}},
+        ),
+        (
+            {"model": "google/gemini-transcribe-live-1"},
+            [f"term{i}" for i in range(1002)],
+            {"google": {**ONE_TURN, "customVocabulary": [f"term{i}" for i in range(1000)]}},
+        ),
+        ({"model": MAI, "mode": "smart"}, ["Hyprland"], None),
+    ],
+    ids=["google-vocabulary", "google-smart", "google-capped", "mai"],
+)
+async def test_google_models_get_vocabulary_and_one_turn(
+    monkeypatch, capsys, options, terms, provider
+):
+    async def session(ws):
+        await replay(ws, [])
+        await ws.send(json.dumps(finish("")))
+
+    starts = []
+    await run(
+        monkeypatch, session, options={**options, "sample_rate": 16000}, terms=terms, starts=starts
+    )
+    assert starts[0].get("providerOptions") == provider
+    capped = "sends the first 1000 of 1002 vocabulary hints" in capsys.readouterr().err
+    assert capped == (len(terms) > 1000)
 
 
 @pytest.mark.asyncio

@@ -15,6 +15,12 @@
   `mode = "smart"`, or a switch under Settings in the settings app's Google
   menu, opts into Google's Smart transcription, which cleans up the final
   transcript for live typing with correction off.
+- `vercel-api` with Google's models (`google/gemini-transcribe-live-1` and
+  `google/gemini-3.5-transcribe-live`) sends up to 1,000
+  vocabulary terms as custom vocabulary and the whole recording as one turn,
+  and `mode = "smart"` opts into Smart transcription, as for `gemini-api`. The
+  settings app shows the Smart Transcription switch for Vercel while a Google
+  model is chosen, and picking either sets 16 kHz.
 - The speech backend benchmark and its chart cover all seven active backends
   corrected with Sonnet 5.5, and show the seconds from stop to the final draft
   from Voxmasq's timeline.

@@ -33,6 +33,9 @@ api_key_file = "~/.config/voxmasq/credentials/vercel-api"
 model = "microsoft/mai-transcribe-2-streaming"
 sample_rate = 16000 # 24000 also supported; use a rate the model accepts
 chunk_ms = 80 # 160 also supported
+# Google's models (google/...) only: vocabulary terms are custom vocabulary, and
+# "smart" cleans up the final transcript for live typing with correction off.
+mode = "verbatim"
 
 # GPT Live Transcribe. Audio is 24 kHz, and vocabulary terms are keywords.
 [backends.openai-api]

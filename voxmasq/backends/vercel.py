@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+import sys
 import urllib.parse
 import urllib.request
 
@@ -11,6 +12,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from . import Transcript
+from .gemini import MAX_TERMS
 from .websocket import WebSocketBackend
 
 URL = "wss://ai-gateway.vercel.sh/v4/ai/transcription-model"
@@ -22,6 +24,7 @@ RATES = {
     "openai/gpt-realtime-whisper": 24000,
     "spacexai/grok-stt": 16000,
     "google/gemini-3.5-transcribe-live": 16000,
+    "google/gemini-transcribe-live-1": 16000,
 }
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._:-]*")
 # The envelope allows 64 KiB frames, but MAI failed on a 64,000-byte one.
@@ -72,6 +75,12 @@ def streaming_models():
     return dict(sorted(found.items()))
 
 
+def google(model):
+    """Whether the gateway serves the model over Google's Live API, which takes the
+    `google` provider options: custom vocabulary, Smart transcription, and one turn."""
+    return model.startswith("google/")
+
+
 def join(prefix, text):
     """Append text, adding a space when neither side brings one."""
     if prefix and text and not prefix[-1].isspace() and not text[0].isspace():
@@ -82,6 +91,11 @@ def join(prefix, text):
 class Backend(WebSocketBackend):
     name = "vercel-api"
     label = "Vercel AI Gateway"
+
+    def __init__(self, options):
+        super().__init__(options)
+        self.vocabulary = []
+        self.warned = set()
 
     def validate(self):
         super().validate()
@@ -145,7 +159,18 @@ class Backend(WebSocketBackend):
             return f"{self.label} rejected the request; check the model and sample_rate"
         return None
 
-    async def begin(self, emit):
+    async def begin(self, emit, terms=()):
+        # Only Google's models take hints through the gateway, as custom vocabulary
+        # that biases recognition without forcing the terms. MAI's streaming session
+        # refuses phrase lists.
+        hints = []
+        if google(self.options["model"]):
+            hints = list(dict.fromkeys(t.strip() for t in terms if t.strip()))
+            if len(hints) > MAX_TERMS:
+                self._warn(
+                    f"{self.label} sends the first {MAX_TERMS} of {len(hints)} vocabulary hints"
+                )
+        self.vocabulary = hints[:MAX_TERMS]
         self.rejection = None
         try:
             await super().begin(emit)
@@ -154,22 +179,36 @@ class Backend(WebSocketBackend):
                 raise RuntimeError(self.rejection) from None
             raise
 
+    def _warn(self, message):
+        if message not in self.warned:
+            self.warned.add(message)
+            print(f"Voxmasq: {message}", file=sys.stderr, flush=True)
+
+    def _provider_options(self):
+        """The options the gateway hands the model's provider, if it takes any."""
+        if not google(self.options["model"]):
+            return None
+        # Voxmasq marks the speech itself, so the whole recording is one turn that
+        # ends at stop, rather than segments Google's detection ends at pauses.
+        options = {"streaming": {"automaticActivityDetection": {"disabled": True}}}
+        if self.vocabulary:
+            options["customVocabulary"] = self.vocabulary
+        if self.options.get("mode") == "smart":
+            options["mode"] = "SMART"
+        return {"google": options}
+
     async def _handshake(self):
         self.committed = self.deltas = self.partial = ""
         self.warnings = []
+        start = {
+            "type": "transcription-stream.start",
+            "inputAudioFormat": {"type": "audio/pcm", "rate": self.options["sample_rate"]},
+            "includeRawChunks": False,
+        }
+        if provider := self._provider_options():
+            start["providerOptions"] = provider
         # The gateway closes sessions without a first message within 30 seconds.
-        await self.ws.send(
-            json.dumps(
-                {
-                    "type": "transcription-stream.start",
-                    "inputAudioFormat": {
-                        "type": "audio/pcm",
-                        "rate": self.options["sample_rate"],
-                    },
-                    "includeRawChunks": False,
-                }
-            )
-        )
+        await self.ws.send(json.dumps(start))
 
     def _failed(self, event):
         error = event.get("error")

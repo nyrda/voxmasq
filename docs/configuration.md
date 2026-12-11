@@ -10,7 +10,7 @@ For headless or scripted setup, every page has matching
 | Page | Configure |
 | --- | --- |
 | **Home** | Service status, push-to-talk key capture, and **Try it** without pasting |
-| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, Vercel models, and Gemini's Smart transcription |
+| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, Vercel models, and Google's Smart transcription (Gemini, or Vercel with a Google model) |
 | **Correction** | Enable/disable correction, choose engine (`pi`, Claude Code, Codex), pick a model and OpenAI speed tier, and run **Check correction** |
 | **Instructions** | Create, edit, and rename spoken or `--with` [instructions](instructions.md) and assign dedicated keys |
 | **Vocabulary** | Manage custom terms, phrase [replacements](vocabulary.md), and guided microphone training (**Teach**) |

@@ -80,9 +80,13 @@ BACKENDS = {
             "model": Field("Streaming model", "microsoft/mai-transcribe-2-streaming"),
             "chunk_ms": Field("Audio chunk milliseconds", 80, (80, 160)),
             "sample_rate": Field("Audio sample rate Hz", 16000, (16000, 24000)),
+            # Google's models only.
+            "mode": Field("Transcription (verbatim, smart)", "verbatim", ("verbatim", "smart")),
         },
         flush_timeout=60,
         capture_during_begin=True,
+        # Google's models take them as custom vocabulary; others ignore them.
+        term_hints=True,
         api_key_env="AI_GATEWAY_API_KEY",
         model_name="MAI-Transcribe-2-Streaming",
         provider="Vercel AI Gateway",
