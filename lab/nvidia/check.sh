@@ -76,15 +76,19 @@ run() { # PACKAGE MODEL DEVICE
   config=$(configure "$name" "$2" "$3")
   session_env
   python3 ~/nvml.py 200 >"$R/$name.nvml" &
-  local smi=$!
+  local smi=$! failed=0 status
   for wav in "$samples"/*.wav; do
     echo "== $(basename "$wav" .wav)"
     XDG_CONFIG_HOME=$config /usr/bin/env time -v "/etc/voxmasq-lab/$1/bin/voxmasq" demo --sample "$wav" \
       >"$R/$name.$(basename "$wav" .wav).txt" 2>"$R/$name.$(basename "$wav" .wav).err"
-    echo "exit $?"
+    status=$?
+    echo "exit $status"
+    [ "$status" -eq 0 ] || failed=$((failed + 1))
     cat "$R/$name.$(basename "$wav" .wav).txt"
   done
   kill "$smi"
+  # The step fails when any sample did, so steps.log shows it.
+  [ "$failed" -eq 0 ]
 }
 
 # The overlay on the card's session: a screenshot while a sample plays.
@@ -112,4 +116,4 @@ step run-vulkan-0.6b-cpu run vulkan 0.6b cpu
 step overlay-vulkan overlay vulkan
 step overlay-cuda overlay cuda
 step journal journalctl -b -p warning --no-pager
-echo done >>"$R/steps.log"
+echo "done" >>"$R/steps.log"
