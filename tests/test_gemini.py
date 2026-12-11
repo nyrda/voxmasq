@@ -159,9 +159,10 @@ async def test_vocabulary_reaches_gemini_as_custom_vocabulary(
     ],
     ids=["silence", "draft"],
 )
-async def test_a_turn_ended_without_a_transcript_finishes_at_once(
+async def test_a_turn_ended_without_a_transcript_waits_briefly_for_it(
     monkeypatch, backend, drafts, text
 ):
+    monkeypatch.setattr(gemini, "LATE_FINAL_SECONDS", 0.05)
     heard = []
 
     async def peer(ws):
@@ -181,6 +182,33 @@ async def test_a_turn_ended_without_a_transcript_finishes_at_once(
         finally:
             await backend.close()
     assert heard[-1] == Transcript(text, final=True)
+
+
+@pytest.mark.asyncio
+async def test_a_final_transcript_after_the_end_of_the_turn_is_used(monkeypatch, backend):
+    heard = []
+
+    async def peer(ws):
+        await session(ws)
+        await ws.send(json.dumps(interim("Send it to Mark")))
+        await turn_audio(ws)
+        # Google does not order the transcript with the turn's other messages.
+        await ws.send(json.dumps({"serverContent": {"generationComplete": True}}))
+        await ended(ws)
+        await asyncio.sleep(0.2)
+        await ws.send(
+            json.dumps({"serverContent": {"inputTranscription": {"text": "Send it to Martin."}}})
+        )
+        await ws.wait_closed()
+
+    async with serving(monkeypatch, peer):
+        try:
+            await backend.begin(heard.append)
+            await backend.send(bytes(1600 * 4))
+            await asyncio.wait_for(backend.finish(), 2)
+        finally:
+            await backend.close()
+    assert heard == [Transcript("Send it to Mark"), Transcript("Send it to Martin.", final=True)]
 
 
 SENTENCES = "Open the docs and run the tests. Then push the branch and open a pull request. "

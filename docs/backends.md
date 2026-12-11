@@ -249,7 +249,7 @@ Google's Gemini Transcribe Live 1 over the Gemini Live API
 - **Key notes:** The key is sent in a request header, never in the URL. Google
   closes the socket when it rejects a key or vocabulary list, or when a quota
   or spend cap is reached. Voxmasq identifies the cause from the close reason
-  without showing the raw text. A silent recording ends empty at once. When the
+  without showing the raw text. The final transcript ends the turn whenever it arrives, and a silent recording ends empty after a one-second wait for it. When the
   final transcript is much shorter than the draft (which Gemini can produce if
   a recording repeats itself), Voxmasq keeps the draft and logs that it did so.
   On the free tier, Google may use what you send to improve its products. On

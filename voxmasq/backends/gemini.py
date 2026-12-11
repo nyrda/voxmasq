@@ -26,6 +26,9 @@ MAX_TERMS = 1000
 # noise the draft heard as a word.
 TRUNCATED = 0.6
 DROPPED = 50
+# Google sends the final transcript independently of the turn's other messages, so
+# a turn that ended without one waits this long for it before keeping the draft.
+LATE_FINAL_SECONDS = 1.0
 # The handshake carries the key in a header, which websockets logs at DEBUG.
 LOG = logging.getLogger("voxmasq.gemini.websocket")
 LOG.setLevel(logging.INFO)
@@ -105,6 +108,8 @@ class Backend(WebSocketBackend):
     async def _handshake(self):
         self.draft = ""
         self.final = None
+        self.settled = False
+        self.late = None
         transcription = {}
         if self.vocabulary:
             transcription["customVocabulary"] = self.vocabulary
@@ -138,6 +143,8 @@ class Backend(WebSocketBackend):
         return self._reason(reason) or super()._disconnected(*what)
 
     def _handle(self, event, emit):
+        if self.settled:
+            return False
         content = event.get("serverContent")
         activity = event.get("voiceActivity")
         if content is None and activity is None:
@@ -154,13 +161,33 @@ class Backend(WebSocketBackend):
             if not self.finishing:
                 raise RuntimeError(f"{self.label} ended before recording stopped")
             self.final = self._text(final)
-        # generationComplete follows the transcript, and ACTIVITY_END follows both, or
-        # comes alone when the turn held no speech. Either one after stop ends the turn.
-        ended = isinstance(activity, dict) and activity.get("type") == "ACTIVITY_END"
-        if self.finishing and (content.get("generationComplete") or ended):
-            emit(Transcript(self._settled(), final=True))
+            # One recording is one turn, so its final transcript ends it.
+            self._settle(emit)
             return True
+        # generationComplete or ACTIVITY_END ends the turn, ACTIVITY_END alone when it
+        # held no speech. The transcript usually comes first but is not ordered with them.
+        ended = isinstance(activity, dict) and activity.get("type") == "ACTIVITY_END"
+        if self.finishing and (content.get("generationComplete") or ended) and not self.late:
+            self.late = asyncio.get_running_loop().call_later(
+                LATE_FINAL_SECONDS, self._without_final, emit
+            )
         return False
+
+    def _settle(self, emit):
+        self.settled = True
+        if self.late:
+            self.late.cancel()
+        emit(Transcript(self._settled(), final=True))
+
+    def _without_final(self, emit):
+        if not self.settled and not self.done.done():
+            self._settle(emit)
+            self.done.set_result(None)
+
+    async def cancel(self):
+        if getattr(self, "late", None):
+            self.late.cancel()
+        await super().cancel()
 
     def _text(self, value):
         text = value.get("text", "") if isinstance(value, dict) else None
