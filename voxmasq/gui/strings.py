@@ -168,6 +168,12 @@ PROVIDER_KEY_STEP = {
 }
 KEY_REGION = "Region"
 KEY_REGIONS = {"global": "Global", "eu": "Europe", "us": "United States"}
+KEY_SMART = "Smart Transcription"
+KEY_SMART_ABOUT = (
+    "Google cleans up the final text, removing fillers and applying spoken corrections. "
+    "Meant for live typing with correction off, since it also drops spoken instructions."
+)
+KEY_SMART_SAVED = "Smart transcription turned {state}"
 KEY_CHECK = "Check and Save"
 KEY_CHECKING = "Checking the key…"
 KEY_STORED = "{provider} key saved"

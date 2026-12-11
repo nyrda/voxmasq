@@ -233,8 +233,9 @@ Google's Gemini Transcribe Live 1 over the Gemini Live API
   warning, because Google refuses the whole session for more. See [recognition hints](vocabulary.md#recognition-hints).
 - **Languages:** 88 languages with automatic detection, including language
   switching within a recording.
-- **Smart mode:** `mode = "smart"` has Google clean up the final transcript
-  for live typing with correction off. It removes fillers and false starts,
+- **Smart mode:** `mode = "smart"`, or the **Smart Transcription** switch in
+  the Google key dialog, has Google clean up the final transcript for live
+  typing with correction off. It removes fillers and false starts,
   applies spoken self-corrections such as "no wait, Friday", and formats
   numbers and lists. The draft typed while you speak stays literal, and at stop
   Voxmasq backspaces to the first change and types the cleaned text. Caveat:

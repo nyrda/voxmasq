@@ -12,8 +12,9 @@
   settings app lists Google alongside the other providers, and
   [Gemini with a Google AI subscription](docs/google-setup.md) walks through
   paying for it with a Google AI subscription's monthly credit.
-  `mode = "smart"` opts into Google's Smart transcription, which cleans up
-  the final transcript for live typing with correction off.
+  `mode = "smart"`, or a switch in the settings app's Google key dialog, opts
+  into Google's Smart transcription, which cleans up the final transcript for
+  live typing with correction off.
 - The speech backend benchmark and its chart cover all seven active backends
   corrected with Sonnet 5.5, and show the seconds from stop to the final draft
   from Voxmasq's timeline.

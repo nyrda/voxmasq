@@ -10,7 +10,7 @@ For headless or scripted setup, every page has matching
 | Page | Configure |
 | --- | --- |
 | **Home** | Service status, push-to-talk key capture, and **Try it** without pasting |
-| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, and Vercel models |
+| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, Vercel models, and Gemini's Smart transcription |
 | **Correction** | Enable/disable correction, choose engine (`pi`, Claude Code, Codex), pick a model and OpenAI speed tier, and run **Check correction** |
 | **Instructions** | Create, edit, and rename spoken or `--with` [instructions](instructions.md) and assign dedicated keys |
 | **Vocabulary** | Manage custom terms, phrase [replacements](vocabulary.md), and guided microphone training (**Teach**) |
@@ -81,7 +81,7 @@ Leaving backend settings untouched keeps a loaded local model in memory.
 
 A few fine-tuning options live in `config.toml` or the CLI rather than the
 settings app: `idle_timeout_seconds`, CPU `threads`, and `chunk_ms` under
-`[backends.qwen-local]`, Gemini's `mode` under `[backends.gemini-api]`, `reasoning`, `command`, and `timeout_seconds` under
+`[backends.qwen-local]`, `reasoning`, `command`, and `timeout_seconds` under
 `[correction]`, `margin` under `[overlay]`, key timings (`paste_settle_ms`,
 `down_ms`, `pause_ms`, `ordered`, `session_socket`) under `[keymasq]`, and
 `output = "stdout"`.
