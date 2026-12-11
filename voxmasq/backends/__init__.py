@@ -107,6 +107,23 @@ BACKENDS = {
         provider="OpenAI",
         key_url="https://platform.openai.com/api-keys",
     ),
+    "gemini-api": BackendSpec(
+        "gemini-api",
+        "Gemini Transcribe Live 1 hosted by Google",
+        "voxmasq.backends.gemini",
+        {
+            "api_key_file": Field("API key", "", secret=True),
+            "chunk_ms": Field("Audio chunk milliseconds", 100, (80, 100, 160)),
+            "mode": Field("Transcription (verbatim, smart)", "verbatim", ("verbatim", "smart")),
+        },
+        flush_timeout=60,
+        capture_during_begin=True,
+        term_hints=True,
+        api_key_env="GEMINI_API_KEY",
+        model_name="Gemini Transcribe Live 1",
+        provider="Google",
+        key_url="https://aistudio.google.com/api-keys",
+    ),
     "qwen-local": BackendSpec(
         "qwen-local",
         "Qwen3-ASR 1.7B or 0.6B through llama.cpp on Vulkan, CUDA (qwen-cuda package), or the CPU",

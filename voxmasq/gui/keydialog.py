@@ -100,6 +100,13 @@ class KeyForm(Gtk.Box):
             current = config.options(backend)["region"] if config else spec.fields["region"].default
             self.region.set_selected(self.regions.index(current))
             rows.append(self.region)
+        # Gemini's Smart transcription, which matters only for live typing.
+        self.smart = None
+        if "mode" in spec.fields:
+            self.smart = Adw.SwitchRow(title=strings.KEY_SMART, subtitle=strings.KEY_SMART_ABOUT)
+            current = config.options(backend)["mode"] if config else spec.fields["mode"].default
+            self.smart.set_active(current == "smart")
+            rows.append(self.smart)
         self.append(rows)
         if spec.api_key_env and os.environ.get(spec.api_key_env):
             note = Gtk.Label(
@@ -116,9 +123,15 @@ class KeyForm(Gtk.Box):
         self.append(self.status)
 
     def changes(self):
-        if self.region is None:
-            return {}
-        return {"region": self.regions[self.region.get_selected()]}
+        changes = {}
+        if self.region is not None:
+            changes["region"] = self.regions[self.region.get_selected()]
+        if self.smart is not None:
+            changes["mode"] = self.mode()
+        return changes
+
+    def mode(self):
+        return "smart" if self.smart.get_active() else "verbatim"
 
     def key(self):
         return self.entry.get_text()
@@ -178,6 +191,8 @@ class KeyDialog(Adw.Dialog):
         self.form = KeyForm(backend, store.config)
         self.form.entry.connect("changed", lambda *_: self._update_save())
         self.form.entry.connect("entry-activated", lambda *_: self._save())
+        if self.form.smart is not None:
+            self.form.smart.connect("notify::active", lambda *_: self._smart_changed())
         box.append(self.form)
         scrolled = Gtk.ScrolledWindow(
             hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True
@@ -187,6 +202,19 @@ class KeyDialog(Adw.Dialog):
         self.set_child(view)
         self.set_focus(self.form.entry)
         self.connect("closed", self._closed)
+
+    def _smart_changed(self):
+        # With a key saved, the switch applies at once rather than with a new key.
+        if not self.store.keys.get(self.backend):
+            return
+        mode = self.form.mode()
+
+        async def run():
+            await self.store.change_backend(self.backend, mode=mode)
+            state = "on" if mode == "smart" else "off"
+            self.window.toast(strings.KEY_SMART_SAVED.format(state=state))
+
+        aio.spawn(run(), on_error=lambda error: self.window.toast(aio.message(error)))
 
     def _update_save(self):
         self.save.set_sensitive(self.task is None and bool(self.form.key().strip()))

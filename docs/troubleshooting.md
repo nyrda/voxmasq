@@ -159,4 +159,4 @@ draft.
 - **Invalid `vocabulary.toml`:** blocks dictation until fixed (`vocabulary list`
   and `vocabulary test TEXT`).
 - **Skipped hints:** `inworld-api` skips unsupported chars (`&`, `_`) and >100
-  hints, and `openai-api` skips `<` and `>`. Correction still uses every term.
+  hints, `openai-api` skips `<` and `>`, and `gemini-api` skips hints past 1000. Correction still uses every term.

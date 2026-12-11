@@ -123,7 +123,7 @@ DOWNLOAD = "Download"
 DOWNLOAD_RESUME = "Resume"
 CANCEL = "Cancel"
 RETRY = "Try Again"
-KEY_CHANGE = "Change Key"
+KEY_CHANGE = "Settings"
 KEY_REMOVE = "Remove Key"
 KEY_REMOVE_HEADING = "Remove the {provider} key?"
 KEY_REMOVE_BODY = "You can add it again later."
@@ -153,6 +153,7 @@ KEY_PASTE = "Paste it here. Voxmasq checks it with {provider} before saving."
 PROVIDER_HOSTING = {
     "voxtral-api": "Hosted by Mistral, globally or in the EU or US.",
     "openai-api": "Hosted by OpenAI.",
+    "gemini-api": "Hosted by Google.",
     "muse-api": "Hosted by Meta.",
     "inworld-api": "Hosted by Inworld.",
     "vercel-api": "Through Vercel AI Gateway, which passes your audio to the model’s maker.",
@@ -160,12 +161,19 @@ PROVIDER_HOSTING = {
 PROVIDER_KEY_STEP = {
     "voxtral-api": "Create an API key under API Keys",
     "openai-api": "Create a secret key on the API keys page",
+    "gemini-api": "Create an API key in Google AI Studio",
     "muse-api": "Create an API key",
     "inworld-api": "Create an API key with speech-to-text access, and copy its Basic (Base64) credentials",
     "vercel-api": "Create an API key under AI Gateway, API Keys",
 }
 KEY_REGION = "Region"
 KEY_REGIONS = {"global": "Global", "eu": "Europe", "us": "United States"}
+KEY_SMART = "Smart Transcription"
+KEY_SMART_ABOUT = (
+    "Google cleans up the final text, removing fillers and applying spoken corrections. "
+    "Meant for live typing with correction off, since it also drops spoken instructions."
+)
+KEY_SMART_SAVED = "Smart transcription turned {state}"
 KEY_CHECK = "Check and Save"
 KEY_CHECKING = "Checking the key…"
 KEY_STORED = "{provider} key saved"

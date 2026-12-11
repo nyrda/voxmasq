@@ -24,7 +24,7 @@ from .keydialog import KeyDialog
 from .picker import Item, Loaded, PickerDialog
 
 # The order providers are listed in.
-PROVIDERS = ("vercel-api", "openai-api", "muse-api", "inworld-api", "voxtral-api")
+PROVIDERS = ("vercel-api", "openai-api", "gemini-api", "muse-api", "inworld-api", "voxtral-api")
 # How much of the meter's last level stays for the next reading, 20 a second, so
 # it falls back smoothly.
 METER_DECAY = 0.8

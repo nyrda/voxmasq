@@ -39,6 +39,12 @@ chunk_ms = 80 # 160 also supported
 api_key_file = "~/.config/voxmasq/credentials/openai-api"
 chunk_ms = 80 # 160 also supported
 
+# Gemini Transcribe Live 1. Audio is 16 kHz, and vocabulary terms are custom vocabulary.
+[backends.gemini-api]
+api_key_file = "~/.config/voxmasq/credentials/gemini-api"
+chunk_ms = 100 # 80 and 160 also supported
+mode = "verbatim" # "smart" cleans up the final transcript for live typing with correction off
+
 [keymasq]
 insert = "paste" # with correction: copy, then press paste_shortcut; "type" types the text; "clipboard" only copies
 paste_shortcut = "shift+insert" # pastes in terminals and GUI apps; try "ctrl+v" or "ctrl+shift+v"

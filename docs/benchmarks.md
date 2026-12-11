@@ -7,40 +7,43 @@ every chart below.
 
 ## Speech backends
 
-Correction with **GPT-6.1 Terra** (the default) cuts overall word error rate
-across all six active backends from **6.7% to 2.3%** and lifts fully right
-dictations from **67% to 88%** (**2.1% WER / 89%** with GPT-6.2 Sol). Because
-correction closes most of the draft gap, pick a backend by local vs hosted,
-finalization wait, and budget rather than raw draft WER.
+Correction with **Sonnet 5.5** cuts the word error rate across all seven active
+backends from **6.2% to 2.4%** and lifts fully right dictations from **69% to
+88%**. Because correction closes most of the draft gap, pick a backend by local
+vs hosted, wait after stop, and budget rather than raw draft WER.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Speech backends: WER before and after GPT-6.1 Terra correction, fully right rate, terms spelled, latency after stop, and API price for all six active backends plus Qwen 0.6B CPU." src="images/correction-backends-light.svg">
+  <img alt="Speech backends: WER before and after Sonnet 5.5 correction, fully right rate, terms spelled, seconds from stop to the final draft, and API price for the seven active backends plus Qwen 0.6B CPU." src="images/correction-backends-light.svg">
 </picture>
 
-<details><summary>Full six-backend numbers (draft vs GPT-6.1 Terra vs GPT-6.2 Sol)</summary>
+<details><summary>Full numbers for the seven active backends</summary>
 
-All 91 recordings played at speaking pace with the benchmark vocabulary (zero
-errors across all 546 correction runs):
+All 91 recordings played at speaking pace with the benchmark vocabulary, with
+no correction errors. The times after stop come from Voxmasq's timeline over
+62 live dictations per backend with correction on, one at a time and taking
+turns between backends. The correction part, from final draft to corrected
+text, took about 0.66 s or about 1.0 s depending on the run, with the same
+prompt for every backend. GPT-6.1 Terra, the default correction model, was
+measured in November.
 
-| Backend | Draft WER (all / EN / DE) | Draft right | Terms spelled | After stop (med / p90) | Terra WER / right | 6.2 Sol WER / right |
-| --- | --- | ---: | ---: | --- | --- | --- |
-| `inworld-api` (hints) | 6.2 / 7.4 / 2.8% | 73% | 27 / 37 | 2.27 / 2.30 s | **1.5% / 93%** | **1.3% / 96%** |
-| `qwen-local` (1.7B GPU) | 6.1 / 7.2 / 3.1% | 70% | 30 / 37 | 0.14 / 0.25 s | **2.0% / 88%** | **1.9% / 89%** |
-| `vercel-api` (MAI-Transcribe-2) | 5.5 / 6.4 / 3.1% | 68% | 19 / 37 | 0.38 / 0.47 s | **2.0% / 90%** | **2.2% / 90%** |
-| `openai-api` (GPT Live) | 5.6 / 6.5 / 3.1% | 70% | 36 / 37 | 0.80 / 0.87 s | **2.6% / 87%** | **2.2% / 89%** |
-| `voxtral-api` (Realtime 3) | 6.4 / 7.7 / 2.8% | 66% | 35 / 37 | 2.14 / 2.61 s | **2.8% / 84%** | **2.4% / 82%** |
-| `muse-api` | 10.1 / 11.7 / 5.9% | 55% | 13 / 37 | 0.19 / 0.22 s | **3.0% / 87%** | **2.7% / 88%** |
-| **All six active backends** | **6.7%** | **67%** | — | — | **2.3% / 88%** | **2.1% / 89%** |
+| Backend | Draft WER (all / EN / DE) | Draft right | Terms spelled | Final draft (med / p90) | Corrected text (med / p90) | Sonnet 5.5 WER / right | Terra WER / right |
+| --- | --- | ---: | ---: | --- | --- | --- | --- |
+| `gemini-api` (Transcribe Live 1) | 3.5 / 4.3 / 1.4% | 81% | 32 / 37 | 0.14 / 0.19 s | 0.82 / 0.99 s | **2.4% / 89%** | — |
+| `qwen-local` (1.7B GPU) | 6.1 / 7.2 / 3.1% | 70% | 30 / 37 | 0.12 / 0.22 s | 0.82 / 1.07 s | **2.2% / 89%** | 2.0% / 88% |
+| `vercel-api` (MAI-Transcribe-2) | 5.5 / 6.4 / 3.1% | 68% | 19 / 37 | 0.42 / 0.56 s | 1.45 / 1.71 s | **1.9% / 91%** | 2.0% / 90% |
+| `openai-api` (GPT Live) | 5.6 / 6.5 / 3.1% | 70% | 36 / 37 | 0.87 / 0.92 s | 1.85 / 2.04 s | **2.0% / 88%** | 2.6% / 87% |
+| `inworld-api` (hints) | 6.2 / 7.4 / 2.8% | 72% | 27 / 37 | 2.23 / 2.28 s | 3.25 / 3.61 s | **1.7% / 93%** | 1.5% / 93% |
+| `muse-api` | 10.1 / 11.7 / 5.9% | 55% | 13 / 37 | 0.20 / 0.22 s | 0.88 / 1.04 s | **3.9% / 82%** | 3.0% / 87% |
+| `voxtral-api` (Realtime 3) | 6.3 / 7.7 / 2.8% | 66% | 35 / 37 | 1.32 / 1.39 s | 2.30 / 2.49 s | **2.4% / 85%** | 2.8% / 84% |
+| **All seven active backends** | **6.2%** | **69%** | — | — | — | **2.4% / 88%** | — |
 
-- **Inworld hints** cut its draft WER from 8.6% to 6.2% and propelled it to the
-  highest corrected accuracy of all backends, though closing its stream still
-  waits ~2.3 s.
-- **OpenAI GPT Live Transcribe** spelled 36 of 37 vocabulary terms right
-  (missing only `PipeWire`) and was the only backend equally accurate on clips
-  with and without custom terms (5.6% / 5.6%).
-- **Mistral Realtime 3** spelled 35 of 37 terms right with context bias (EU
-  endpoint returned identical transcripts at 1.75 s median), though its
+- **Gemini Transcribe Live 1** has the most accurate drafts, right before
+  correction in 81% of dictations, and German at 1.4% WER.
+- **Inworld hints** give it the highest corrected accuracy, though closing its
+  stream waits ~2.3 s.
+- **OpenAI GPT Live Transcribe** spelled 36 of 37 vocabulary terms right.
+- **Mistral Realtime 3** spelled 35 of 37 terms right with context bias, but its
   remaining errors are plausible real words (such as *"rewrites"* for
   *"revises"*) that a text-only correction model cannot spot.
 
@@ -257,6 +260,7 @@ even on minute-long dictations.
   shifts pass rate by ~0.2 points, so differences under ~3 points are within
   noise.
 - **Data files:**
+  [backends-2026-12-11.json](benchmarks/backends-2026-12-11.json),
   [results-2026-12-11.json](benchmarks/results-2026-12-11.json),
   [results-2026-12-10.json](benchmarks/results-2026-12-10.json),
   [results-2026-11-29.json](benchmarks/results-2026-11-29.json),

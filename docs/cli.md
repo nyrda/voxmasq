@@ -130,6 +130,7 @@ voxmasq output set --paste-shortcut ctrl+shift+v --overlay-position top
 | `inworld-api` | 16 kHz, `chunk_ms` (`80` or `160`), `api_key_file` (Basic/Base64 credential) | `INWORLD_API_KEY` |
 | `vercel-api` | `model` (`microsoft/mai-transcribe-2-streaming`), `sample_rate` (`16000`), `chunk_ms` (`80`), `api_key_file` | `AI_GATEWAY_API_KEY` |
 | `openai-api` | 24 kHz (`gpt-live-transcribe`), `chunk_ms` (`80` or `160`), `api_key_file` | `OPENAI_API_KEY` |
+| `gemini-api` | 16 kHz (`gemini-transcribe-live-1`), `chunk_ms` (`80`, `100`, or `160`), `mode` (`verbatim` or `smart`), `api_key_file` | `GEMINI_API_KEY` |
 
 Environment variables must be present in the daemon's environment to apply, so
 credential files are usually simpler under systemd. See

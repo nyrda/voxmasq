@@ -24,10 +24,10 @@ then `Correcting`, then `Pasted`.
   press Enter, or *"party chat, bin gleich da"* to translate and fire a game
   macro, while *"Send it to Anna."* stays plain text. Bind instructions to
   their own keys or apply them per app with `voxmasq start --with NAME`.
-- **Local Vulkan GPU or five streaming APIs.** Run Qwen3-ASR locally on AMD,
+- **Local Vulkan GPU or six streaming APIs.** Run Qwen3-ASR locally on AMD,
   Intel, or NVIDIA Vulkan (or 0.6B on the CPU), or connect Vercel
-  (MAI-Transcribe-2), OpenAI (GPT Live Transcribe), Inworld, Meta Muse, or
-  Mistral (with an EU endpoint).
+  (MAI-Transcribe-2), OpenAI (GPT Live Transcribe), Google (Gemini Transcribe
+  Live 1), Inworld, Meta Muse, or Mistral (with an EU endpoint).
 - **Real Wayland push-to-talk via Keymasq.** Built on
   [Keymasq](https://github.com/nyrda/keymasq) at the evdev layer, giving you
   press-and-release push-to-talk on any keyboard, mouse side button, or
@@ -141,16 +141,16 @@ after = "<enter>"
 
 ## Benchmarks
 
-91 technical English and German dictations across all six active speech
-backends and 20+ correction models. Correction cuts WER from **6.7% to 2.3%**
-and brings every active backend into a tight **1.5% to 3.0%** band. S-tier
+91 technical English and German dictations across all seven active speech
+backends and 20+ correction models. Correction cuts WER from **6.2% to 2.4%**
+and brings every active backend to between **1.7% and 3.9%**. S-tier
 correction models run in **0.3 to 1.2 seconds** after stop. See
 [benchmarks](docs/benchmarks.md) for full tables, streaming wait charts, and
 methodology.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
-  <img alt="Speech backends: WER before and after GPT-6.1 Terra correction, fully right rate, terms spelled, latency after stop, and API price for all six active backends plus Qwen 0.6B CPU." src="docs/images/correction-backends-light.svg">
+  <img alt="Speech backends: WER before and after Sonnet 5.5 correction, fully right rate, terms spelled, seconds from stop to the final draft, and API price for the seven active backends plus Qwen 0.6B CPU." src="docs/images/correction-backends-light.svg">
 </picture>
 
 <picture>

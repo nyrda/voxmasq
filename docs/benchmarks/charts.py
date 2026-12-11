@@ -17,6 +17,7 @@ QWEN06 = json.loads((HERE / "qwen-0.6b-2026-10-31.json").read_text())
 NOV29 = json.loads((HERE / "results-2026-11-29.json").read_text())
 DEC10 = json.loads((HERE / "results-2026-12-10.json").read_text())
 DEC11 = json.loads((HERE / "results-2026-12-11.json").read_text())
+BACKENDS = json.loads((HERE / "backends-2026-12-11.json").read_text())
 IMAGES = HERE.parent / "images"
 
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
@@ -105,77 +106,50 @@ def card_svg(width, height, title, body):
 
 
 def backends_chart():
-    by_name = {r["backend"]: r for r in NOV29["active_backends"]}
-    q06_cpu = QWEN06["variants"]["qwen-0.6b@cpu-avx2"]
-    q06_terms = [int(n) for n in q06_cpu["terms_spelled"].split("/")]
-    specs = [
-        ("qwen-local", "qwen-local (GPU)", "Qwen3-ASR 1.7B · Vulkan", "Local", by_name["qwen-local"]),
-        ("vercel-api", "vercel-api", "MAI-Transcribe-2", "$0.54 / hr", by_name["vercel-api"]),
-        ("openai-api", "openai-api", "GPT Live Transcribe", "$1.02 / hr", by_name["openai-api"]),
-        ("inworld-api", "inworld-api", "Inworld STT-1 · hints", "$0.10–0.15 / hr", by_name["inworld-api"]),
-        ("muse-api", "muse-api", "Muse Voice Transcribe", "$0.18 / hr", by_name["muse-api"]),
-        ("voxtral-api", "voxtral-api", "Realtime 3 · context bias", "$0.48 / hr", by_name["voxtral-api"]),
-        (
-            "qwen-cpu",
-            "qwen-local (CPU)",
-            "Qwen3-ASR 0.6B · 8 cores *",
-            "Local",
-            {
-                "draft_wer": q06_cpu["draft_wer_all_en_de"][0],
-                "corrected_wer": q06_cpu["corrected_wer"],
-                "draft_pass": q06_cpu["draft_fully_right"],
-                "corrected_pass": q06_cpu["corrected_fully_right"],
-                "terms_spelled": q06_terms,
-                "after_audio_median_seconds": q06_cpu["stop_latency_seconds_median"],
-            },
-        ),
-    ]
-
-    width, pad = 960, 24
-    # Column geometry
+    rows = BACKENDS["backends"]
+    width, pad = 1040, 24
     col_name = pad
-    col_wer = 242
+    col_wer = 250
     wer_w = 186
-    col_pass = 468
-    pass_w = 114
-    col_terms = 636
+    col_pass = 478
+    pass_w = 110
+    col_terms = 642
     terms_w = 46
-    col_wait = 736
-    wait_w = 50
+    col_wait = 742
+    wait_w = 110
     col_price = width - pad
 
     head_y = 122
     row_h = 44
     start_y = 136
-    footer_y = start_y + len(specs) * row_h + 26
+    footer_y = start_y + len(rows) * row_h + 26
     height = footer_y + 28
 
-    recordings = NOV29["active_backends_summary"]["recordings"]
+    summary = BACKENDS["summary"]
     parts = [
         txt(pad, 36, "Speech backends", 18, weight=700),
         txt(
             pad,
             57,
-            f"{recordings} English and German dictations, corrected with GPT-6.1 Terra (the default). "
-            "After correction, all six active backends land between 1.5% and 3.0% WER.",
+            f"{BACKENDS['recordings']} English and German dictations, corrected with "
+            f"{BACKENDS['correction_label']}. Correction cuts WER from "
+            f"{summary['draft_wer']:.1f}% to {summary['corrected_wer']:.1f}% across the active backends.",
             12,
             "muted",
         ),
-        # Legend row
         f'<circle cx="{pad + 5}" cy="80" r="4.5" fill="{{orange}}"/>',
-        txt(pad + 15, 84, "Uncorrected draft WER", 11.5, "muted"),
-        f'<circle cx="{pad + 162}" cy="80" r="4.5" fill="{{blue}}"/>',
-        txt(pad + 172, 84, "After correction", 11.5, "muted"),
-        f'<circle cx="{pad + 282}" cy="80" r="4.5" fill="{{green}}"/>',
-        txt(pad + 292, 84, "Dictations fully right (70–100% scale)", 11.5, "muted"),
-        rrect(pad + 510, 75, 11, 10, rx=2.5, fill="blue"),
-        txt(pad + 526, 84, "Ready after stop (median)", 11.5, "muted"),
-        # Column headers
+        txt(pad + 15, 84, "Draft WER", 11.5, "muted"),
+        f'<circle cx="{pad + 96}" cy="80" r="4.5" fill="{{blue}}"/>',
+        txt(pad + 106, 84, "Corrected WER", 11.5, "muted"),
+        f'<circle cx="{pad + 216}" cy="80" r="4.5" fill="{{green}}"/>',
+        txt(pad + 226, 84, "Dictations fully right (70–100% scale)", 11.5, "muted"),
+        rrect(pad + 450, 75, 11, 10, rx=2.5, fill="blue"),
+        txt(pad + 466, 84, "Final draft after stop (median)", 11.5, "muted"),
         txt(col_name, head_y, "Backend", 11.5, "muted", weight=600),
         txt(col_wer, head_y, "WER: draft → corrected", 11.5, "muted", weight=600),
         txt(col_pass, head_y, "Fully right", 11.5, "muted", weight=600),
         txt(col_terms, head_y, "Terms", 11.5, "muted", weight=600),
-        txt(col_wait, head_y, "After stop", 11.5, "muted", weight=600),
+        txt(col_wait, head_y, "Final draft after stop", 11.5, "muted", weight=600),
         txt(col_price, head_y, "API price", 11.5, "muted", anchor="end", weight=600),
         (
             f'<line x1="{pad}" y1="{start_y - 4}" x2="{width - pad}" y2="{start_y - 4}" '
@@ -183,41 +157,46 @@ def backends_chart():
         ),
     ]
 
+    bottom = start_y + len(rows) * row_h - 4
     wer_scale = wer_w / 12.0
-    # Subtle WER gridlines
     for tick in (0, 4, 8, 12):
         gx = col_wer + tick * wer_scale
         parts.append(
-            f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" '
-            f'y2="{start_y + len(specs) * row_h - 4}" stroke="{{grid}}" stroke-width="1"/>'
+            f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" y2="{bottom}" '
+            f'stroke="{{grid}}" stroke-width="1"/>'
         )
-        parts.append(txt(gx, start_y + len(specs) * row_h + 10, f"{tick}%", 10, "muted", "middle"))
-
-    # Subtle Fully right gridlines (70% to 100%)
+        parts.append(txt(gx, bottom + 14, f"{tick}%", 10, "muted", "middle"))
     pass_min, pass_max = 70.0, 100.0
     pass_scale = pass_w / (pass_max - pass_min)
     for tick in (70, 80, 90, 100):
         gx = col_pass + (tick - pass_min) * pass_scale
         parts.append(
-            f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" '
-            f'y2="{start_y + len(specs) * row_h - 4}" stroke="{{grid}}" stroke-width="1"/>'
+            f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" y2="{bottom}" '
+            f'stroke="{{grid}}" stroke-width="1"/>'
         )
-        parts.append(txt(gx, start_y + len(specs) * row_h + 10, f"{tick}%", 10, "muted", "middle"))
+        parts.append(txt(gx, bottom + 14, f"{tick}%", 10, "muted", "middle"))
+    wait_max = 2.5
+    for tick in (0, 1, 2):
+        gx = col_wait + tick / wait_max * wait_w
+        parts.append(
+            f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" y2="{bottom}" '
+            f'stroke="{{grid}}" stroke-width="1"/>'
+        )
+        parts.append(txt(gx, bottom + 14, f"{tick} s", 10, "muted", "middle"))
 
-    for i, (key, title, sub, price, row) in enumerate(specs):
+    for i, row in enumerate(rows):
         y0 = start_y + i * row_h
         cy = y0 + row_h / 2
+        local_cpu = row.get("separate", False)
         if i > 0:
-            stroke = "border" if key == "qwen-cpu" else "row_rule"
-            dash = ' stroke-dasharray="4 3"' if key == "qwen-cpu" else ""
+            stroke = "border" if local_cpu else "row_rule"
+            dash = ' stroke-dasharray="4 3"' if local_cpu else ""
             parts.append(
                 f'<line x1="{pad}" y1="{y0}" x2="{width - pad}" y2="{y0}" '
                 f'stroke="{{{stroke}}}" stroke-width="1"{dash}/>'
             )
-
-        # Name + model
-        parts.append(txt(col_name, cy - 3, title, 12.5, "ink", weight=600))
-        parts.append(txt(col_name, cy + 12, sub, 11, "muted"))
+        parts.append(txt(col_name, cy - 3, row["label"], 12.5, "ink", weight=600))
+        parts.append(txt(col_name, cy + 12, row["model"], 11, "muted"))
 
         # WER dumbbell
         dx = col_wer + row["draft_wer"] * wer_scale
@@ -234,14 +213,12 @@ def backends_chart():
             f'<circle cx="{cx_w:.1f}" cy="{cy:.1f}" r="5.5" fill="{{blue}}" '
             f'stroke="{{surface}}" stroke-width="1.5"/>'
         )
-        parts.append(
-            txt(dx + 8, cy + 4, f"{row['draft_wer']:.1f}%", 10.5, "muted", halo=True)
-        )
+        parts.append(txt(dx + 8, cy + 4, f"{row['draft_wer']:.1f}%", 10.5, "muted", halo=True))
         parts.append(
             txt(cx_w - 8, cy + 4, f"{row['corrected_wer']:.1f}%", 11, "ink", "end", 600, halo=True)
         )
 
-        # Fully right zoomed lollipop (70% to 100%)
+        # Fully right after correction
         pct = row["corrected_pass"]
         px = col_pass + max(pct - pass_min, 0.0) * pass_scale
         parts.append(
@@ -258,33 +235,23 @@ def backends_chart():
         )
         parts.append(txt(col_pass + pass_w + 10, cy + 4, f"{pct:.0f}%", 12, "ink", weight=600))
 
-        # Terms spelled mini bar
+        # Terms spelled
         bar_y = cy - 6
         hit, total = row["terms_spelled"]
         parts.append(rrect(col_terms, bar_y + 2, terms_w, 8, rx=2.5, fill="track"))
         parts.append(rrect(col_terms, bar_y + 2, terms_w * (hit / total), 8, rx=2.5, fill="green"))
         parts.append(txt(col_terms + terms_w + 6, cy + 4, f"{hit}/{total}", 11, "muted"))
 
-        # After-stop wait bar (0 to 2.5 s)
-        wait_s = row["after_audio_median_seconds"]
-        ww = min(wait_s / 2.5, 1.0) * wait_w
-        parts.append(rrect(col_wait, bar_y + 1, max(ww, 3), 10, rx=2.5, fill="blue"))
-        parts.append(txt(col_wait + wait_w + 6, cy + 4, f"{wait_s:.2f} s", 11.5, "ink"))
+        # After stop: the final draft
+        draft = row["final_draft_seconds"]
+        scale = wait_w / wait_max
+        parts.append(rrect(col_wait, bar_y + 1, max(min(draft, wait_max) * scale, 3), 10, rx=2.5, fill="blue"))
+        parts.append(txt(col_wait + wait_w + 8, cy + 4, f"{draft:.2f} s", 11.5, "ink"))
 
-        # Price (local runs use muted small gray, not highlighted)
-        price_size = 11 if price == "Local" else 11.5
-        parts.append(txt(col_price, cy + 4, price, price_size, "muted", "end", 400))
+        size = 11 if row["price"] == "Local" else 11.5
+        parts.append(txt(col_price, cy + 4, row["price"], size, "muted", "end", 400))
 
-    parts.append(
-        txt(
-            pad,
-            footer_y + 14,
-            "* qwen-local (CPU) 0.6B corrected with Sonnet 5.5 (Oct 31 run). "
-            "MAI-Transcribe-2 streaming is $0.54/hr promo through Dec 2026 via Vercel AI Gateway.",
-            10.5,
-            "muted",
-        )
-    )
+    parts.append(txt(pad, footer_y + 14, BACKENDS["footnote"], 10.5, "muted"))
     return width, height, "Speech backends: WER, accuracy, vocabulary, latency, and price", "".join(parts)
 
 

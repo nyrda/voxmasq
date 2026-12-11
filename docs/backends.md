@@ -3,30 +3,30 @@
 ## Which backend to use
 
 Every backend streams audio while you speak, so wait time after stop stays flat
-even on minute-long dictations. With **GPT-6.1 Terra** correction (the default),
-all six active backends land in a **1.5% to 3.0% WER** band (**1.3% to 2.7%**
-with GPT-6.2 Sol). Pick a backend by local vs hosted, finalization wait, and
-budget rather than raw draft accuracy. See [benchmarks](benchmarks.md#speech-backends)
-for full charts, hardware metrics, and why batch models are not shipped.
+even on minute-long dictations. With **Sonnet 5.5** correction, all seven
+active backends land between **1.7% and 3.9% WER**. Pick a backend by local vs
+hosted, wait after stop, and budget rather than raw draft accuracy. See
+[benchmarks](benchmarks.md#speech-backends) for the full numbers, hardware
+metrics, and why batch models are not shipped.
 
-| Tier | Backend | Runs | Draft WER | Corrected WER / right | Ready after stop | API price / hour | Best for |
+| Tier | Backend | Runs | Draft WER | Corrected WER / right | Final draft after stop | API price / hour | Best for |
 | --- | --- | --- | ---: | --- | ---: | --- | --- |
-| **S** | [`qwen-local`](#qwen-local) (1.7B GPU) | Local | 6.1% | 2.0% / 88% | 0.14 s | Local | Local GPU dictation |
-| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 2.0% / 90% | 0.38 s | $0.54 (promo) | Fast draft and high accuracy |
-| **S** | [`openai-api`](#openai-api) (GPT Live) | Hosted | 5.6% | 2.6% / 87% | 0.80 s | $1.02 (Pro credits) | Best custom term spelling (36/37) |
-| **A** | [`inworld-api`](#inworld-api) | Hosted | 6.2% | 1.5% / 93% | 2.27 s | $0.10–$0.15 | Best corrected accuracy at low cost |
-| **A** | [`muse-api`](#muse-api) | Hosted | 10.1% | 3.0% / 87% | 0.19 s | $0.18 | Fastest hosted finalization and cheap |
-| **A** | [`voxtral-api`](#voxtral-api) (Realtime 3) | Hosted | 6.4% | 2.8% / 84% | 2.14 s | $0.48 ($0.53 EU) | EU endpoint (`region = "eu"`) or live typing |
-| **B** | [`qwen-local`](#qwen-local) (0.6B CPU) | Local | 9.7% | 4.5% / 85% * | 0.74 s | Local | Local dictation without a GPU |
+| **S** | [`gemini-api`](#gemini-api) (Transcribe Live 1) | Hosted | 3.5% | 2.4% / 89% | 0.14 s | $0.38 (Google AI credits) | Most accurate draft, fast and cheap |
+| **S** | [`qwen-local`](#qwen-local) (1.7B GPU) | Local | 6.1% | 2.2% / 89% | 0.12 s | Local | Local GPU dictation |
+| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.42 s | $0.54 (promo) | Fast draft and high accuracy |
+| **S** | [`openai-api`](#openai-api) (GPT Live) | Hosted | 5.6% | 2.0% / 88% | 0.87 s | $1.02 (Pro credits) | Best custom term spelling (36/37) |
+| **A** | [`inworld-api`](#inworld-api) | Hosted | 6.2% | 1.7% / 93% | 2.23 s | $0.10–$0.15 | Best corrected accuracy at low cost |
+| **A** | [`muse-api`](#muse-api) | Hosted | 10.1% | 3.9% / 82% | 0.20 s | $0.18 | Fast hosted finalization and cheap |
+| **A** | [`voxtral-api`](#voxtral-api) (Realtime 3) | Hosted | 6.3% | 2.4% / 85% | 1.32 s | $0.48 ($0.53 EU) | EU endpoint (`region = "eu"`) or live typing |
+| **B** | [`qwen-local`](#qwen-local) (0.6B CPU) | Local | 9.7% | 4.5% / 85% | 0.51 s | Local | Local dictation without a GPU |
 
-\* 0.6B CPU was corrected with Sonnet 5.5 on an 8-core Ryzen 7 5800X3D. All
-other corrected figures use GPT-6.1 Terra across the 91-recording benchmark,
-with vocabulary hints enabled for `qwen-local`, `inworld-api`, `voxtral-api`,
-and `openai-api`.
+Corrected figures use Sonnet 5.5 across the 91-recording benchmark, with
+vocabulary hints for every backend that takes them. The 0.6B CPU row ran on an
+8-core Ryzen 7 5800X3D.
 
 ![Voxmasq settings app Transcription page showing microphone level, local Qwen3-ASR models, and hosted providers](images/settings-transcription.png)
 
-Every package includes all five hosted backends, while the API-only Nix package
+Every package includes all six hosted backends, while the API-only Nix package
 (`#api`) omits the local worker. Switching away from `qwen-local` releases the
 local worker and its GPU memory. Voxmasq sends no language hint to any hosted
 backend, relying on each provider's auto-detection. Prices reflect the linked
@@ -43,9 +43,9 @@ pages when written and may change.
   `0600` files under `~/.config/voxmasq/credentials/` (named
   `BACKEND-UNIQUE_ID`), never in `config.toml` or CLI arguments. Environment
   variables (`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`,
-  `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`) override their backend's file in the
+  `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) override their backend's file in the
   daemon environment.
-- **Vocabulary hints.** `voxtral-api`, `inworld-api`, and `openai-api` receive
+- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, and `gemini-api` receive
   your vocabulary terms and replacement targets with each recording.
 - **Correction pass.** Separate from the speech backend. When enabled (default),
   draft text, vocabulary terms/targets, and instruction phrases/prompts go to
@@ -215,3 +215,46 @@ OpenAI's GPT Live Transcribe in a Realtime transcription session over
   reported by error code. OpenAI does not train on API data by default and keeps
   abuse logs up to 30 days (ZDR requires approval, see
   [your data](https://developers.openai.com/api/docs/guides/your-data)).
+
+## gemini-api
+
+Google's Gemini Transcribe Live 1 over the Gemini Live API
+(`wss://generativelanguage.googleapis.com/ws/…BidiGenerateContent`,
+[live transcription guide](https://aistudio.google.com/docs/live-api/live-transcribe)).
+
+- **Model and audio:** `gemini-transcribe-live-1`, 16 kHz mono PCM16, 100 ms
+  chunks default (`chunk_ms` 80, 100, or 160). Google's speech detection is off.
+  Voxmasq marks the whole recording as one turn, so pauses do not split the
+  single revisable draft, and the final transcript arrives when the turn ends
+  at stop.
+- **Pricing:** About **$0.38/hour** ($0.0038/min of audio plus $0.0026/min of
+  text, [model page](https://aistudio.google.com/docs/models/gemini-transcribe-live-1)).
+  Google AI subscriptions include a monthly credit of $10 to $100 that pays
+  for it, see [Gemini with a Google AI subscription](google-setup.md).
+- **Vocabulary hints:** Sent as custom vocabulary, up to 1,000 terms. Beyond
+  that, the first 1,000 are used and the rest are skipped with a one-time
+  warning, because Google refuses the whole session for more. See [recognition hints](vocabulary.md#recognition-hints).
+- **Languages:** 88 languages with automatic detection, including language
+  switching within a recording.
+- **Smart mode:** `mode = "smart"`, or the **Smart Transcription** switch
+  under **Settings** in Google's ⋯ menu on the Transcription page, has Google
+  clean up the final transcript for live typing with correction off. It
+  removes fillers and false starts, applies spoken self-corrections such as
+  "no wait, Friday", and formats numbers and lists. The draft typed while you
+  speak stays literal, and at stop Voxmasq backspaces to the first change and
+  types the cleaned text. Caveat: Google treats spoken instructions such as
+  "send" or "type out" as edits and removes them, so leave the default
+  `"verbatim"` with correction on. On the benchmark, smart drafts corrected by
+  Sonnet 5.5 were fully right in 80% of dictations against 89% for verbatim.
+- **Setup:** Create a key in [Google AI Studio](https://aistudio.google.com/api-keys),
+  then run `voxmasq backend configure gemini-api` (env: `GEMINI_API_KEY`).
+  [Gemini with a Google AI subscription](google-setup.md) walks through
+  using the subscription's monthly credit, with a spend cap.
+- **Key notes:** The key is sent in a request header, never in the URL. Google
+  closes the socket when it rejects a key or vocabulary list, or when a quota
+  or spend cap is reached. Voxmasq identifies the cause from the close reason
+  without showing the raw text. The final transcript ends the turn whenever it arrives, and a silent recording ends empty after a one-second wait for it. When the
+  final transcript is much shorter than the draft (which Gemini can produce if
+  a recording repeats itself), Voxmasq keeps the draft and logs that it did so.
+  On the free tier, Google may use what you send to improve its products. On
+  the paid tier, it does not.

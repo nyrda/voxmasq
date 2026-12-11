@@ -10,7 +10,7 @@ For headless or scripted setup, every page has matching
 | Page | Configure |
 | --- | --- |
 | **Home** | Service status, push-to-talk key capture, and **Try it** without pasting |
-| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, and Vercel models |
+| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, Vercel models, and Gemini's Smart transcription |
 | **Correction** | Enable/disable correction, choose engine (`pi`, Claude Code, Codex), pick a model and OpenAI speed tier, and run **Check correction** |
 | **Instructions** | Create, edit, and rename spoken or `--with` [instructions](instructions.md) and assign dedicated keys |
 | **Vocabulary** | Manage custom terms, phrase [replacements](vocabulary.md), and guided microphone training (**Teach**) |
@@ -19,8 +19,8 @@ For headless or scripted setup, every page has matching
 Hosted provider keys are checked with the provider on save and stored in private
 `0600` files under `~/.config/voxmasq/credentials/`, never in `config.toml`.
 Environment variables (`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`,
-`AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`) override saved files when set in the
-daemon's environment.
+`AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) override saved files
+when set in the daemon's environment.
 
 ## Qwen models
 

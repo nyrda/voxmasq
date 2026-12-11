@@ -15,7 +15,9 @@ flowchart LR
     Controller --> Inworld[Inworld STT realtime API]
     Controller --> Vercel[Vercel AI Gateway streaming transcription]
     Controller --> OpenAI[OpenAI realtime transcription API]
+    Controller --> Gemini[Gemini Live API]
     OpenAI --> Draft
+    Gemini --> Draft
     Inworld --> Draft
     Vercel --> Draft
     Muse --> Draft
@@ -58,7 +60,7 @@ Each backend registers a descriptor (name, settings with defaults/choices,
 credential flag, 60 s recording cap, finalization deadline: 30 s local / 60 s
 hosted) and an adapter in `backends/__init__.py` (no external plugin loader).
 Built-in backends: `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`,
-`vercel-api`, and `openai-api`.
+`vercel-api`, `openai-api`, and `gemini-api`.
 
 | Method / property | Contract |
 | --- | --- |
@@ -80,8 +82,10 @@ encoding, and opening-audio buffering (up to 60 s in RAM, ~3.7 MiB at 16 kHz /
 ~5.5 MiB at 24 kHz) while keeping no idle connections. `voxtral-api` emits
 append-only deltas (16 kHz, 480 ms target delay, `context_bias` hints), while
 `qwen-local`, `muse-api` (24/16 kHz), `inworld-api` (16 kHz, max 100 hints),
-`vercel-api` (AI SDK streaming envelope, catalog-checked), and `openai-api`
-(24 kHz `gpt-live-transcribe`, `keywords` hints) emit revisable snapshots.
+`vercel-api` (AI SDK streaming envelope, catalog-checked), `openai-api`
+(24 kHz `gpt-live-transcribe`, `keywords` hints), and `gemini-api` (16 kHz
+`gemini-transcribe-live-1`, one manually marked turn, `customVocabulary`
+hints) emit revisable snapshots.
 
 ## Local inference and models
 
