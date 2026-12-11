@@ -20,6 +20,9 @@ BASIC = {
     name: entry for name, entry in load_files(DEFAULT_INSTRUCTIONS).items() if "prompt" not in entry
 }
 
+# What `timeline` reports after a corrected dictation, without a streamed first token.
+STEPS = ["audio_closed", "draft_final", "correction_sent", "correction_done", "delivered"]
+
 # Stand-ins for the pi, Claude Code, and Codex CLIs. Each speaks its tool's line
 # protocol, logs every received message, and answers drafts with the replies in
 # $PATCH, in order, repeating the last one.
@@ -30,16 +33,25 @@ FAKE = {
             log(message)
             reply = patch(message)
             print(json.dumps({"type": "response", "command": "prompt", "success": True}))
+            print(json.dumps({"type": "message_update",
+                  "assistantMessageEvent": {"type": "text_delta", "delta": reply}}))
+            usage = {"input": 100, "output": 20, "cacheRead": 900, "cacheWrite": 0}
             print(json.dumps({"type": "message_end", "message": {"role": "assistant",
-                  "content": [{"type": "text", "text": reply}]}}))
+                  "content": [{"type": "text", "text": reply}], "usage": usage}}))
             print(json.dumps({"type": "agent_settled"}), flush=True)
     """,
     "claude": """
         for line in sys.stdin:
             message = json.loads(line)["message"]["content"][0]["text"]
             log(message)
-            print(json.dumps({"type": "result", "is_error": False, "result": patch(message)}),
-                  flush=True)
+            reply = patch(message)
+            delta = {"type": "content_block_delta", "delta": {"type": "text_delta", "text": reply}}
+            print(json.dumps({"type": "stream_event", "event": delta}))
+            usage = {"input_tokens": 2, "cache_read_input_tokens": 900,
+                     "cache_creation_input_tokens": 98, "output_tokens": 20,
+                     "output_tokens_details": {"thinking_tokens": 5}}
+            print(json.dumps({"type": "result", "is_error": False, "result": reply,
+                  "usage": usage}), flush=True)
     """,
     # `codex app-server`; the default model offers the service tiers in $TIERS.
     "codex": """
@@ -74,6 +86,12 @@ FAKE = {
                 if "<draft" in text and os.environ.get("FAIL_TURN"):
                     turn.update(status="failed", error={"message": os.environ["FAIL_TURN"]})
                 else:
+                    ids = {"threadId": thread, "turnId": turn["id"]}
+                    send({"method": "item/agentMessage/delta", "params": {**ids, "delta": reply}})
+                    last = {"inputTokens": 1000, "cachedInputTokens": 900, "outputTokens": 20,
+                            "reasoningOutputTokens": 5}
+                    send({"method": "thread/tokenUsage/updated",
+                          "params": {**ids, "tokenUsage": {"last": last}}})
                     item = {"type": "agentMessage", "text": reply}
                     send({"method": "item/completed",
                           "params": {"threadId": thread, "turnId": turn["id"], "item": item}})
@@ -193,6 +211,12 @@ async def test_warm_session_corrects_final_draft(tmp_path, capsys, engine, name)
     assert out == "Restart the daemon via Keymasq.\n"
     assert states[-2:] == ["correcting", "draining"]
     assert result["correction_edits"] == 1
+    # Each engine's own token report, with reasoning where it counts it apart.
+    reasoning = {} if name == "pi" else {"reasoning": 5}
+    assert result["correction_tokens"] == {"input": 1000, "cached": 900, "output": 20, **reasoning}
+    timeline = result["timeline"]
+    assert list(timeline) == [*STEPS[:3], "first_token", *STEPS[3:]]
+    assert list(timeline.values()) == sorted(timeline.values())
     calls = engine.calls()
     # The warm-up turn goes out before the draft, in the same process.
     assert calls[0]["message"].startswith("Setup check")
@@ -380,6 +404,37 @@ async def test_finished_sentences_are_corrected_while_speaking(
     assert result["correction_chunks"] == len(drafts)
     assert result["correction_early_chunks"] == len(drafts) - 1
     assert printed == out
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "deltas, delay, waited_for, rest",
+    [
+        # A sentence sent while speaking is still being answered at stop.
+        (EARLY, "DELAY", "turn", "Last won."),
+        # Nothing was sent while speaking, and the warm-up is still running.
+        (
+            [*[""] * 12, "Batch won. ", "Still talking"],
+            "WARMUP_DELAY",
+            "warmup",
+            "Batch won. Still talking.",
+        ),
+    ],
+)
+async def test_wait_at_stop_is_measured(
+    tmp_path, capsys, engine, monkeypatch, deltas, delay, waited_for, rest
+):
+    command = engine("pi", WON)
+    # The replay outpaces this delay, so the turn or the warm-up still runs at stop.
+    monkeypatch.setenv(delay, "0.5")
+    _, result, _ = await dictate(
+        tmp_path, capsys, Backend(deltas, final="."), {"command": command}, seconds=4
+    )
+    assert result["correction_waited_for"] == waited_for
+    assert result["correction_rest_characters"] == len(rest)
+    timeline = result["timeline"]
+    # Most of the 0.5 s remains at stop, so the rest goes out that much later.
+    assert timeline["correction_sent"] - timeline["draft_final"] > 0.25
 
 
 @pytest.mark.asyncio

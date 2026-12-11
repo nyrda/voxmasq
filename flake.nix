@@ -250,8 +250,11 @@
                 cp -r ${./packaging/desktop} packaging/desktop
                 cp ${./native/llama.cpp/source.json} native/llama.cpp/source.json
                 cp ${./native/overlay/Cargo.toml} native/overlay/Cargo.toml
+                # The report reads the timing lines the daemon writes.
+                mkdir scripts
+                cp ${./scripts/latency.py} scripts/latency.py
                 chmod -R u+w voxmasq tests packaging native
-                ruff check voxmasq tests
+                ruff check voxmasq tests scripts
                 PYTHONPATH=$PWD pytest -q tests
                 touch $out
               '';

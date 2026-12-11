@@ -112,6 +112,94 @@ class Subscriber:
                 return
 
 
+def ms(seconds):
+    return f"{max(0, round(seconds * 1000))}ms"
+
+
+def asr_label(config, backend=None):
+    parts = []
+    options = config.options()
+    for key in ("model", "device", "region"):
+        value = options.get(key)
+        if value == "auto" and backend is not None:
+            value = getattr(backend, key, None)
+        if value and value != "auto":
+            parts.append(str(value))
+    return f"{config.backend}({','.join(parts)})" if parts else config.backend
+
+
+def corr_label(config, correction=True):
+    if not correction:
+        return "off"
+    settings = config.corrector()
+    if settings is None:
+        return "off"
+    parts = [settings["model"], settings["reasoning"]]
+    # pi_fast.ts requests a tier only from OpenAI providers.
+    provider = settings["model"].partition("/")[0]
+    openai = settings["engine"] == "codex" or (
+        settings["engine"] == "pi" and provider in {"openai", "openai-codex"}
+    )
+    if openai and settings["speed"] != "standard":
+        parts.append(settings["speed"])
+    return f"{settings['engine']}({','.join(parts)})"
+
+
+def format_tokens(counts):
+    if not counts:
+        return None
+    parts = [f"{counts['input']}in", f"{counts['cached']}c", f"{counts['output']}out"]
+    if (reasoning := counts.get("reasoning")) is not None:
+        parts.append(f"{reasoning}r")
+    return "/".join(parts)
+
+
+def timing(config, result, *, backend=None, correction=True):
+    """One completed dictation's models, per-step durations after stop, and context
+    as compact `key=value` pairs for the journal and `scripts/latency.py`."""
+    pairs = [
+        ("asr", asr_label(config, backend)),
+        ("corr", corr_label(config, correction=correction)),
+    ]
+    if (audio := result.get("audio_seconds")) is not None:
+        pairs.append(("audio", f"{audio:.2f}s"))
+    timeline = result.get("timeline") or {}
+    prev = 0.0
+    if "audio_closed" in timeline:
+        pairs.append(("close", ms(timeline["audio_closed"])))
+        prev = timeline["audio_closed"]
+    if "draft_final" in timeline:
+        pairs.append(("draft", ms(timeline["draft_final"] - prev)))
+        prev = timeline["draft_final"]
+    if "correction_done" in timeline:
+        if "correction_sent" in timeline:
+            pairs.append(("wait", ms(timeline["correction_sent"] - prev)))
+            if waited := result.get("correction_waited_for"):
+                pairs.append(("waited", waited))
+            if "first_token" in timeline:
+                pairs.append(("ttft", ms(timeline["first_token"] - timeline["correction_sent"])))
+                pairs.append(("gen", ms(timeline["correction_done"] - timeline["first_token"])))
+            else:
+                pairs.append(
+                    ("turn", ms(timeline["correction_done"] - timeline["correction_sent"]))
+                )
+        else:
+            pairs.append(("wait", ms(timeline["correction_done"] - prev)))
+            if waited := result.get("correction_waited_for"):
+                pairs.append(("waited", waited))
+        prev = timeline["correction_done"]
+    if "delivered" in timeline:
+        pairs.append(("deliver", ms(timeline["delivered"] - prev)))
+        pairs.append(("total", ms(timeline["delivered"])))
+    elif timeline:
+        pairs.append(("total", ms(max(timeline.values()))))
+    if (rest := result.get("correction_rest_characters")) is not None:
+        pairs.append(("rest", f"{rest}ch"))
+    if tok := format_tokens(result.get("correction_tokens")):
+        pairs.append(("tok", tok))
+    return "done " + " ".join(f"{k}={v}" for k, v in pairs)
+
+
 def providers(config, correction=True):
     """The dictation backend and correction engine, with their models, for the log."""
     text = f"dictation {config.backend}"
@@ -278,11 +366,6 @@ class Daemon:
                 self.notifications.show("Finishing…", ongoing=True)
             elif state == "error":
                 self.notifications.show(DICTATION_FAILED, error=True)
-        message = f"Voxmasq: {state}"
-        if state == "recording" and state != previous:
-            # Training recordings are never corrected.
-            message += f" with {providers(self.recording, correction=not self.training)}"
-        print(message, file=sys.stderr, flush=True)
         if state != previous:
             self.publish(
                 {
@@ -343,6 +426,8 @@ class Daemon:
             self.last_result = {"recording_id": self.recording_id, "status": "completed", **result}
             if result.get("correction_error"):
                 print(f"Voxmasq: correction skipped: {result['correction_error']}", file=sys.stderr)
+            summary = timing(config, result, backend=self.backend, correction=not self.training)
+            print(f"Voxmasq: {summary}", file=sys.stderr, flush=True)
             if self.indicator and sink is None:
                 if result.get("discarded"):
                     done = "Discarded"
@@ -654,6 +739,7 @@ class Daemon:
             print(f"Voxmasq: {providers(config)}", file=sys.stderr, flush=True)
             self.preparing = asyncio.create_task(self.prepare_correction(self.preparing))
             self.error = str(unavailable)
+            print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
             self.set_state("error")
             return
         try:
@@ -1109,6 +1195,7 @@ class Daemon:
                         self.set_state("idle")
                     except Exception as error:
                         self.error = str(error)
+                        print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
                         self.set_state("error")
                 while not self.shutdown.is_set():
                     await self.evict_idle_backend()
@@ -1117,6 +1204,7 @@ class Daemon:
                     process = getattr(self.backend, "process", None)
                     if self.state == "idle" and process and process.returncode is not None:
                         self.error = "Local worker exited; select the backend again to reload"
+                        print(f"Voxmasq: {self.error}", file=sys.stderr, flush=True)
                         self.set_state("error")
                     try:
                         await asyncio.wait_for(self.shutdown.wait(), 0.5)

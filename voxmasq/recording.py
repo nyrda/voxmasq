@@ -305,6 +305,9 @@ async def record(
 
     source = None
     first_chunk = None
+    # Monotonic times of each step after stop, in order, for the `timeline` metric.
+    marks = {}
+    stop_watch = None
 
     def capture(buffer_seconds=5):
         return frames(
@@ -334,6 +337,8 @@ async def record(
     try:
         if stop.is_set():
             raise asyncio.CancelledError
+        stop_watch = asyncio.create_task(stop.wait())
+        stop_watch.add_done_callback(lambda _: marks.setdefault("stop", time.monotonic()))
         if corrector:
             corrector.start()
         # Buffer at most one recording while loading a model or opening a session.
@@ -365,8 +370,12 @@ async def record(
                 await send(pcm)
         async for pcm in source:
             await send(pcm)
+        # Capture that ends on its own, at the length limit, stops here.
+        marks.setdefault("stop", time.monotonic())
+        marks["audio_closed"] = time.monotonic()
         state("flushing")
         metrics = await asyncio.wait_for(backend.finish(), spec.flush_timeout)
+        marks["draft_final"] = time.monotonic()
         if snapshot is None:
             tail = replacer.finish()
             draft += tail
@@ -386,6 +395,7 @@ async def record(
                 await output.play_after()
             else:
                 await output.drain()
+            marks["delivered"] = time.monotonic()
             if sink is None and not captured and config.output == "stdout":
                 print(flush=True)
             if on_final:
@@ -400,6 +410,10 @@ async def record(
             if text:
                 state("correcting")
                 text = await corrector.finish(current())
+                if rest := corrector.rest:
+                    marks["correction_sent"] = rest.sent
+                    marks["first_token"] = rest.first_token
+                marks["correction_done"] = time.monotonic()
                 text, chosen, heard = settle(corrector, text, settings, preset)
                 metrics.update(heard.pop("metrics"))
             delivery = output.describe(text, chosen) if on_final else None
@@ -407,6 +421,7 @@ async def record(
                 on_final({"text": text, "draft": draft_text, **heard, "delivery": delivery})
             state("draining")
             await output.deliver(text, chosen)
+            marks["delivered"] = time.monotonic()
             if output.inserted:
                 metrics["insert"] = output.inserted
             if output.warning:
@@ -430,10 +445,17 @@ async def record(
             "characters": output.chars,
             "text_events": events,
             "stop_reason": stop_reason,
+            "timeline": {
+                step: round(at - marks["stop"], 3)
+                for step, at in marks.items()
+                if step != "stop" and at is not None
+            },
             **metrics,
         }
     finally:
         stop.set()
+        if stop_watch:
+            stop_watch.cancel()
         if first_chunk:
             first_chunk.cancel()
             await asyncio.gather(first_chunk, return_exceptions=True)
