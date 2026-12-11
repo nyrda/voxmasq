@@ -204,6 +204,35 @@ async def test_google_models_get_vocabulary_and_one_turn(
 
 
 @pytest.mark.asyncio
+async def test_final_transcript_does_not_wait_for_the_socket_to_close(monkeypatch):
+    # The gateway answers the close handshake but holds the TCP connection open.
+    released = asyncio.Event()
+
+    async def session(ws):
+        await replay(ws, [])
+        await ws.send(json.dumps(finish("Hello.")))
+
+    heard = []
+    async with gateway(monkeypatch, session) as (backend, _):
+        await backend.begin(heard.append)
+        ws = backend.ws
+        close = ws.close
+
+        async def held():
+            await released.wait()
+            await close()
+
+        monkeypatch.setattr(ws, "close", held)
+        await backend.send(bytes(320))
+        try:
+            await asyncio.wait_for(backend.finish(), 1)
+        finally:
+            released.set()
+        assert heard == [Transcript("Hello.", final=True)]
+        await asyncio.wait_for(asyncio.gather(*vercel.CLOSING), 1)
+
+
+@pytest.mark.asyncio
 async def test_debug_logging_does_not_record_the_key(monkeypatch, caplog):
     async def session(ws):
         await replay(ws, [])

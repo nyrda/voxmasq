@@ -21,6 +21,10 @@
   and `mode = "smart"` opts into Smart transcription, as for `gemini-api`. The
   settings app shows the Smart Transcription switch for Vercel while a Google
   model is chosen, and picking either sets 16 kHz.
+- `vercel-api` delivers the final transcript about 0.2 seconds sooner. The
+  gateway keeps the connection open after closing a session, and Voxmasq
+  waited for it before taking the final transcript. The socket now closes in
+  the background.
 - The speech backend benchmark and its chart cover all seven active backends
   corrected with Sonnet 5.5, and show the seconds from stop to the final draft
   from Voxmasq's timeline.

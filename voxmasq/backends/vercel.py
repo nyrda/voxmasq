@@ -1,6 +1,7 @@
 """Streaming transcription through Vercel AI Gateway's experimental WebSocket envelope."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -34,6 +35,8 @@ FRAME_BYTES = 8192
 # A fixed level keeps this connection's handshake out of debug logs.
 LOG = logging.getLogger("voxmasq.vercel.websocket")
 LOG.setLevel(logging.INFO)
+# Sockets closing in the background, kept so their tasks are not collected early.
+CLOSING = set()
 # Error types are a fixed enum; their messages are never shown.
 ERRORS = {
     "authentication_error": "rejected the API key; check AI_GATEWAY_API_KEY or run "
@@ -79,6 +82,12 @@ def google(model):
     """Whether the gateway serves the model over Google's Live API, which takes the
     `google` provider options: custom vocabulary, Smart transcription, and one turn."""
     return model.startswith("google/")
+
+
+async def drop(ws):
+    """Close a socket, for a session that is over either way."""
+    with contextlib.suppress(Exception):
+        await ws.close()
 
 
 def join(prefix, text):
@@ -134,7 +143,7 @@ class Backend(WebSocketBackend):
                 open_timeout=30,
                 logger=LOG,
                 # The gateway answers the close handshake but leaves the TCP
-                # connection open, which would hold every finish for 10 seconds.
+                # connection open, so a close ends by dropping it after this.
                 close_timeout=0.2,
             )
         except InvalidStatus as error:
@@ -274,6 +283,19 @@ class Backend(WebSocketBackend):
 
     async def _end_audio(self):
         await self.ws.send(json.dumps({"type": "transcription-stream.audio-done"}))
+
+    async def cancel(self):
+        # The gateway holds the TCP connection open after the close handshake, so
+        # the socket closes in the background rather than holding the final
+        # transcript, or the next recording, for close_timeout.
+        ws, self.ws = self.ws, None
+        try:
+            await super().cancel()
+        finally:
+            if ws:
+                task = asyncio.create_task(drop(ws))
+                CLOSING.add(task)
+                task.add_done_callback(CLOSING.discard)
 
     async def finish(self):
         metrics = await super().finish()
