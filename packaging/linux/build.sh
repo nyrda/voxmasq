@@ -10,7 +10,8 @@ if [[ $1 == build ]]; then
     -DLLAMA_CPP_ARCHIVE="$PWD/llama.tar.gz" -DGGML_NATIVE=OFF -DGGML_VULKAN=ON
   cmake --build build/worker
   cargo build --manifest-path "$manifest" --release --frozen
-  python3 -m build --wheel --no-isolation
+  # Fedora finds python3 through /usr/sbin first, and the entry script would then require that path.
+  /usr/bin/python3 -m build --wheel --no-isolation
   exit
 fi
 
@@ -18,7 +19,7 @@ fi
 dest=$(realpath -m "${2:?missing package root}")
 DESTDIR="$dest" cmake --install build/worker --component worker
 install -Dm755 "$CARGO_TARGET_DIR/release/voxmasq-overlay" -t "$dest/usr/lib/voxmasq"
-python3 -m installer --no-compile-bytecode --prefix=/usr --destdir="$dest" dist/*.whl
+/usr/bin/python3 -m installer --no-compile-bytecode --prefix=/usr --destdir="$dest" dist/*.whl
 sed 's|@executable@|/usr/bin/voxmasq|' packaging/systemd/voxmasq.service \
   | install -Dm644 /dev/stdin "$dest/usr/lib/systemd/user/voxmasq.service"
 sed -i 's|^Exec=voxmasq |Exec=/usr/bin/voxmasq |' \
