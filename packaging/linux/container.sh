@@ -56,8 +56,13 @@ EOF
       zypper -n dist-upgrade --no-recommends
     else
       cache=$(mktemp -d)
-      zypper -n --pkg-cache-dir "$cache" --plus-repo https://download.opensuse.org/tumbleweed/repo/oss/ \
-        download python313-dbus_next
+      for _ in 1 2 3; do
+        if zypper -n --pkg-cache-dir "$cache" --plus-repo https://download.opensuse.org/tumbleweed/repo/oss/ \
+          download python313-dbus_next; then
+          break
+        fi
+        sleep 20
+      done
       dbus=("$cache"/*/noarch/python313-dbus_next-*.noarch.rpm)
       test "${#dbus[@]}" = 1
       rpm -K "${dbus[0]}" | grep -F 'signatures OK'
