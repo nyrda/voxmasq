@@ -46,8 +46,12 @@ then `Correcting`, then `Pasted`.
 ## Install
 
 Requires x86_64 Linux with PipeWire, Wayland, and
-[Keymasq](https://github.com/nyrda/keymasq). No package bundles speech weights:
-the first run downloads a local Qwen3-ASR model or saves an API key.
+[Keymasq](https://github.com/nyrda/keymasq). No package bundles speech weights.
+
+**Debian, Ubuntu, Fedora, Bazzite and openSUSE.** See the
+[native installation guide](docs/packages.md) for DEB and RPM packages.
+Your package manager installs Keymasq as a dependency. Voxmasq needs Python
+3.13 or newer and libadwaita 1.7 or newer. On older desktops, use the AppImage.
 
 **AppImage (any distribution, no root).** Download
 `Voxmasq-VERSION-x86_64.AppImage` from
@@ -68,15 +72,19 @@ adds a menu entry, sets up `voxmasq.service`, and checks signed updates daily
 
 ```sh
 yay -S voxmasq-bin   # or yay -S voxmasq
+sudo systemctl enable --now keymasqd
+systemctl --user enable --now keymasq-session
 ```
 
 Install your GPU's Vulkan driver (`vulkan-radeon`, `vulkan-intel`, or
 `nvidia-utils`) for local inference, and optionally `inter-font` for the
 overlay.
 
-**Nix.** Pick the package for your setup, then run `voxmasq service install`
-(or enable the NixOS / Home Manager module, see
-[NixOS and Home Manager](docs/cli.md#nixos-and-home-manager)):
+**NixOS.** [Enable Keymasq and Voxmasq together](docs/cli.md#nixos-and-home-manager).
+Home Manager can manage Voxmasq for just one user.
+
+**Nix profile.** With Keymasq already running, pick one package, then run
+`voxmasq service install`:
 
 ```sh
 nix profile add github:nyrda/voxmasq            # Vulkan GPU or CPU (qwen-local + APIs)
@@ -90,6 +98,10 @@ nix profile add github:nyrda/voxmasq#qwen-cuda  # NVIDIA CUDA, experimental
 `scripts/build-native.sh`.
 
 ## First run
+
+If you're new to Keymasq, open **Keymasq**, click **+**, choose your keyboard,
+mouse or controller, and save its layout. You don't need to remap anything.
+Voxmasq can only bind inputs registered in Keymasq.
 
 Open **Voxmasq** from your application menu or run `voxmasq gui`. The first run
 checks Keymasq, downloads a local model or verifies a provider key, lets you

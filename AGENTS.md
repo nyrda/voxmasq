@@ -3,7 +3,7 @@
 ## Project
 
 Voxmasq is a Linux streaming dictation app, shipped as an AppImage, packaged
-with Nix and for the AUR, or built from source with CMake, Cargo, and
+with Nix, AUR, DEB and RPM packages, or built from source with CMake, Cargo, and
 `python -m build`. It has a `voxmasq` CLI, a GTK 4 and libadwaita settings
 app run as `voxmasq gui` with a first run, and a `voxmasq.service` systemd
 user service running `voxmasq daemon`. The AppImage installs itself per user without root, from
@@ -158,13 +158,18 @@ for lifecycle and protocol details.
 - `.github/workflows/`: `check.yml` runs the Nix checks, `appimage.yml`
   builds and verifies the AppImage and attaches it to the release of a `v*` tag,
   and `aur.yml` builds the AUR packages and, on a `v*` tag, attaches their
-  release assets and publishes them to the AUR.
+  release assets and publishes them to the AUR. `native-packages.yml` builds
+  and tests DEB and RPM packages, signs tag releases and optionally submits
+  a source RPM to COPR.
 - `scripts/build-native.sh`: builds the worker and the overlay without Nix
   into a prefix, for `scripts/check-arch.sh` and the AppImage alike.
 - `packaging/aur/`: the AUR packages `voxmasq`, built from the tag's source,
   and `voxmasq-bin`, from the release's wheel and native tarball, with
   `aur.sh`, which builds, checks, and publishes them, and a README for
   maintainers.
+- `packaging/linux/`: shared offline build, container checks, signing and
+  repository integration instructions for `packaging/debian/` and
+  `packaging/rpm/`. See `docs/packages.md` for installation.
 - `scripts/check-arch.sh`: the build from source and its checks in an Arch
   container.
 - `scripts/docshots.py`: captures dark documentation screenshots of

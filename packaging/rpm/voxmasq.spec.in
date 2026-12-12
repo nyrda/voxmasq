@@ -1,0 +1,57 @@
+%global debug_package %{nil}
+%global _lto_cflags %{nil}
+%global __provides_exclude_from ^/usr/lib/voxmasq/.*$
+%global __requires_exclude ^lib(ggml[^.]*|llama|mtmd)\\.so.*
+
+Name: voxmasq
+Version: @VERSION@
+Release: 1%{?dist}
+Summary: Streaming dictation for Wayland desktops
+License: MIT AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND Unicode-3.0 AND Unlicense
+URL: https://github.com/nyrda/voxmasq
+Source0: %{name}-%{version}.tar.gz
+ExclusiveArch: x86_64
+
+BuildRequires: gcc-c++, cmake >= 3.28, patch, cargo >= 1.88, rust >= 1.88
+BuildRequires: vulkan-headers, /usr/bin/glslc
+Requires: keymasq >= 0.20.0
+Requires: python3 >= 3.13
+Requires: /usr/bin/pw-record, /usr/bin/notify-send, wl-clipboard, systemd
+Requires: libfontconfig.so.1()(64bit), libvulkan.so.1()(64bit)
+%if 0%{?suse_version}
+BuildRequires: ninja, vulkan-devel, spirv-headers
+BuildRequires: python3-build, python3-installer, python3-setuptools >= 77, python3-wheel
+Requires: typelib(Gtk) = 4.0, typelib(Adw) = 1, libadwaita-1-0 >= 1.7
+Requires: python3-gobject >= 3.50, python3-tomlkit, python3-websockets >= 13
+%else
+BuildRequires: ninja-build, vulkan-loader-devel, spirv-headers-devel
+Requires: gobject-introspection
+BuildRequires: python3-devel, python3-build, python3-installer, python3-setuptools >= 77, python3-wheel
+Requires: gtk4, libadwaita >= 1.7
+Requires: python3-gobject >= 3.50, python3-tomlkit, python3-websockets >= 13
+%endif
+
+%description
+Hold a key to dictate into the focused application through Keymasq.
+Includes the Qwen3-ASR Vulkan and CPU worker, GTK settings app,
+recording overlay and systemd user unit.
+
+%prep
+%setup -q
+
+%build
+export CMAKE_BUILD_PARALLEL_LEVEL=${CMAKE_BUILD_PARALLEL_LEVEL:-%{_smp_build_ncpus}}
+bash packaging/linux/build.sh build
+
+%install
+bash packaging/linux/build.sh install "%{buildroot}"
+
+%files
+/usr/bin/voxmasq
+/usr/lib/voxmasq
+/usr/lib/python3*/site-packages/voxmasq*
+/usr/lib/systemd/user/voxmasq.service
+/usr/share/applications/tools.keymasq.Voxmasq.desktop
+/usr/share/icons/hicolor/*/apps/tools.keymasq.Voxmasq*.svg
+/usr/share/metainfo/tools.keymasq.Voxmasq.metainfo.xml
+/usr/share/doc/voxmasq

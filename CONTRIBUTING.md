@@ -19,6 +19,8 @@ packaging/appimage/build-in-container.sh          # AppImage build and verificat
 Run Python and Rust tools through `nix develop -c`. For AUR changes, build both
 packages in an Arch container as documented in
 [packaging/aur/README.md](packaging/aur/README.md).
+For DEB and RPM builds, clean-container checks and release integration,
+see [packaging/linux/README.md](packaging/linux/README.md).
 
 ## Host and desktop checks
 

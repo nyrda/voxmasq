@@ -270,7 +270,8 @@ Every packaging method builds three parts: the Python wheel (`pyproject.toml`),
 `native/qwen` via CMake into `<prefix>/lib/voxmasq` (with `$ORIGIN` RUNPATH so
 bundled `libllama`/`libmtmd`/`libggml` never clash with system libraries), and
 `native/overlay` via `cargo build --release --locked` into
-`<prefix>/lib/voxmasq/voxmasq-overlay` alongside `InterVariable.ttf`.
+`<prefix>/lib/voxmasq/voxmasq-overlay`. Nix and the AppImage put
+`InterVariable.ttf` beside it. Distribution packages use fontconfig.
 `native/llama.cpp/source.json` pins the llama.cpp commit, archive SHA-256, and
 patches for both CMake and Nix (`LLAMA_CPP_ARCHIVE` / `LLAMA_CPP_SOURCE_DIR`).
 
@@ -286,7 +287,7 @@ patches for both CMake and Nix (`LLAMA_CPP_ARCHIVE` / `LLAMA_CPP_SOURCE_DIR`).
 
 - **Nix:** wraps binaries with store paths, `VK_ADD_DRIVER_FILES` (Mesa Vulkan),
   and bundled tools.
-- **AUR:** installs the wheel into system Python, worker/overlay into
+- **AUR, DEB and RPM:** install the wheel into system Python, worker/overlay into
   `/usr/lib/voxmasq`, and unit into `/usr/lib/systemd/user/voxmasq.service`.
 - **AppImage:** bundles runtime, tools, and GTK, sets `VOXMASQ_LAUNCHER` and the
   overrides above (`VOXMASQ_EXECUTABLE` points to `~/.local/bin/voxmasq`), and
