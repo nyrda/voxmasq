@@ -513,6 +513,12 @@ class Config:
                 f = fields[key]
                 if type(value) is not type(f.default) or (f.choices and value not in f.choices):
                     raise ValueError(f"Invalid value: backends.{name}.{key}")
+                if (
+                    key == "model"
+                    and BACKENDS[name].one_pass
+                    and (not value or any(c.isspace() for c in value))
+                ):
+                    raise ValueError(f"Expected a model ID in backends.{name}.model")
                 if type(value) is int and value < f.minimum:
                     raise ValueError(f"{key} must be at least {f.minimum}")
         check_table("keymasq", self.keymasq, KEYMASQ_FIELDS)

@@ -2,31 +2,34 @@
 
 ## Which backend to use
 
-Every backend streams audio while you speak, so wait time after stop stays flat
-even on minute-long dictations. With **Sonnet 5.5** correction, all seven
-active backends land between **1.7% and 3.9% WER**. Pick a backend by local vs
-hosted, wait after stop, and budget rather than raw draft accuracy. See
-[benchmarks](benchmarks.md#speech-backends) for the full numbers, hardware
-metrics, and why batch models are not shipped.
+Seven backends show a live draft. Two return the finished text in one pass
+with GPT-6.3 Astra by default. Compare [accuracy and wait after stop](benchmarks.md#speech-backends)
+alongside cost and where your audio goes.
 
-| Tier | Backend | Runs | Draft WER | Corrected WER / right | Final draft after stop | API price / hour | Best for |
+| Tier | Backend | Runs | Draft WER | Final WER / right | Draft / finished after stop | Price | Best for |
 | --- | --- | --- | ---: | --- | ---: | --- | --- |
-| **S** | [`gemini-api`](#gemini-api) (Transcribe Live 1) | Hosted | 3.5% | 2.4% / 89% | 0.14 s | $0.38 (Google AI credits) | Most accurate draft, fast and cheap |
-| **S** | [`qwen-local`](#qwen-local) (1.7B GPU) | Local | 6.1% | 2.2% / 89% | 0.12 s | Local | Local GPU dictation |
-| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.26 s | $0.54 (promo) | Fast draft and high accuracy |
-| **S** | [`openai-api`](#openai-api) (GPT Live) | Hosted | 5.6% | 2.0% / 88% | 0.87 s | $1.02 (Pro credits) | Best custom term spelling (36/37) |
-| **A** | [`inworld-api`](#inworld-api) | Hosted | 6.2% | 1.7% / 93% | 2.23 s | $0.10–$0.15 | Best corrected accuracy at low cost |
-| **A** | [`muse-api`](#muse-api) | Hosted | 10.1% | 3.9% / 82% | 0.20 s | $0.18 | Fast hosted finalization and cheap |
-| **A** | [`voxtral-api`](#voxtral-api) (Realtime 3) | Hosted | 6.3% | 2.4% / 85% | 1.32 s | $0.48 ($0.53 EU) | EU endpoint (`region = "eu"`) or live typing |
-| **B** | [`qwen-local`](#qwen-local) (0.6B CPU) | Local | 9.7% | 4.5% / 85% | 0.51 s | Local | Local dictation without a GPU |
+| **S** | [`gemini-api`](#gemini-api) (Transcribe Live 1) | Hosted | 3.5% | 2.4% / 89% | 0.14 / 0.82 s | $0.38/hr (Google AI credits) | Most accurate draft, fast and cheap |
+| **S** | [`qwen-local`](#qwen-local) (1.7B GPU) | Local | 6.1% | 2.2% / 89% | 0.12 / 0.82 s | Local | Local GPU dictation |
+| **S** | [`vercel-api`](#vercel-api) (MAI-Transcribe-2) | Hosted | 5.5% | 1.9% / 91% | 0.26 / 0.88 s | $0.54/hr (promo) | Fast draft and high accuracy |
+| **S** | [`openai-api`](#openai-api) (GPT Live) | Hosted | 5.6% | 2.0% / 88% | 0.87 / 1.85 s | $1.02/hr (Pro credits) | Best custom term spelling (36/37) |
+| **S** | [`openai-responses`](#openai-responses) (Astra Standard) | Hosted | — | 1.36% / 79 of 81 | — / 1.59 s | ~$6.40 per 1,000 | Lower API cost for one pass |
+| **S** | [`openai-responses`](#openai-responses) (Astra Fast) | Hosted | — | 1.04% / 79 of 81 | — / 1.30 s | ~$12.81 per 1,000 | Shortest one-pass wait |
+| **S** | [`openai-codex`](#openai-codex) (Astra Standard) | Hosted | — | 1.11% / 89 of 91 | — / 2.81 s | ChatGPT plan | One pass with your Codex login |
+| **S** | [`openai-codex`](#openai-codex) (Astra Fast) | Hosted | — | 1.20% / 87 of 91 | — / 2.68 s | ChatGPT plan | Shorter wait through Codex |
+| **A** | [`inworld-api`](#inworld-api) | Hosted | 6.2% | 1.7% / 93% | 2.23 / 3.25 s | $0.10–$0.15/hr | Best accuracy with Sonnet at low cost |
+| **A** | [`muse-api`](#muse-api) | Hosted | 10.1% | 3.9% / 82% | 0.20 / 0.88 s | $0.18/hr | Fast hosted finalization and cheap |
+| **A** | [`voxtral-api`](#voxtral-api) (Realtime 3) | Hosted | 6.3% | 2.4% / 85% | 1.32 / 2.30 s | $0.48/hr ($0.53 EU) | EU endpoint (`region = "eu"`) or live typing |
+| **B** | [`qwen-local`](#qwen-local) (0.6B CPU) | Local | 9.7% | 4.5% / 85% | 0.51 / 1.21 s | Local | Local dictation without a GPU |
 
-Corrected figures use Sonnet 5.5 across the 91-recording benchmark, with
-vocabulary hints for every backend that takes them. The 0.6B CPU row ran on an
-8-core Ryzen 7 5800X3D.
+Live drafts use Sonnet 5.5 on 91 recordings. The CPU ran on a Ryzen 7 5800X3D.
+Both one-pass backends default to Standard. Fast can use more of your ChatGPT
+allowance or double the API cost. Median waits come from earlier runs with WAV
+for Codex and prompt warmup for Responses (12 timed clips per speed).
+Responses estimates exclude warmup and cover 1,000 dictations.
 
 ![Voxmasq settings app Transcription page showing microphone level, local Qwen3-ASR models, and hosted providers](images/settings-transcription.png)
 
-Every package includes all six hosted backends, while the API-only Nix package
+Every package includes all eight hosted backends, while the API-only Nix package
 (`#api`) omits the local worker. Switching away from `qwen-local` releases the
 local worker and its GPU memory. Voxmasq sends no language hint to any hosted
 backend, relying on each provider's auto-detection. Prices reflect the linked
@@ -34,10 +37,10 @@ pages when written and may change.
 
 ## Privacy
 
-- **Local vs hosted audio.** `qwen-local` keeps all audio on your machine. Every
-  hosted backend streams microphone audio to its provider during dictation,
-  buffering opening audio while connecting. Voxmasq never saves audio to disk,
-  keeps no idle connection, and sends no idle silence. Live checks (such as
+- **Local vs hosted audio.** `qwen-local` keeps all audio on your machine.
+  `openai-codex` sends the whole recording through Codex at stop. Other
+  hosted backends stream audio during dictation, buffering opening audio while
+  connecting. Voxmasq keeps audio in memory. Live checks (such as
   `voxmasq demo --sample`) open real provider sessions and may bill.
 - **Credentials.** API keys are entered via hidden prompt and stored in private
   `0600` files under `~/.config/voxmasq/credentials/` (named
@@ -45,10 +48,12 @@ pages when written and may change.
   variables (`MISTRAL_API_KEY`, `META_API_KEY`, `INWORLD_API_KEY`,
   `AI_GATEWAY_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) override their backend's file in the
   daemon environment.
-- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, `gemini-api`, and
-  `vercel-api` with Google's models receive your vocabulary terms and replacement
+- **Vocabulary hints.** `voxtral-api`, `inworld-api`, `openai-api`, `gemini-api`, both
+  one-pass backends, and `vercel-api` with Google's models receive your vocabulary terms and replacement
   targets with each recording.
-- **Correction pass.** Separate from the speech backend. When enabled (default),
+- **Correction pass.** With one-pass dictation, OpenAI also receives the instruction names,
+  phrases and prompts when correction is on. Other backends use a separate
+  correction pass. When enabled (default),
   draft text, vocabulary terms/targets, and instruction phrases/prompts go to
   your correction provider through your own `pi`, Claude Code, or Codex login,
   even with `qwen-local` (no audio is sent). Set `enabled = false` under
@@ -201,6 +206,83 @@ envelope, may change without notice).
   MAI is marked zero data retention and no training in the catalog, though audio
   transits both Vercel and the model provider.
 
+## openai-codex
+
+Select **OpenAI via Codex** in Transcription or run `voxmasq backend set openai-codex`.
+This uses your ChatGPT plan through an installed Codex CLI with audio input.
+Run `codex login` with ChatGPT first. The login
+must be in Codex's file store so Voxmasq can start an isolated app server.
+For a CLI outside the service's PATH, use
+`voxmasq backend configure openai-codex --set command /absolute/path/to/codex`.
+
+Voxmasq opens a fresh ephemeral thread at key-down, checks the ChatGPT login
+again before sending audio and uses one turn at stop. It never switches
+to the API backend. Plan limits apply. The model receives spelling hints and,
+with correction enabled, your instruction phrases and prompts. The same
+delivery checks and correction switch as [openai-responses](#openai-responses) apply.
+
+Expand **Transcription → OpenAI via Codex → Model** to choose a model that
+Codex lists with audio input for your login. The default is GPT-6.3 Astra.
+**Speed** shows the choices for the selected model. Reopen the provider row
+to refresh the list. The CLI uses the same configured Codex executable and
+can list models and speeds without starting an inference turn.
+
+```sh
+voxmasq backend models openai-codex --json
+voxmasq backend configure openai-codex --set model gpt-6.3-astra
+```
+
+Standard is the default. Choose a speed under **Speed** or run
+`voxmasq backend configure openai-codex --set speed fast`. Fast and Ultrafast
+can use more of your ChatGPT allowance. When Codex offers Ultrafast for this
+model, you can select it or use `--set speed ultrafast`. If a saved tier is
+unavailable, Voxmasq falls back from Ultrafast to Fast to Standard without
+changing the preference. The API backend and text correction engine have
+separate speed settings.
+
+Voxmasq encodes speech in memory while you speak when the host has
+`ffmpeg` with libopus. Otherwise it sends an uncompressed WAV. There is no
+live draft. Upload time after stop depends on recording length and bandwidth.
+
+## openai-responses
+
+Choose **OpenAI Responses** in Transcription or run
+`voxmasq backend configure openai-responses` with an [OpenAI API key](https://platform.openai.com/api-keys)
+that has access to your model. The default is
+[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+Use **Model → Other model ID** or `voxmasq backend configure openai-responses --set model ID`
+for a compatible Responses model that accepts audio and returns text.
+The picker lists the default and your configured ID. Codex access is separate.
+After configuring it in the CLI, run `voxmasq backend set openai-responses` to select it.
+The key file is separate from GPT Live Transcribe's. Both accept `OPENAI_API_KEY`.
+
+Voxmasq opens a [Responses WebSocket](https://developers.openai.com/api/docs/guides/websocket-mode)
+when recording starts and uploads 16 kHz mono PCM16 audio
+into a temporary buffer. The overlay shows the waveform while you speak.
+After stop, one request produces the text and identifies spoken instructions.
+Voxmasq checks their configured phrases against the text before applying
+delivery controls. A failed request delivers nothing. There is no live draft
+to fall back to.
+
+With correction on, the model applies prompts, including `--with` and always-on
+modifiers. No separate correction engine runs for dictation. With correction
+off, the transcript arrives at stop and spoken instructions remain text.
+Text-only correction checks and vocabulary suggestions still use your configured
+engine. Audio and spelling hints go to OpenAI in both modes. Requests use
+`store=false`. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
+
+The default is Standard with low reasoning effort. Select Fast under
+**Transcription → OpenAI Responses → Speed** or run
+`voxmasq backend configure openai-responses --set speed fast` for priority processing.
+[API pricing](https://developers.openai.com/api/docs/pricing) is token-based.
+For GPT-6.3 Astra, Standard short-context input costs $8 per million tokens, including audio at
+20 billed tokens per second. Output costs $40 per million tokens. Fast costs
+twice as much. The prompt, including hints and instructions, is sent once at stop.
+See the [speech backend comparison](benchmarks.md#speech-backends) for measured
+latency and estimated per-dictation costs.
+Eligible subscribers can [claim API credits](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions)
+for a linked API organization.
+
 ## openai-api
 
 OpenAI's GPT Live Transcribe in a Realtime transcription session over
@@ -246,7 +328,7 @@ Google's Gemini Transcribe Live 1 over the Gemini Live API
 - **Languages:** 88 languages with automatic detection, including language
   switching within a recording.
 - **Smart mode:** `mode = "smart"`, or the **Smart Transcription** switch
-  under **Settings** in Google's ⋯ menu on the Transcription page, has Google
+  under **Transcription → Google**, has Google
   clean up the final transcript for live typing with correction off. It
   removes fillers and false starts, applies spoken self-corrections such as
   "no wait, Friday", and formats numbers and lists. The draft typed while you

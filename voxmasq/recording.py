@@ -19,13 +19,20 @@ def settle(corrector, text, settings, preset):
     Prompts already changed the text; what is left acts on delivery."""
     text, spoken = corrector.split(text)
     metrics = dict(corrector.metrics)
+    return settle_actions(
+        text, settings, preset, spoken, corrector.phrases, metrics, corrector.missed(spoken)
+    )
+
+
+def settle_actions(text, settings, preset, spoken, phrases, metrics, missed=False):
+    """Apply local delivery rules equally to separate and one-pass correction."""
     if spoken:
         metrics["instructions"] = spoken
     actions = settings["instructions"]
     chosen = [actions[name] for name in spoken if name in actions]
     # An instruction both chosen and spoken applies once, where it was said.
     preset = {n: e for n, e in preset.items() if n not in spoken}
-    if corrector.missed(spoken):
+    if missed:
         # A prompt that missed part of the text, such as half a translation,
         # must not reach the application; the text is only copied.
         chosen.append({"insert": "clipboard"})
@@ -38,8 +45,18 @@ def settle(corrector, text, settings, preset):
         chosen = [*preset.values(), *chosen]
     else:
         preset = {}
-    heard = {"spoken": corrector.phrases, "preset": list(preset), "metrics": metrics}
+    heard = {"spoken": phrases, "preset": list(preset), "metrics": metrics}
     return text, chosen, heard
+
+
+def settle_one_pass(text, settings, preset, reported):
+    """A model's list alone cannot trigger controls. Match the configured phrases too."""
+    catalog = {name: settings["instructions"][name] for name in reported}
+    phrases = []
+    text, spoken = instructions.resolve(text, catalog, heard=phrases)
+    if [name for name, _ in phrases] != reported:
+        raise RuntimeError("The reported instructions did not match the dictated words")
+    return settle_actions(text, settings, preset, spoken, phrases, {})
 
 
 def applied(catalog, chosen, heard):
@@ -252,12 +269,12 @@ async def record(
     snapshot = raw = None
     corrector = None
     settings = config.corrector() if sink is None else None
-    if settings:
+    if settings and not spec.one_pass:
         from .correction import Corrector
 
         corrector = Corrector(settings, terms=hints)
     # Without correction, text is typed while recording, as it is recognized.
-    live = corrector is None
+    live = settings is None
     if sink is not None:
         output = sink
     elif captured:
@@ -356,7 +373,11 @@ async def record(
             if loading:
                 indicator.loading(False)
         await output.open()
-        if spec.term_hints:
+        if spec.one_pass:
+            await backend.begin(
+                emit, terms=hints, catalog=settings["instructions"] if settings else None
+            )
+        elif spec.term_hints:
             await backend.begin(emit, terms=hints)
         else:
             await backend.begin(emit)
@@ -407,7 +428,10 @@ async def record(
             # Instructions chosen at start, and those that always apply, count as said
             # first, so spoken ones override them; an empty recording sends nothing.
             preset, chosen, heard = chosen or {}, [], {"spoken": [], "preset": []}
-            if text:
+            if spec.one_pass:
+                text, chosen, heard = settle_one_pass(text, settings, preset, backend.spoken)
+                metrics.update(heard.pop("metrics"))
+            elif text:
                 state("correcting")
                 text = await corrector.finish(current())
                 if rest := corrector.rest:

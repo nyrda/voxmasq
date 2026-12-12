@@ -5,15 +5,14 @@ shows, the app has the focus, and no dictation runs, so the user sees it hears
 them. The meter keeps its place while it rests, so nothing below it moves.
 Picking a local setup whose model is installed selects it at once; otherwise
 the model downloads first and the setup is selected when it is installed, as `voxmasq model use` does. Picking a provider without a key opens
-its setup. Every choice names its model, and providers link to their console
-and to their section in the docs.
+its setup. Expanding a provider shows its settings without selecting it.
 """
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
 
 from .. import doclinks, models
 from ..audio import levels, microphones
@@ -21,10 +20,19 @@ from ..backends import BACKENDS, vercel
 from ..locations import qwen_worker
 from . import aio, strings, widgets
 from .keydialog import KeyDialog
-from .picker import Item, Loaded, PickerDialog
+from .picker import Item, Loaded, PickerDialog, PickerRow
 
 # The order providers are listed in.
-PROVIDERS = ("vercel-api", "openai-api", "gemini-api", "muse-api", "inworld-api", "voxtral-api")
+PROVIDERS = (
+    "vercel-api",
+    "openai-api",
+    "openai-responses",
+    "openai-codex",
+    "gemini-api",
+    "muse-api",
+    "inworld-api",
+    "voxtral-api",
+)
 # How much of the meter's last level stays for the next reading, 20 a second, so
 # it falls back smoothly.
 METER_DECAY = 0.8
@@ -133,6 +141,8 @@ def microphone_shown(sources, current):
 def provider_subtitle(name, store):
     """The provider's model and whether it has a key."""
     model = store.model_name(name)
+    if name == "openai-codex":
+        return strings.CODEX_AUDIO.format(model=model)
     if store.keys.get(name):
         return strings.PROVIDER_KEY_SAVED.format(model=model)
     return strings.PROVIDER_NO_KEY.format(model=model)
@@ -190,6 +200,88 @@ class MicrophoneRow(Adw.PreferencesRow):
         self.meter.add_css_class("resting")
 
 
+class CodexSpeedRow(widgets.ToggleRow):
+    """Query the dictation executable when its settings become visible."""
+
+    def __init__(self, on_change, picker):
+        super().__init__(strings.PROVIDER_SPEED, {}, on_change, strings.CODEX_SPEED_LOADING)
+        self.picker = picker
+        self.picker.models = None
+        self.picker.set_sensitive(False)
+        self.model = None
+        self.command = self.saved = self.task = self.speeds = None
+        self.connect("map", lambda *_: self._load())
+        self.connect("unmap", lambda *_: self._stop())
+
+    def _stop(self):
+        if self.task:
+            self.task.cancel()
+            self.task = None
+
+    def _load(self):
+        if not self.command or not self.get_mapped():
+            return
+        from ..backends import openai_codex
+
+        self._stop()
+        self.speeds = None
+        self.picker.models = None
+        self.picker.set_sensitive(False)
+        self.set_options({})
+        self.set_subtitle(strings.CODEX_SPEED_LOADING)
+
+        async def run():
+            self.picker.models = await openai_codex.audio_models(self.command, self.model)
+            self.picker.set_sensitive(bool(self.picker.models))
+            self._show_speed()
+
+        def failed(error):
+            if self.task is task:
+                self.set_subtitle(strings.CODEX_SPEED_FAILED.format(error=aio.message(error)))
+
+        self.task = task = aio.spawn(run(), on_error=failed)
+
+    def update(self, options, narrow):
+        self.narrow = narrow
+        self.model = options["model"]
+        self.saved = options["speed"]
+        if self.command != options["command"]:
+            self.command = options["command"]
+            self._load()
+        self._show_speed()
+
+    def _show_speed(self):
+        if self.picker.models is None:
+            return
+        if not self.picker.models:
+            self.set_subtitle(strings.CODEX_MODEL_EMPTY)
+            return
+        model = self.picker.models.get(self.model)
+        if model is None:
+            self.speeds = None
+            self.set_options({})
+            self.set_subtitle(strings.CODEX_MODEL_MISSING)
+            return
+        if self.speeds != model["speeds"]:
+            self.speeds = model["speeds"]
+            self.set_options({key: strings.SPEEDS[key] for key in self.speeds})
+        # All three labels need a full line even with the sidebar expanded.
+        self.set_narrow(self.narrow or len(self.speeds) > 2)
+        if self.saved not in self.speeds:
+            fallback = "fast" if self.saved == "ultrafast" and "fast" in self.speeds else "standard"
+            self.set_value(None)
+            self.set_subtitle(
+                strings.CODEX_SPEED_FALLBACK.format(
+                    saved=strings.SPEEDS[self.saved], fallback=strings.SPEEDS[fallback]
+                )
+            )
+        else:
+            self.set_value(self.saved)
+            self.set_subtitle(
+                strings.CODEX_SPEED_USAGE if len(self.speeds) > 1 else strings.CODEX_SPEED_STANDARD
+            )
+
+
 class TranscriptionPage(Adw.PreferencesPage):
     def __init__(self, window, store):
         super().__init__()
@@ -234,32 +326,27 @@ class TranscriptionPage(Adw.PreferencesPage):
             (strings.PROVIDER_DOCS, doclinks.PRIVACY),
         )
         self.add(hosted)
-        self.providers = {}
-        for name in PROVIDERS:
-            row = self._row(BACKENDS[name].provider, lambda n=name: self._pick_provider(n))
-            row.action = Gtk.Box(spacing=6, valign=Gtk.Align.CENTER)
-            row.suffixes.append(row.action)
-            row.more = self._menu(name)
-            row.model = (
-                widgets.button(strings.PROVIDER_MODEL, self._open_vercel_models)
-                if name == "vercel-api"
-                else None
-            )
+        self.providers = {name: self._provider(name) for name in PROVIDERS}
+        self.current = None
+        for row in self.providers.values():
             hosted.add(row)
-            self.providers[name] = row
 
         self.connect("map", lambda *_: self._mapped())
         self.connect("unmap", lambda *_: self._unmapped())
         store.listen(self.update)
 
+    def _radio(self, on_pick):
+        radio = Gtk.CheckButton(valign=Gtk.Align.CENTER)
+        if self.group is None:
+            self.group = radio
+        else:
+            radio.set_group(self.group)
+        radio.connect("toggled", lambda button: button.get_active() and self._picked(on_pick))
+        return radio
+
     def _row(self, title, on_pick):
         row = Adw.ActionRow(title=widgets.escape(title))
-        row.radio = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-        if self.group is None:
-            self.group = row.radio
-        else:
-            row.radio.set_group(self.group)
-        row.radio.connect("toggled", lambda radio: radio.get_active() and self._picked(on_pick))
+        row.radio = self._radio(on_pick)
         row.add_prefix(row.radio)
         row.set_activatable_widget(row.radio)
         # Buttons wrap onto a second line on a narrow window.
@@ -274,37 +361,83 @@ class TranscriptionPage(Adw.PreferencesPage):
         row.shown = None
         return row
 
-    def _menu(self, name):
-        """The ⋯ button of a provider with a key: its console, its docs, and its key."""
+    def _provider(self, name):
+        """Opening a provider's settings is independent of choosing it for dictation."""
         spec = BACKENDS[name]
-        actions = Gio.SimpleActionGroup()
-        for action, callback in (
-            ("console", lambda: widgets.open_uri(self, spec.console)),
-            ("docs", lambda: widgets.open_uri(self, doclinks.url(*doclinks.backend(name)))),
-            ("change", lambda: self._ask_key(name, select=False)),
-            ("remove", lambda: self._remove_key(name)),
-        ):
-            item = Gio.SimpleAction(name=action)
-            item.connect("activate", lambda *_, c=callback: c())
-            actions.add_action(item)
-        menu = Gio.Menu()
-        links = Gio.Menu()
-        links.append(strings.PROVIDER_CONSOLE, "provider.console")
-        links.append(strings.PROVIDER_DOCS_LINK, "provider.docs")
-        menu.append_section(None, links)
-        key = Gio.Menu()
-        key.append(strings.KEY_CHANGE, "provider.change")
-        key.append(strings.KEY_REMOVE, "provider.remove")
-        menu.append_section(None, key)
-        button = Gtk.MenuButton(
-            icon_name="view-more-horizontal-symbolic", menu_model=menu, valign=Gtk.Align.CENTER
+        row = Adw.ExpanderRow(title=widgets.escape(spec.provider))
+        row.radio = self._radio(lambda: self._pick_provider(name))
+        row.add_prefix(row.radio)
+
+        row.options = {}
+
+        def save_option(field, value):
+            if self.store.config is not None:
+                save = self.store.change_backend(name, **{field: value})
+                aio.spawn(self._apply(save), on_error=self._failed)
+
+        def add_option(field, title, labels, subtitle=None):
+            def change(value):
+                save_option(field, value)
+
+            choices = {key: labels[key] for key in spec.fields[field].choices}
+            option = (
+                CodexSpeedRow(change, row.model)
+                if name == "openai-codex"
+                else widgets.ToggleRow(title, choices, change, subtitle)
+            )
+            row.options[field] = (option, choices)
+            row.add_row(option)
+
+        if name == "vercel-api":
+            row.model = PickerRow(strings.PROVIDER_MODEL, self._open_vercel_models)
+            row.add_row(row.model)
+        if spec.one_pass:
+            row.model = PickerRow(strings.PROVIDER_MODEL, lambda: self._open_audio_models(name))
+            row.add_row(row.model)
+            add_option("speed", strings.PROVIDER_SPEED, strings.SPEEDS, strings.RESPONSES_SPEED)
+        if "region" in spec.fields:
+            add_option("region", strings.KEY_REGION, strings.KEY_REGIONS)
+        if "mode" in spec.fields:
+            row.smart = widgets.switch_row(
+                strings.KEY_SMART,
+                lambda active: save_option("mode", "smart" if active else "verbatim"),
+                strings.KEY_SMART_ABOUT,
+            )
+            row.add_row(row.smart)
+
+        actions = Adw.WrapBox(
+            child_spacing=6,
+            line_spacing=6,
+            margin_start=12,
+            margin_end=12,
+            margin_top=8,
+            margin_bottom=8,
         )
-        button.add_css_class("flat")
-        label = strings.PROVIDER_MORE.format(provider=spec.provider)
-        button.set_tooltip_text(label)
-        button.update_property([Gtk.AccessibleProperty.LABEL], [label])
-        button.insert_action_group("provider", actions)
-        return button
+        if spec.api_key_env:
+            row.key = widgets.button(strings.KEY_ADD, lambda: self._ask_key(name, select=False))
+            actions.append(row.key)
+            row.remove_key = widgets.button(
+                strings.KEY_REMOVE, lambda: self._remove_key(name), style="flat"
+            )
+            row.remove_key.add_css_class("destructive-action")
+            actions.append(row.remove_key)
+            actions.append(
+                widgets.button(
+                    strings.PROVIDER_CONSOLE,
+                    lambda: widgets.open_uri(self, spec.console),
+                    link=True,
+                )
+            )
+        else:
+            actions.append(widgets.caption(strings.CODEX_UPLOAD))
+        url = doclinks.url(*doclinks.backend(name))
+        actions.append(
+            widgets.button(
+                strings.PROVIDER_DOCS_LINK, lambda: widgets.open_uri(self, url), link=True
+            )
+        )
+        row.add_row(Adw.PreferencesRow(child=actions, activatable=False, focusable=False))
+        return row
 
     def _picked(self, on_pick):
         if not self.updating:
@@ -329,7 +462,7 @@ class TranscriptionPage(Adw.PreferencesPage):
             return
         # A setup waiting for its download is no longer wanted.
         self.store.forget_pending()
-        if self.store.keys.get(name):
+        if not BACKENDS[name].api_key_env or self.store.keys.get(name):
             aio.spawn(self._apply(self.store.select_backend(name)), on_error=self._failed)
         else:
             self._ask_key(name, select=True)
@@ -405,6 +538,44 @@ class TranscriptionPage(Adw.PreferencesPage):
 
         dialog.connect("response", respond)
         dialog.present(self.window)
+
+    def _open_audio_models(self, name):
+        if self.store.config is None:
+            return
+        current = self.store.config.options(name)["model"]
+        provider = BACKENDS[name].provider
+        other = note = None
+        if name == "openai-codex":
+            found = self.providers[name].model.models
+            note = strings.CODEX_MODEL_HINT
+        else:
+            from ..backends import openai_responses
+
+            found = openai_responses.audio_models(current)
+            other = (strings.MODEL_OTHER, strings.RESPONSES_MODEL_HINT)
+
+        async def load():
+            return Loaded(
+                [
+                    Item(key, entry["name"], key if entry["name"] != key else "")
+                    for key, entry in found.items()
+                ],
+                note,
+            )
+
+        def pick(model):
+            change = self.store.change_backend(name, model=model)
+            aio.spawn(self._apply(change), on_error=self._failed)
+
+        PickerDialog(
+            strings.OPENAI_MODEL_TITLE.format(provider=provider),
+            fixed=[],
+            load=load,
+            current=current,
+            on_pick=pick,
+            loading=strings.MODEL_LOADING.format(engine=provider),
+            other=other,
+        ).present(self.window)
 
     # Vercel AI Gateway's model
 
@@ -608,21 +779,38 @@ class TranscriptionPage(Adw.PreferencesPage):
                     row.action.append(remove)
         for name, row in self.providers.items():
             row.radio.set_active(current == name)
-            row.set_subtitle(widgets.escape(provider_subtitle(name, store)))
-            has_key = store.keys.get(name, False)
-            if row.shown != has_key:
-                row.shown = has_key
-                widgets.clear(row.action)
-                if has_key:
-                    if row.model is not None:
-                        row.action.append(row.model)
-                    row.action.append(row.more)
-                else:
-                    row.action.append(
-                        widgets.button(
-                            strings.PROVIDER_SET_UP,
-                            lambda n=name: self._pick_provider(n),
-                        )
+            if current == name and current != self.current:
+                row.set_expanded(True)
+            spec = BACKENDS[name]
+            model = store.model_name(name)
+            label = strings.PROVIDER_USE.format(model=model, provider=spec.provider)
+            row.radio.update_property([Gtk.AccessibleProperty.LABEL], [label])
+            if spec.api_key_env:
+                has_key = store.keys.get(name, False)
+                row.key.set_label(strings.KEY_CHANGE if has_key else strings.KEY_ADD)
+                row.remove_key.set_visible(has_key)
+            if "model" in spec.fields:
+                row.model.show(model)
+            subtitle = (
+                strings.CODEX_PLAN.format(model=model)
+                if name == "openai-codex"
+                else provider_subtitle(name, store)
+            )
+            if store.config is not None:
+                options = store.config.options(name)
+                if "mode" in spec.fields:
+                    row.smart.set_visible(name != "vercel-api" or vercel.google(options["model"]))
+                    row.smart.set_value(options["mode"] == "smart")
+                for field, (option, labels) in row.options.items():
+                    if isinstance(option, CodexSpeedRow):
+                        option.update(options, self.window.narrow)
+                    else:
+                        option.set_narrow(self.window.narrow)
+                        option.set_value(options[field])
+                    subtitle = strings.PROVIDER_OPTION.format(
+                        detail=subtitle, value=labels[options[field]]
                     )
+            row.set_subtitle(widgets.escape(subtitle))
+        self.current = current
         if store.config is not None:
             self.microphone.show(*microphone_shown(self.sources, store.config.microphone))

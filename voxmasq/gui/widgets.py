@@ -284,12 +284,22 @@ class ToggleRow(Adw.PreferencesRow):
         self.box.append(labels)
         self.group = Adw.ToggleGroup(valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
         self.group.add_css_class("round")
-        for value, label in options.items():
-            # A toggle's name cannot be empty; the empty value stands for "default".
-            self.group.add(Adw.Toggle(name=value or "-", label=label))
+        self.set_options(options)
         self.group.connect("notify::active-name", self._changed)
         self.box.append(self.group)
         self.set_child(self.box)
+
+    def set_options(self, options):
+        """Replace the choices without saving the first one as a user selection."""
+        self.updating = True
+        try:
+            self.group.remove_all()
+            for value, label in options.items():
+                # A toggle's name cannot be empty; the empty value stands for "default".
+                self.group.add(Adw.Toggle(name=value or "-", label=label))
+            self.group.set_visible(bool(options))
+        finally:
+            self.updating = False
 
     def set_subtitle(self, text):
         self.subtitle.set_label(text or "")
@@ -310,7 +320,10 @@ class ToggleRow(Adw.PreferencesRow):
     def set_value(self, value):
         self.updating = True
         try:
-            self.group.set_active_name(value or "-")
+            if value is None:
+                self.group.set_active(Gtk.INVALID_LIST_POSITION)
+            else:
+                self.group.set_active_name(value or "-")
         finally:
             self.updating = False
 

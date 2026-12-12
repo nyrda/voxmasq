@@ -348,7 +348,11 @@ def _serve(sock_path: Path, mode: str) -> int:
             "default": True,
         }
     ]
-    transcription_mod.microphones = lambda: fixture_mics
+
+    async def _fake_microphones():
+        return fixture_mics
+
+    transcription_mod.microphones = _fake_microphones
     transcription_mod.qwen_worker = lambda: Path("/usr/lib/voxmasq/qwen-live-worker")
     locations.qwen_worker = lambda: Path("/usr/lib/voxmasq/qwen-live-worker")
 

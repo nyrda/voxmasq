@@ -486,6 +486,18 @@ CODEX_TIERS = {
 }
 
 
+def codex_tiers(model):
+    """Use Codex's service IDs, falling back to speed names on older servers."""
+    tiers = model.get("serviceTiers")
+    if tiers is not None:
+        return tiers
+    return [
+        {"id": CODEX_TIERS[speed][0][0]}
+        for speed in model.get("additionalSpeedTiers") or []
+        if CODEX_TIERS.get(speed)
+    ]
+
+
 def codex_home():
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
@@ -536,8 +548,16 @@ def codex_argv(command, catalog, home):
 
 def codex_catalog(model):
     """Write the model's cached catalog entry without agent tools; None if not cached."""
+    if model is None:
+        return None
     try:
-        with (codex_home() / "models_cache.json").open() as source:
+        # A settings lookup runs in the isolated home. Its catalog may include
+        # new service tiers that the user's regular CLI hasn't seen yet.
+        caches = [
+            home / "models_cache.json" for home in (codex_home(), runtime_dir() / "codex-home")
+        ]
+        latest = max((p for p in caches if p.is_file()), key=lambda p: p.stat().st_mtime_ns)
+        with latest.open() as source:
             models = json.load(source)["models"]
         entry = next(m for m in models if m.get("slug") == model)
         path = runtime_dir() / "codex-models.json"
@@ -587,7 +607,7 @@ class CodexServer:
         self.models = await self.list_models()
         for model in self.models:
             if self.key[1] in (model.get("model"), model.get("id")):
-                self.tiers = model.get("serviceTiers") or []
+                self.tiers = codex_tiers(model)
 
     async def list_models(self):
         """Every model `model/list` reports, hidden ones included, page by page."""
@@ -741,8 +761,9 @@ class CodexSession(Session):
         self.tier = None
         self.events = asyncio.Queue()
 
-    async def start(self):
-        server = await codex_server(self.settings["command"], self.settings["model"])
+    async def start(self, *, server=None):
+        if server is None:
+            server = await codex_server(self.settings["command"], self.settings["model"])
         server.active += 1
         server.served += 1
         self.server = server
@@ -766,10 +787,16 @@ class CodexSession(Session):
             await self.ask(WARMUP)
 
     async def ask(self, text):
+        return await self._turn({"type": "text", "text": text, "text_elements": []})
+
+    async def ask_audio(self, url):
+        return await self._turn({"type": "audio", "url": url})
+
+    async def _turn(self, item):
         self.first_token = self.usage = None
         params = {
             "threadId": self.thread,
-            "input": [{"type": "text", "text": text, "text_elements": []}],
+            "input": [item],
             "effort": self.settings["reasoning"],
         }
         result = await self.server.request("turn/start", params)

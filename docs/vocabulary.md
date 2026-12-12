@@ -155,3 +155,4 @@ support them (`muse-api` takes no hints, and `vercel-api` only with Google's mod
 | `openai-api` | Keywords | No documented count limit. Hints containing `<` or `>` are skipped and logged once because OpenAI rejects the session for them |
 | `gemini-api` | Custom vocabulary (`customVocabulary`) | Max **1000** hints. Overflow past 1000 is skipped and logged once because Google rejects the session for more |
 | `vercel-api` | Custom vocabulary (`providerOptions.google.customVocabulary`), Google's models only | Same as `gemini-api`. Other models get no hints |
+| [`openai-responses`](backends.md#openai-responses) and [`openai-codex`](backends.md#openai-codex) | Spelling hints in the dictation prompt | Duplicate hints are removed. Hints count toward usage even with correction off. |

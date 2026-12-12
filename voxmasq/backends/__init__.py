@@ -44,6 +44,8 @@ class BackendSpec:
     provider: str = ""
     key_url: str = ""
     console_url: str = ""
+    # The backend can apply the recording's instructions in the audio request.
+    one_pass: bool = False
 
     @property
     def console(self):
@@ -52,6 +54,8 @@ class BackendSpec:
     def create(self, config):
         return import_module(self.module).Backend(config.options(self.name))
 
+
+OPENAI_AUDIO_MODEL = Field("Audio model ID", "gpt-6.3-astra")
 
 BACKENDS = {
     "inworld-api": BackendSpec(
@@ -110,6 +114,40 @@ BACKENDS = {
         model_name="GPT Live Transcribe",
         provider="OpenAI",
         key_url="https://platform.openai.com/api-keys",
+    ),
+    "openai-responses": BackendSpec(
+        "openai-responses",
+        "OpenAI Responses API with one-pass correction at stop",
+        "voxmasq.backends.openai_responses",
+        {
+            "model": OPENAI_AUDIO_MODEL,
+            "api_key_file": Field("API key", "", secret=True),
+            "speed": Field("Service tier", "standard", ("standard", "fast")),
+        },
+        flush_timeout=60,
+        capture_during_begin=True,
+        term_hints=True,
+        api_key_env="OPENAI_API_KEY",
+        model_name="GPT-6.3 Astra",
+        provider="OpenAI Responses",
+        key_url="https://platform.openai.com/api-keys",
+        one_pass=True,
+    ),
+    "openai-codex": BackendSpec(
+        "openai-codex",
+        "OpenAI via Codex's ChatGPT login, one audio turn at stop",
+        "voxmasq.backends.openai_codex",
+        {
+            "model": OPENAI_AUDIO_MODEL,
+            "command": Field("Codex executable", "codex"),
+            "speed": Field("Service tier", "standard", ("standard", "fast", "ultrafast")),
+        },
+        flush_timeout=60,
+        capture_during_begin=True,
+        term_hints=True,
+        model_name="GPT-6.3 Astra",
+        provider="OpenAI via Codex",
+        one_pass=True,
     ),
     "gemini-api": BackendSpec(
         "gemini-api",

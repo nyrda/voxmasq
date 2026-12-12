@@ -243,6 +243,23 @@ async def test_pi_sessions_share_a_session_id_and_load_the_priority_extension(
     assert first[first.index("--session-id") + 1] == second[second.index("--session-id") + 1]
 
 
+def test_codex_catalog_uses_the_newer_lookup_from_settings(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    isolated = correction.runtime_dir() / "codex-home"
+    model = "gpt-6.3-astra"
+    for folder, tier in [(home, "priority"), (isolated, "ultrafast")]:
+        folder.mkdir(parents=True)
+        entry = {"slug": model, "service_tiers": [{"id": tier}]}
+        (folder / "models_cache.json").write_text(json.dumps({"models": [entry]}))
+    os.utime(home / "models_cache.json", (1, 1))
+    assert correction.codex_catalog(None) is None
+    [latest] = json.loads(correction.codex_catalog(model).read_text())["models"]
+    assert latest["service_tiers"] == [{"id": "ultrafast"}]
+    assert latest["tool_mode"] == "default"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("reject", [False, True])
 async def test_codex_recordings_share_one_app_server_without_agent_extras(

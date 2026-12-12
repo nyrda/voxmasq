@@ -263,7 +263,7 @@ class TranscriptionStep(Gtk.Box):
             self.provider = value
             widgets.clear(self.form_slot)
             self.form = None
-            if not self.welcome.store.keys.get(value):
+            if BACKENDS[value].api_key_env and not self.welcome.store.keys.get(value):
                 self.form_slot.append(ProviderIntro(value, self.welcome.store))
                 self.form = KeyForm(value, self.welcome.store.config)
                 self.form.entry.connect("changed", lambda *_: self.welcome.refresh())
@@ -300,7 +300,11 @@ class TranscriptionStep(Gtk.Box):
             return self.choice is not None
         if self.provider is None:
             return False
-        return store.keys.get(self.provider) or bool(self.form and self.form.key().strip())
+        return (
+            not BACKENDS[self.provider].api_key_env
+            or store.keys.get(self.provider)
+            or bool(self.form and self.form.key().strip())
+        )
 
     def proceed_label(self, store):
         if self.mode() == "provider" and self.form is not None:

@@ -60,12 +60,12 @@ class Recognition:
     backend: str
     choice: object  # a models.Choice for qwen-local with one, else None
     ready: bool
-    problem: str | None  # "worker", "model", or "key"
+    problem: str | None  # "worker", "model", "codex", or "key"
 
 
 def recognition(config):
     """Whether the selected backend can recognize speech without asking anything:
-    qwen-local needs its worker and a model it may load, a hosted backend a key."""
+    qwen-local needs its worker and model, hosted services need a key or Codex login."""
     from .configure import has_key
 
     name = config.backend
@@ -76,7 +76,12 @@ def recognition(config):
         if not models.users(config):
             return Recognition(name, choice, False, "model")
         return Recognition(name, choice, True, None)
-    if BACKENDS[name].provider and not has_key(config, name):
+    if name == "openai-codex":
+        try:
+            BACKENDS[name].create(config).validate()
+        except ValueError:
+            return Recognition(name, None, False, "codex")
+    if BACKENDS[name].api_key_env and not has_key(config, name):
         return Recognition(name, None, False, "key")
     return Recognition(name, None, True, None)
 

@@ -40,8 +40,8 @@ from .config import (
 
 
 def hosted():
-    """The hosted backends, which need a key."""
-    return [name for name, spec in BACKENDS.items() if spec.provider]
+    """Hosted backends that take an API key."""
+    return [name for name, spec in BACKENDS.items() if spec.api_key_env]
 
 
 def clean_key(key):
@@ -123,7 +123,7 @@ def remove_key(path, backend, force=False):
     a file of the user's own or only from the environment, which Voxmasq did not
     write. A key in the environment, which overrides the file, stays."""
     spec = BACKENDS[backend]
-    if not spec.provider:
+    if not spec.api_key_env:
         raise ValueError(f"{backend} uses no key")
     config = load(path)
     default = credential_path(backend)

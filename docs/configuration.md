@@ -10,11 +10,19 @@ For headless or scripted setup, every page has matching
 | Page | Configure |
 | --- | --- |
 | **Home** | Service status, push-to-talk key capture, and **Try it** without pasting |
-| **Transcription** | Microphone (with live level meter), local Qwen3-ASR setups and model downloads, and hosted provider keys, regions, Vercel models, and Google's Smart transcription (Gemini, or Vercel with a Google model) |
+| **Transcription** | Microphone and level meter, local Qwen3-ASR setups and downloads, provider keys, OpenAI models and speeds, Mistral region, Vercel model, and Google's Smart transcription |
 | **Correction** | Enable/disable correction, choose engine (`pi`, Claude Code, Codex), pick a model and OpenAI speed tier, and run **Check correction** |
 | **Instructions** | Create, edit, and rename spoken or `--with` [instructions](instructions.md) and assign dedicated keys |
 | **Vocabulary** | Manage custom terms, phrase [replacements](vocabulary.md), and guided microphone training (**Teach**) |
 | **Output** | Delivery mode (`paste`, `type`, `clipboard`), paste shortcut, trailing space, overlay toggle/position, and notifications |
+
+In **Transcription**, click a provider’s name to expand its settings. Use the
+circle on the left to choose which provider receives your audio. You can edit
+an inactive provider without switching to it. **OpenAI via Codex** and
+**OpenAI Responses** each remember their own model and speed, independent of
+the **Correction** page. Both default to GPT-6.3 Astra. Codex lists models
+with audio input and shows **Ultrafast** only when available for the selected
+model. For the Responses API you can enter another compatible model ID.
 
 Hosted provider keys are checked with the provider on save and stored in private
 `0600` files under `~/.config/voxmasq/credentials/`, never in `config.toml`.

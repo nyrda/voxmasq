@@ -7,31 +7,25 @@ every chart below.
 
 ## Speech backends
 
-Correction with **Sonnet 5.5** cuts the word error rate across all seven active
-backends from **6.2% to 2.4%** and lifts fully right dictations from **69% to
-88%**. Because correction closes most of the draft gap, pick a backend by local
-vs hosted, wait after stop, and budget rather than raw draft WER.
+Across seven live-draft backends, **Sonnet 5.5** cut word error rate from
+**6.2% to 2.4%** and raised fully right dictations from **69% to 88%**.
+In one pass, **GPT-6.3 Astra** got **89/91** right on Codex Standard and
+**87/91** on Codex Fast. Responses got **79/81** right at both speeds.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/correction-backends-dark.svg">
-  <img alt="Speech backends: WER before and after Sonnet 5.5 correction, fully right rate, terms spelled, seconds from stop to the final draft, and API price for the seven active backends plus Qwen 0.6B CPU." src="images/correction-backends-light.svg">
+  <img alt="Speech backend accuracy, vocabulary, wait after stop and price for seven live-draft backends and GPT-6.3 Astra through Responses and Codex at Standard and Fast speeds." src="images/correction-backends-light.svg">
 </picture>
 
-<details><summary>Full numbers for the seven active backends</summary>
+<details><summary>Accuracy and time after stop for all nine backends</summary>
 
-All 91 recordings played at speaking pace with the benchmark vocabulary, with
-no correction errors. The times after stop come from Voxmasq's timeline over
-62 live dictations per backend with correction on, one at a time and taking
-turns between backends. The correction part, from final draft to corrected
-text, took about 0.66 s or about 1.0 s depending on the run, with the same
-prompt for every backend. `vercel-api` was timed again the same day, after
-Voxmasq stopped waiting for the gateway to close the connection before taking
-the final transcript, which had cost it 0.16 s at the median. It took turns
-with `gemini-api`, whose times matched the first run within 0.03 s, and its
-correction fell in the faster group this time. GPT-6.1 Terra, the default
-correction model, was measured in November.
+For live drafts we scored 91 recordings with Sonnet 5.5 and timed 62 paced
+replays per backend. The chart shows median time to finished text, including
+correction. The lighter segment shows when the draft was ready. The last
+column shows the November results with GPT-6.1 Terra, the default correction
+model.
 
-| Backend | Draft WER (all / EN / DE) | Draft right | Terms spelled | Final draft (med / p90) | Corrected text (med / p90) | Sonnet 5.5 WER / right | Terra WER / right |
+| Backend | Draft WER (all / EN / DE) | Draft right | Terms spelled | Final draft (med / p90) | Finished text (med / p90) | Final WER / right | Terra WER / right |
 | --- | --- | ---: | ---: | --- | --- | --- | --- |
 | `gemini-api` (Transcribe Live 1) | 3.5 / 4.3 / 1.4% | 81% | 32 / 37 | 0.14 / 0.19 s | 0.82 / 0.99 s | **2.4% / 89%** | — |
 | `qwen-local` (1.7B GPU) | 6.1 / 7.2 / 3.1% | 70% | 30 / 37 | 0.12 / 0.22 s | 0.82 / 1.07 s | **2.2% / 89%** | 2.0% / 88% |
@@ -40,12 +34,22 @@ correction model, was measured in November.
 | `inworld-api` (hints) | 6.2 / 7.4 / 2.8% | 72% | 27 / 37 | 2.23 / 2.28 s | 3.25 / 3.61 s | **1.7% / 93%** | 1.5% / 93% |
 | `muse-api` | 10.1 / 11.7 / 5.9% | 55% | 13 / 37 | 0.20 / 0.22 s | 0.88 / 1.04 s | **3.9% / 82%** | 3.0% / 87% |
 | `voxtral-api` (Realtime 3) | 6.3 / 7.7 / 2.8% | 66% | 35 / 37 | 1.32 / 1.39 s | 2.30 / 2.49 s | **2.4% / 85%** | 2.8% / 84% |
-| **All seven active backends** | **6.2%** | **69%** | — | — | — | **2.4% / 88%** | — |
+| **Seven live drafts** | **6.2%** | **69%** | — | — | — | **2.4% / 88%** | — |
+| `openai-responses` (Standard) | — | — | 32 / 32 | — | 1.59 / 1.74 s | **1.36% / 79 of 81** | — |
+| `openai-responses` (Fast) | — | — | 32 / 32 | — | 1.30 / 1.70 s | **1.04% / 79 of 81** | — |
+| `openai-codex` (Standard) | — | — | 36 / 37 | — | 2.81 / 3.66 s | **1.11% / 89 of 91** | — |
+| `openai-codex` (Fast) | — | — | 37 / 37 | — | 2.68 / 3.41 s | **1.20% / 87 of 91** | — |
+
+The one-pass rows count terms in the finished text. Codex used WAV on all
+91 clips. Responses timings used prompt warmup on 12 paced clips. Its revised
+prompt scored 81 matched clips, excluding the command-only clip missed in
+the first run. Without warmup, estimated cost per 1,000 dictations is
+**$6.40 Standard** or **$12.81 Fast**. [Run details](benchmarks/astra-2026-12-11.json).
 
 - **Gemini Transcribe Live 1** has the most accurate drafts, right before
   correction in 81% of dictations, and German at 1.4% WER.
-- **Inworld hints** give it the highest corrected accuracy, though closing its
-  stream waits ~2.3 s.
+- **Inworld with hints** had the highest accuracy with Sonnet. Its draft
+  took 2.23 s to finalize after stop.
 - **OpenAI GPT Live Transcribe** spelled 36 of 37 vocabulary terms right.
 - **Mistral Realtime 3** spelled 35 of 37 terms right with context bias, but its
   remaining errors are plausible real words (such as *"rewrites"* for
@@ -261,9 +265,9 @@ even on minute-long dictations.
   like *"Send it to Anna."* Audio is private and not published.
 - **Scoring:** WER ignores case, punctuation, and number words. *Fully right*
   requires both exact normalized text and exact instruction actions. One clip
-  shifts pass rate by ~0.2 points, so differences under ~3 points are within
-  noise.
+  changes the score by 1.1 points on 91 recordings or 0.2 on 455 drafts.
 - **Data files:**
+  [astra-2026-12-11.json](benchmarks/astra-2026-12-11.json),
   [backends-2026-12-11.json](benchmarks/backends-2026-12-11.json),
   [results-2026-12-11.json](benchmarks/results-2026-12-11.json),
   [results-2026-12-10.json](benchmarks/results-2026-12-10.json),

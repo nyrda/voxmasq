@@ -1,12 +1,17 @@
 # The correction pass
 
+The audio model selected for [Codex](backends.md#openai-codex) or the
+[Responses API](backends.md#openai-responses) handles dictation and correction together at
+stop. The separate pass below applies to backends with live drafts.
+
 Speech recognizers get the sound right and the spelling wrong ("pie test" for
 `pytest`, "Nixx OS" for NixOS, "agents MD" for `AGENTS.md`). With correction on
 (default), Voxmasq warms up a `pi`, Claude Code, or Codex session when recording
 starts, patches finished sentences while you speak (once a sentence end stays
 unchanged for 2.5 s), and fixes the tail right after stop in **0.3 to 1.2 s**
-with S-tier models. Across all six active backends, this cuts WER from **6.7%
-to 2.3%** and lifts fully right dictations from **67% to 88%**.
+with S-tier models. Across seven [live-draft backends](benchmarks.md#speech-backends),
+Sonnet 5.5 cut WER from **6.2% to 2.4%** and raised fully right dictations
+from **69% to 88%**.
 
 ## How it works
 

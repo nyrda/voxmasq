@@ -192,7 +192,8 @@ def forget():
 # Codex
 
 
-async def codex_models(command):
+async def read_codex(command):
+    """Ask the configured executable for its own model list and login, without a turn."""
     from .correction import CodexServer
 
     server = CodexServer(command, None)
@@ -203,13 +204,20 @@ async def codex_models(command):
             account = await server.request("account/read", {"refreshToken": False})
     finally:
         await finish(server.close())
+    return server.models, account
+
+
+async def codex_models(command):
+    models, account = await read_codex(command)
     note = None
     if account is not None and account.get("account") is None:
         note = f"Codex is not logged in, so these may not work: {LOGIN['codex']}"
-    return codex_entries(server.models), note
+    return codex_entries(models), note
 
 
 def codex_entries(models):
+    from .correction import codex_tiers
+
     entries = []
     for model in models:
         slug = model.get("model") or model.get("id")
@@ -221,7 +229,7 @@ def codex_entries(models):
                 "name": model.get("displayName") or slug,
                 "provider": "OpenAI",
                 "detail": model.get("description") or "",
-                "speeds": codex_speeds(model.get("serviceTiers") or []),
+                "speeds": codex_speeds(codex_tiers(model)),
                 "hidden": bool(model.get("hidden")),
             }
         )
