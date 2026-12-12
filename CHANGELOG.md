@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-12
 
 - Native x86_64 DEB and RPM packages include the local worker and overlay
   and depend on Keymasq. See [installation instructions](docs/packages.md).
@@ -47,8 +47,6 @@
   and returns the finished text at stop. With correction enabled, the same
   request handles vocabulary and instructions. Choose Standard or Fast in
   Transcription or with `voxmasq backend configure openai-responses --set speed fast`.
-
-## 0.2.0 - 2026-12-04
 
 - A service that systemd started before the compositor exported
   `WAYLAND_DISPLAY`, as at login, takes the user manager's display at its next
