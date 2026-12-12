@@ -1,0 +1,24 @@
+Source: voxmasq
+Section: utils
+Priority: optional
+Maintainer: nyrda <nyrda@keymasq.tools>
+Build-Depends: debhelper-compat (= 13), dh-sequence-python3,
+ cmake (>= 3.28), ninja-build, glslc, spirv-headers, libvulkan-dev,
+ cargo-web (>= 1.88) | cargo (>= 1.88), rustc-web (>= 1.88) | rustc (>= 1.88),
+ python3 (>= 3.13), python3-build, python3-installer, python3-setuptools (>= 77), python3-wheel
+Rules-Requires-Root: no
+Standards-Version: 4.7.2
+Homepage: https://github.com/nyrda/voxmasq
+
+Package: voxmasq
+Architecture: amd64
+Depends: ${misc:Depends}, ${shlibs:Depends}, ${python3:Depends},
+ keymasq (>= 0.20.0), python3 (>= 3.13), python3-gi (>= 3.50),
+ python3-tomlkit, python3-websockets (>= 13),
+ gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.7), libfontconfig1, libvulkan1,
+ pipewire-bin, libnotify-bin, wl-clipboard, systemd
+Recommends: fonts-inter-variable
+Description: Streaming dictation for Wayland desktops
+ Hold a key to dictate into the focused application through Keymasq.
+ Use Qwen3-ASR on a Vulkan GPU or CPU, or a hosted speech service.
+ Includes the GTK settings app, recording overlay and systemd user unit.

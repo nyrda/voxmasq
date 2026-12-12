@@ -201,27 +201,52 @@ the next recording if exported after service start).
 | --- | --- | --- | --- |
 | AppImage | Written by `--install` (`voxmasq service install`) | `voxmasq --self-update` | `voxmasq --uninstall` (add `--purge` for data) |
 | AUR (`voxmasq` / `voxmasq-bin`) | `/usr/lib/systemd/user/voxmasq.service` | Upgrade with AUR helper, then `systemctl --user restart voxmasq.service` | `systemctl --user disable --now voxmasq.service`, then `pacman -R voxmasq` |
+| [DEB / RPM](packages.md) | `/usr/lib/systemd/user/voxmasq.service` | Upgrade with the package manager, then restart the user service | Disable the user service, then remove `voxmasq` with the package manager |
 | Nix profile | Written by `voxmasq service install` (systemd refuses linking store symlinks) | `nix profile upgrade NAME`, then restart service | `voxmasq service uninstall`, then `nix profile remove NAME` |
 | Source / wheel | Written by `voxmasq service install` | Reinstall build, then restart service | `voxmasq service uninstall`, then remove package |
 
 ## NixOS and Home Manager
 
-The flake exports `homeManagerModules.default` (per user) and
-`nixosModules.default` (system-wide user unit). Both install the package and
-define `voxmasq.service` using its store path. Configuration stays in
-`~/.config/voxmasq`, and Qwen models are still downloaded into your home folder
-via `voxmasq setup` or `voxmasq model download`.
+Add both inputs to your existing flake. Keymasq's NixOS module provides
+the system daemon, device rules and graphical session service. Set
+`installPackage` to get its device setup app too.
 
 ```nix
-{
-  inputs.voxmasq.url = "github:nyrda/voxmasq";
-  # In Home Manager or NixOS:
-  imports = [ inputs.voxmasq.homeManagerModules.default ]; # or nixosModules.default
-  services.voxmasq.enable = true;
-  # Optional: .qwen-cuda (experimental NVIDIA CUDA) or .api (hosted backends only)
-  # services.voxmasq.package = inputs.voxmasq.packages.x86_64-linux.api;
-}
+inputs.keymasq.url = "github:nyrda/keymasq";
+inputs.voxmasq.url = "github:nyrda/voxmasq";
 ```
+
+With `outputs = inputs@{ nixpkgs, ... }: ...`, add these entries to your
+host's `nixosSystem` modules list alongside your existing configuration:
+
+```nix
+modules = [
+  ./configuration.nix
+  inputs.keymasq.nixosModules.default
+  inputs.voxmasq.nixosModules.default
+  {
+    services.keymasq.enable = true;
+    services.keymasq.installPackage = true;
+    services.voxmasq.enable = true;
+  }
+];
+```
+
+For **Home Manager**, keep Keymasq in the system configuration. Remove
+the Voxmasq import and option there and add the following to the user's
+Home Manager module, with `inputs` in scope:
+
+```nix
+imports = [ inputs.voxmasq.homeManagerModules.default ];
+services.voxmasq.enable = true;
+```
+
+Either Voxmasq module accepts `services.voxmasq.package`, for example
+`inputs.voxmasq.packages.x86_64-linux.api` for hosted backends only, or
+`inputs.voxmasq.packages.x86_64-linux.qwen-cuda` for experimental CUDA.
+Rebuild, sign back into your desktop and follow [first run](../README.md#first-run).
+The module manages `voxmasq.service`. Don't run `voxmasq service install`.
+Settings and downloaded models stay in your home directory.
 
 For prebuilt binaries (including CUDA libraries for `qwen-cuda`), add the caches
 below and leave `inputs.voxmasq.inputs.nixpkgs.follows` unset:

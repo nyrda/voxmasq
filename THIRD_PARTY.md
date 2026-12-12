@@ -53,7 +53,8 @@ license files too. The Nix overlay package installs them under
 `share/licenses/voxmasq-overlay/crates` with `crates.txt` naming each crate's
 version and license, the AUR packages under
 `/usr/share/licenses/PKGNAME/crates` with `crates.tsv` listing each crate's
-declared license, and other packages can collect them from `cargo vendor`.
+declared license. DEB and RPM packages install the same crate notices in
+`/usr/share/doc/voxmasq/crates` and llama.cpp notices alongside them.
 The AUR packages also install llama.cpp's license with those of the code it
 vendors, from its archive. Every package that ships Inter's font
 file ships its license beside it as `LICENSE.Inter.txt`.

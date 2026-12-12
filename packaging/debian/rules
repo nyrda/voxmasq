@@ -1,0 +1,34 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = optimize=-lto
+export DEB_PYTHON_INSTALL_LAYOUT = deb
+export CMAKE_BUILD_PARALLEL_LEVEL ?= $(shell nproc)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	bash packaging/linux/build.sh build
+
+override_dh_auto_install:
+	bash packaging/linux/build.sh install debian/voxmasq
+
+override_dh_auto_test:
+
+override_dh_python3:
+	dh_python3 --no-ext-rename
+
+override_dh_installsystemduser:
+	dh_installsystemduser --no-enable
+
+override_dh_makeshlibs:
+
+override_dh_shlibdeps:
+	dh_shlibdeps -ldebian/voxmasq/usr/lib/voxmasq
+
+override_dh_auto_clean:
+	rm -rf build dist voxmasq.egg-info
+
+override_dh_clean:
+	dh_clean -Xvendor/

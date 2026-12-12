@@ -1,0 +1,216 @@
+name: Native packages
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/native-packages.yml"
+      - "packaging/linux/**"
+      - "packaging/debian/**"
+      - "packaging/rpm/**"
+      - "packaging/aur/crate-licenses.py"
+      - "packaging/systemd/**"
+      - "packaging/desktop/**"
+      - "native/**"
+      - "pyproject.toml"
+permissions:
+  contents: read
+concurrency:
+  group: native-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      stable: ${{ steps.version.outputs.stable }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo stable=true >>"$GITHUB_OUTPUT"
+          fi
+      - name: Fetch and verify the locked native sources
+        run: SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) packaging/linux/source.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: distro-source
+          path: dist/distro/*.tar.gz
+          if-no-files-found: error
+
+  build:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: debian, image: "debian:trixie" }
+          - { name: fc43, image: "fedora:43" }
+          - { name: fc44, image: "fedora:44" }
+          - { name: fc45, image: "fedora:45" }
+          - { name: opensuse, image: "opensuse/leap:16.0" }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: distro-source
+          path: dist
+      - name: Prepare memory for the Vulkan shader compiler
+        run: |
+          sudo fallocate -l 8G /mnt/voxmasq-swap
+          sudo chmod 600 /mnt/voxmasq-swap
+          sudo mkswap /mnt/voxmasq-swap
+          sudo swapon /mnt/voxmasq-swap
+          sudo sysctl vm.overcommit_memory=1
+      - name: Build from the offline source bundle
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/out" \
+            -e SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            ${{ matrix.image }} bash /src/packaging/linux/container.sh build
+      - name: Install with Keymasq in a fresh container, test and remove
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/out:ro" \
+            ${{ matrix.image }} bash /src/packaging/linux/container.sh test
+      - name: Check the Debian package on Ubuntu
+        if: matrix.name == 'debian'
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/out:ro" \
+            ubuntu:26.04 bash /src/packaging/linux/container.sh test
+      - name: Check the Leap package on Tumbleweed
+        if: matrix.name == 'opensuse'
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/out:ro" \
+            opensuse/tumbleweed:latest bash /src/packaging/linux/container.sh test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: distro-package-${{ matrix.name }}
+          path: |
+            dist/*.deb
+            dist/*.x86_64.rpm
+            dist/*.fc44.src.rpm
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: distro-package-*
+          merge-multiple: true
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y rpm
+      - name: Sign the locally built RPMs and package checksums
+        env:
+          SIGNING_KEY: ${{ secrets.VOXMASQ_RELEASE_SIGNING_KEY }}
+        run: |
+          packaging/linux/sign.sh rpm dist/*.rpm
+          packaging/linux/sign.sh manifest dist
+      - name: Attach packages and verify the immutable release copies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release-attach.sh "$GITHUB_REF_NAME" dist/*.deb dist/*.rpm dist/native-sha256sums.txt*
+          for file in dist/*.deb dist/*.rpm dist/native-sha256sums.txt*; do
+            gh release download "$GITHUB_REF_NAME" --dir published --pattern "${file##*/}"
+          done
+          export GNUPGHOME
+          GNUPGHOME=$(mktemp -d)
+          gpg --batch --import packaging/appimage/assets/update-signing-key.asc
+          cd published
+          gpg --batch --verify native-sha256sums.txt.asc native-sha256sums.txt
+          sha256sum --strict -c native-sha256sums.txt
+          diff -u <(awk '{print $2}' native-sha256sums.txt | sort) <(printf '%s\n' *.deb *.rpm | sort)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: published-srpm
+          path: published/*.src.rpm
+          if-no-files-found: error
+
+  publish-repos:
+    needs: [source, release]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.source.outputs.stable == 'true' && vars.ENABLE_REPO_PUBLISH == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: release
+    permissions: {}
+    steps:
+      - name: Publish packages and wait for the signed repository
+        env:
+          GH_TOKEN: ${{ secrets.REPO_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo=nyrda/keymasq-repo
+          run_id=$(gh api --method POST "repos/$repo/actions/workflows/publish.yml/dispatches" \
+            -H 'X-GitHub-Api-Version: 2026-03-10' -f ref=master \
+            -f 'inputs[project]=voxmasq' -f "inputs[tag]=$GITHUB_REF_NAME" --jq .workflow_run_id)
+          if [[ ! $run_id =~ ^[0-9]+$ ]]; then
+            echo "::error::The publisher returned no run ID."
+            exit 1
+          fi
+          echo "https://github.com/$repo/actions/runs/$run_id"
+          failures=0
+          for _ in {1..450}; do
+            if result=$(gh api "repos/$repo/actions/runs/$run_id" --jq '.conclusion // "pending"'); then
+              failures=0
+            elif (( ++failures < 5 )); then
+              result=pending
+            else
+              echo "::error::Could not read the publisher run five times in a row. Check the linked run and retry this job."
+              exit 1
+            fi
+            case $result in
+              success) exit 0 ;;
+              pending) sleep 15 ;;
+              *) echo "::error::Publisher ended with $result. Retry this job after checking the run."; exit 1 ;;
+            esac
+          done
+          echo "::error::Publisher wait timed out. Check the linked run and retry this job."
+          exit 1
+
+  copr:
+    needs: [source, release]
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.source.outputs.stable == 'true' && vars.ENABLE_COPR_PUBLISH == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: published-srpm
+          path: dist
+      - name: Submit the tested Fedora SRPM to the shared COPR project
+        env:
+          COPR_OWNER: ${{ vars.COPR_OWNER }}
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+        run: |
+          docker run --rm -e COPR_OWNER -e COPR_CONFIG -v "$PWD/dist:/dist:ro" \
+            fedora:44 bash -ec '
+              dnf install -y copr-cli
+              install -d -m 700 ~/.config
+              (umask 077; printf "%s\n" "${COPR_CONFIG:?}" >~/.config/copr)
+              copr-cli build "${COPR_OWNER:?}/keymasq" /dist/*.src.rpm
+            '

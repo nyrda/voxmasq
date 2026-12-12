@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Native x86_64 DEB and RPM packages include the local worker and overlay
+  and depend on Keymasq. See [installation instructions](docs/packages.md).
 - `gemini-api` backend: Google's Gemini Transcribe Live 1 through the Gemini
   Live API, using a Gemini API key from Google AI Studio (about $0.38/hour).
   Voxmasq marks the whole recording as one turn, so the draft is a single

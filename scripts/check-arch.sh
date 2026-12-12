@@ -181,6 +181,7 @@ step "The test suite against the installed package"
 useradd --create-home tester
 mkdir -p /tmp/suite/packaging /tmp/suite/native/llama.cpp /tmp/suite/native/overlay
 cp -r "$build/tests" "$build/docs" "$build/pyproject.toml" "$build/CHANGELOG.md" /tmp/suite/
+install -Dm644 "$build/scripts/latency.py" /tmp/suite/scripts/latency.py
 cp -r "$build/packaging/systemd" "$build/packaging/aur" "$build/packaging/desktop" /tmp/suite/packaging/
 cp "$build/native/llama.cpp/source.json" /tmp/suite/native/llama.cpp/
 cp "$build/native/overlay/Cargo.toml" /tmp/suite/native/overlay/
