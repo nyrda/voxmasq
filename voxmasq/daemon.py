@@ -119,7 +119,7 @@ def ms(seconds):
 def asr_label(config, backend=None):
     parts = []
     options = config.options()
-    for key in ("model", "device", "region"):
+    for key in ("model", "device", "region", "speed"):
         value = options.get(key)
         if value == "auto" and backend is not None:
             value = getattr(backend, key, None)
@@ -134,6 +134,8 @@ def corr_label(config, correction=True):
     settings = config.corrector()
     if settings is None:
         return "off"
+    if BACKENDS[config.backend].one_pass:
+        return "one-pass"
     parts = [settings["model"], settings["reasoning"]]
     # pi_fast.ts requests a tier only from OpenAI providers.
     provider = settings["model"].partition("/")[0]
@@ -204,7 +206,7 @@ def providers(config, correction=True):
     """The dictation backend and correction engine, with their models, for the log."""
     text = f"dictation {config.backend}"
     # qwen-local logs what auto chose when its worker loads.
-    for key in ("model", "device", "region"):
+    for key in ("model", "device", "region", "speed"):
         if (value := config.options().get(key)) and value != "auto":
             text += f", {key} {value}"
     if not correction:
@@ -212,6 +214,8 @@ def providers(config, correction=True):
     settings = config.corrector()
     if settings is None:
         return text + "; correction off"
+    if BACKENDS[config.backend].one_pass:
+        return text + "; one-pass correction"
     text += (
         f"; correction {settings['engine']}, model {settings['model']}, "
         f"reasoning {settings['reasoning']}"
@@ -690,7 +694,8 @@ class Daemon:
         if previous:
             await asyncio.gather(previous, return_exceptions=True)
         try:
-            await correction.prepare(self.config.corrector())
+            settings = None if BACKENDS[self.config.backend].one_pass else self.config.corrector()
+            await correction.prepare(settings)
         except Exception as error:
             print(f"Voxmasq: correction engine did not start: {error}", file=sys.stderr, flush=True)
 

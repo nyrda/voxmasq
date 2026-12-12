@@ -16,6 +16,8 @@ flowchart LR
     Controller --> Vercel[Vercel AI Gateway streaming transcription]
     Controller --> OpenAI[OpenAI realtime transcription API]
     Controller --> Gemini[Gemini Live API]
+    Controller --> OnePass[OpenAI Responses or Codex]
+    OnePass --> Output
     OpenAI --> Draft
     Gemini --> Draft
     Inworld --> Draft
@@ -34,11 +36,12 @@ flowchart LR
     Live --> Terminal
 ```
 
-Every backend streams audio while you speak (batch-only models are not
-supported). Capture, recognition, correction session warm-up, and correction of
+All backends except `openai-codex` stream audio while you speak. With live drafts, capture,
+recognition, correction session warm-up, and correction of
 finished sentences overlap so stop waits only for the tail. With correction on
 (default), nothing is typed during speech and final text is delivered once.
-With correction off, text types live. The daemon and `voxmasq demo` share the
+With correction off, text types as it arrives, at stop with one-pass models.
+The daemon and `voxmasq demo` share the
 same recording pipeline and a single-instance lock.
 
 ## Modules
@@ -60,7 +63,24 @@ Each backend registers a descriptor (name, settings with defaults/choices,
 credential flag, 60 s recording cap, finalization deadline: 30 s local / 60 s
 hosted) and an adapter in `backends/__init__.py` (no external plugin loader).
 Built-in backends: `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`,
-`vercel-api`, `openai-api`, and `gemini-api`.
+`vercel-api`, `gemini-api`, `openai-api`, `openai-responses`, and `openai-codex`.
+
+Both `openai-responses` and `openai-codex` set `one_pass` and have a
+`model` setting that defaults to `gpt-6.3-astra`. Their `begin` receives the recording's
+instruction catalog when correction is enabled. Both emit a single final
+snapshot at stop. Local phrase checks and the usual delivery rules apply.
+
+- `openai-responses` appends PCM to a Responses WebSocket buffer, waiting for each
+  acknowledgment. At stop it sends the prompt and buffer reference together.
+  Socket shutdown runs in the background after the result.
+- `openai-codex` reuses a dedicated Codex app server. The picker filters
+  `model/list` by `audio` in `inputModalities` and reads each model's service
+  tiers. The recording server checks the model before starting a thread.
+  A new ephemeral thread
+  opens during capture without a warmup turn. FFmpeg optionally encodes Opus
+  in memory. At stop the backend verifies ChatGPT authentication and sends
+  one inline audio item. Cancellation interrupts an active turn. If the
+  server stops responding, the next recording starts a fresh server.
 
 | Method / property | Contract |
 | --- | --- |
@@ -77,7 +97,7 @@ Built-in backends: `qwen-local`, `voxtral-api`, `muse-api`, `inworld-api`,
 `backends/__init__.py`, and add protocol/lifecycle tests. CLI discovery
 (`backend set/configure`) and `[backends.NAME]` config follow automatically.
 
-**Hosted adapters** share WebSocket lifecycle, credential checks, PCM16
+**Hosted API adapters** share WebSocket lifecycle, credential checks, PCM16
 encoding, and opening-audio buffering (up to 60 s in RAM, ~3.7 MiB at 16 kHz /
 ~5.5 MiB at 24 kHz) while keeping no idle connections. `voxtral-api` emits
 append-only deltas (16 kHz, 480 ms target delay, `context_bias` hints), while
@@ -115,7 +135,7 @@ Each recording spawns or reuses an engine session in parallel with audio capture
 prompt cache reuse, `pi_fast.ts` for OpenAI priority/ultrafast tiers), `claude`
 (`stream-json`, no tools/persistence), or a long-lived `codex app-server`
 (ephemeral read-only threads, isolated `CODEX_HOME` symlinking `auth.json`,
-stripped `codex-models.json` catalog, recycled every 100 threads, `serviceTiers`
+stripped catalog per model, recycled every 100 threads, `serviceTiers`
 negotiation).
 
 - **Patch protocol:** system prompt starts with a >1,024-token cacheable prefix

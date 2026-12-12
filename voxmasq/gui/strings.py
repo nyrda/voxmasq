@@ -77,16 +77,19 @@ LOCAL_ABOUT = (
 )
 LOCAL_DOCS = "About local models"
 PROVIDER_GROUP = "With a provider"
-PROVIDER_DESCRIPTION = "Uses your API key."
-PROVIDER_ABOUT = "Your audio goes to the provider and you pay them by usage."
+PROVIDER_DESCRIPTION = "Uses an API key or your Codex login."
+PROVIDER_ABOUT = (
+    "Click a name for settings. Use the circle to choose where your audio goes. "
+    "API charges or plan limits apply."
+)
 PROVIDER_DOCS = "About providers and privacy"
 PROVIDER_KEY_SAVED = "{model} · key saved"
 PROVIDER_NO_KEY = "{model} · no key yet"
-PROVIDER_SET_UP = "Set Up…"
-PROVIDER_MODEL = "Model…"
-PROVIDER_MORE = "More for {provider}"
-PROVIDER_CONSOLE = "Open Console ↗"
-PROVIDER_DOCS_LINK = "About This Provider ↗"
+PROVIDER_USE = "Use {model} with {provider}"
+PROVIDER_OPTION = "{detail} · {value}"
+PROVIDER_MODEL = "Model"
+PROVIDER_CONSOLE = "Console"
+PROVIDER_DOCS_LINK = "Guide"
 PROVIDER_MODELS_TITLE = "Vercel AI Gateway Model"
 PROVIDER_MODELS_LOADING = "Reading Vercel AI Gateway’s model catalog…"
 PROVIDER_MODELS_FAILED = "The model catalog cannot be read: {error}"
@@ -123,7 +126,8 @@ DOWNLOAD = "Download"
 DOWNLOAD_RESUME = "Resume"
 CANCEL = "Cancel"
 RETRY = "Try Again"
-KEY_CHANGE = "Settings"
+KEY_ADD = "Add Key…"
+KEY_CHANGE = "Change Key…"
 KEY_REMOVE = "Remove Key"
 KEY_REMOVE_HEADING = "Remove the {provider} key?"
 KEY_REMOVE_BODY = "You can add it again later."
@@ -154,6 +158,7 @@ PROVIDER_HOSTING = {
     "voxtral-api": "Hosted by Mistral, globally or in the EU or US.",
     "openai-api": "Hosted by OpenAI.",
     "gemini-api": "Hosted by Google.",
+    "openai-responses": "OpenAI receives audio, spelling hints and instruction prompts. Text arrives once you stop.",
     "muse-api": "Hosted by Meta.",
     "inworld-api": "Hosted by Inworld.",
     "vercel-api": "Through Vercel AI Gateway, which passes your audio to the model’s maker.",
@@ -162,11 +167,28 @@ PROVIDER_KEY_STEP = {
     "voxtral-api": "Create an API key under API Keys",
     "openai-api": "Create a secret key on the API keys page",
     "gemini-api": "Create an API key in Google AI Studio",
+    "openai-responses": "Create a secret key with access to the selected audio model",
     "muse-api": "Create an API key",
     "inworld-api": "Create an API key with speech-to-text access, and copy its Basic (Base64) credentials",
     "vercel-api": "Create an API key under AI Gateway, API Keys",
 }
 KEY_REGION = "Region"
+CODEX_PLAN = "{model} · ChatGPT plan"
+CODEX_UPLOAD = "Sends audio at stop using your Codex login."
+CODEX_AUDIO = "{model} · Sends audio at stop using your ChatGPT plan. Requires codex login."
+CODEX_LOGIN = "Install Codex and run codex login with ChatGPT."
+PROVIDER_SPEED = "Speed"
+RESPONSES_SPEED = "Fast requests priority processing and can cost more."
+OPENAI_MODEL_TITLE = "{provider} Audio Model"
+RESPONSES_MODEL_HINT = "Enter a Responses API model ID that supports audio input and text output."
+CODEX_MODEL_HINT = "Models that accept audio with your ChatGPT login."
+CODEX_MODEL_MISSING = "Codex doesn’t list this model for audio. Select a different model."
+CODEX_MODEL_EMPTY = "Codex didn’t list any audio models. Check your login and Codex version."
+CODEX_SPEED_LOADING = "Checking audio models and speeds…"
+CODEX_SPEED_FAILED = "Couldn’t check audio models. Reopen this row to retry. {error}"
+CODEX_SPEED_USAGE = "Higher speeds use more of your ChatGPT plan."
+CODEX_SPEED_STANDARD = "Codex only offers Standard for this model."
+CODEX_SPEED_FALLBACK = "{saved} is saved but unavailable. Codex will use {fallback}."
 KEY_REGIONS = {"global": "Global", "eu": "Europe", "us": "United States"}
 KEY_SMART = "Smart Transcription"
 KEY_SMART_ABOUT = (
@@ -185,7 +207,11 @@ CORRECTION_OFF = "Correction is off"
 CORRECTION_OFF_DETAIL = "Text is typed live while you speak"
 CORRECTION_MISSING = "{engine} is not installed"
 CORRECTION_MISSING_DETAIL = "Install it and log in, or turn correction off on the Correction page"
-ENGINE_NAMES = {"pi": "pi", "claude": "Claude Code", "codex": "Codex"}
+ENGINE_NAMES = {
+    "pi": "pi",
+    "claude": "Claude Code",
+    "codex": "Codex",
+}
 PTT_HOLD = "Push-to-talk: hold {key}"
 PTT_MISSING = "Push-to-talk is not set up"
 PTT_MISSING_DETAIL = "Choose a key to hold while you speak"
@@ -276,6 +302,11 @@ NOT_RUNNING_HINT = "Start the service to use this."
 
 # Correction
 CORRECTION_SWITCH = "Correct the text before it’s delivered"
+ONE_PASS_DETAIL = (
+    "The dictation model returns text after you stop. With correction on, it also applies instructions in "
+    "the same request. The engine below is used for text-only tools."
+)
+ONE_PASS_OFF = "The transcript arrives after you stop."
 CORRECTION_SWITCH_DETAIL = (
     "Off: text is typed live while you speak, and instructions with a prompt don’t work"
 )
@@ -303,7 +334,7 @@ CORRECTION_SPEED_DETAIL = "OpenAI’s service tier. Faster tiers use more of you
 SPEEDS = {"standard": "Standard", "fast": "Fast", "ultrafast": "Ultrafast"}
 CORRECTION_CHECK = "Check Correction"
 CORRECTION_CHECK_DETAIL = (
-    "Corrects a short sentence with {engine} and {model}, the way a dictation would. "
+    "Corrects a short sentence with {engine} and {model}. "
     "Check it after you change the engine or the model."
 )
 CORRECTION_CHECK_BUTTON = "Check"

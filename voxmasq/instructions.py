@@ -129,34 +129,62 @@ def leads(text, reported):
     return _quoted(keys, 0, len(keys), reported, True) is not None
 
 
-def _exact(keys, head, tail, choices, forward):
-    """Consume configured phrases from one edge, longest first."""
+def _match(keys, head, tail, choices, forward):
+    """The longest configured phrase at this edge, without crossing the other edge."""
+    best = None
+    for name, entry in choices.items():
+        for phrase in entry["say"]:
+            # A word in braces is a slot only for a prompt; otherwise it is a word.
+            want = pattern(phrase) if "prompt" in entry else words(phrase)
+            if len(want) > tail - head or (best and len(want) <= best[2]):
+                continue
+            start = head if forward else tail - len(want)
+            matched = keys[start : start + len(want)]
+            if all(w in (None, k) for w, k in zip(want, matched, strict=True)):
+                best = (name, start, len(want), want[-1] is None)
+    return best
+
+
+def _exact(keys, head, tail, choices, forward, order, tokens):
+    """With a one-pass report, consume only the named occurrences in order."""
     found = []
-    while True:
-        best = None
-        for name, entry in choices.items():
-            for phrase in entry["say"]:
-                # A word in braces is a slot only for a prompt; otherwise it is a word.
-                want = pattern(phrase) if "prompt" in entry else words(phrase)
-                start = head if forward else tail - len(want)
-                matched = keys[start : start + len(want)]
-                matches = (
-                    start >= head
-                    and len(matched) == len(want)
-                    and all(w in (None, k) for w, k in zip(want, matched, strict=True))
-                )
-                if matches and (best is None or len(want) > best[2]):
-                    best = (name, start, len(want))
+    while order is None or len(found) < len(order):
+        candidates = choices
+        if order is not None:
+            name = order[len(found)] if forward else order[-1 - len(found)]
+            candidates = {name: choices[name]}
+        best = _match(keys, head, tail, candidates, forward)
+        # Do not skip arbitrary dictated words to make a control match.
+        first_start = order is not None and forward and not found
+        if not best and first_start and head < tail and keys[head] in ("ok", "okay"):
+            best = _match(keys, head + 1, tail, candidates, forward)
         if best is None:
-            return (head if forward else tail), found if forward else found[::-1]
-        found.append(best)
+            break
+        name, start, length, final_slot = best
         if forward:
-            head += best[2]
+            head = start + length
+            if final_slot and order and len(found) + 1 == len(order):
+                head = _slot_end(tokens, head)
+                length = head - start
         else:
-            tail -= best[2]
+            tail -= length
+        found.append((name, start, length))
+    return (head if forward else tail), found if forward else found[::-1]
 
 
-def resolve(text, catalog, starts=None, ends=None, heard=None):
+def _slot_end(tokens, head):
+    """Allow a short compound like "Brazilian Portuguese: " in the final slot.
+    Never scan across punctuation or search the whole dictation for a colon."""
+    text = tokens[head - 1].string
+    for end in range(head + 1, min(head + 2, len(tokens)) + 1):
+        if not text[tokens[end - 2].end() : tokens[end - 1].start()].isspace():
+            break
+        if text.startswith(": ", tokens[end - 1].end()):
+            return end
+    return head
+
+
+def resolve(text, catalog, starts=None, ends=None, heard=None, *, reported_names=None):
     """Remove instructions from the edges of text; return the rest and their names.
 
     `starts` and `ends` are the model's `(name, phrase)` pairs for the first and
@@ -164,6 +192,8 @@ def resolve(text, catalog, starts=None, ends=None, heard=None):
     or pairs that do not match the text, use exact matching. A repeated
     instruction is removed each time and named once. A `heard` list receives each
     removed `(name, phrase)`, the phrase as it reads in the text, in spoken order.
+    For one-pass dictation, `reported_names` limits exact matching to one
+    occurrence per name. The caller checks the resulting order against the report.
     """
     tokens = list(WORD.finditer(text))
     keys = [t.group().casefold() for t in tokens]
@@ -175,7 +205,8 @@ def resolve(text, catalog, starts=None, ends=None, heard=None):
         found = reported is not None and _quoted(
             keys, head, tail, [(n, p) for n, p in reported if n in choices], forward
         )
-        edge, spans = found or _exact(keys, head, tail, choices, forward)
+        order = None if reported_names is None else [n for n in reported_names if n in choices]
+        edge, spans = found or _exact(keys, head, tail, choices, forward, order, tokens)
         if forward:
             head = edge
         else:
@@ -216,7 +247,11 @@ def slots(entry, phrase):
             window = keys[start : start + len(want)]
             if all(w in (None, k) for w, k in zip(want, window, strict=True)):
                 return {
-                    token[1:-1]: said[start + index]
+                    token[1:-1]: (
+                        " ".join(said[start + index :])
+                        if index == len(tokens) - 1
+                        else said[start + index]
+                    )
                     for index, token in enumerate(tokens)
                     if SLOT.fullmatch(token)
                 }

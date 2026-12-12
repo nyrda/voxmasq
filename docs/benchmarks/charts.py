@@ -18,6 +18,7 @@ NOV29 = json.loads((HERE / "results-2026-11-29.json").read_text())
 DEC10 = json.loads((HERE / "results-2026-12-10.json").read_text())
 DEC11 = json.loads((HERE / "results-2026-12-11.json").read_text())
 BACKENDS = json.loads((HERE / "backends-2026-12-11.json").read_text())
+ASTRA = json.loads((HERE / "astra-2026-12-11.json").read_text())
 IMAGES = HERE.parent / "images"
 
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
@@ -105,8 +106,38 @@ def card_svg(width, height, title, body):
     )
 
 
+def one_pass_rows():
+    """The Responses timing run predates the revised accuracy run."""
+
+    def row(backend, speed, scores, timing, price):
+        return {
+            "label": f"{backend} · {speed.title()}",
+            "model": f"GPT-6.3 Astra · {scores['n']} clips",
+            "price": price,
+            "corrected_wer": scores["wer_percent"],
+            "corrected_pass": 100 * scores["passed"] / scores["n"],
+            "terms_spelled": (scores["terms_correct"], scores["terms_n"]),
+            "text_ready_seconds": timing["median"] / 1000,
+        }
+
+    api = ASTRA["responses"]
+    for speed in ("standard", "fast"):
+        price = api["without_warmup"][f"{speed}_usd_per_1000"]
+        yield row(
+            api["backend"],
+            speed,
+            api["revised_prompt"][speed]["matched"],
+            api["initial_prompt"][f"{speed}_ms"],
+            f"~${price:.2f} / 1k",
+        )
+    codex = ASTRA["codex"]
+    for speed in ("standard", "fast"):
+        scores = codex[speed]
+        yield row(codex["backend"], speed, scores, scores["stop_ms"], "ChatGPT plan")
+
+
 def backends_chart():
-    rows = BACKENDS["backends"]
+    rows = [*BACKENDS["backends"], *one_pass_rows()]
     width, pad = 1040, 24
     col_name = pad
     col_wer = 250
@@ -123,7 +154,7 @@ def backends_chart():
     row_h = 44
     start_y = 136
     footer_y = start_y + len(rows) * row_h + 26
-    height = footer_y + 28
+    height = footer_y + 48
 
     summary = BACKENDS["summary"]
     parts = [
@@ -131,26 +162,28 @@ def backends_chart():
         txt(
             pad,
             57,
-            f"{BACKENDS['recordings']} English and German dictations, corrected with "
-            f"{BACKENDS['correction_label']}. Correction cuts WER from "
-            f"{summary['draft_wer']:.1f}% to {summary['corrected_wer']:.1f}% across the active backends.",
+            f"{BACKENDS['correction_label']} cuts WER from {summary['draft_wer']:.1f}% to "
+            f"{summary['corrected_wer']:.1f}% across seven live-draft backends. "
+            "GPT-6.3 Astra returns finished text in one pass on Standard and Fast.",
             12,
             "muted",
         ),
         f'<circle cx="{pad + 5}" cy="80" r="4.5" fill="{{orange}}"/>',
         txt(pad + 15, 84, "Draft WER", 11.5, "muted"),
         f'<circle cx="{pad + 96}" cy="80" r="4.5" fill="{{blue}}"/>',
-        txt(pad + 106, 84, "Corrected WER", 11.5, "muted"),
+        txt(pad + 106, 84, "Final WER", 11.5, "muted"),
         f'<circle cx="{pad + 216}" cy="80" r="4.5" fill="{{green}}"/>',
         txt(pad + 226, 84, "Dictations fully right (70–100% scale)", 11.5, "muted"),
-        rrect(pad + 450, 75, 11, 10, rx=2.5, fill="blue"),
-        txt(pad + 466, 84, "Final draft after stop (median)", 11.5, "muted"),
+        rrect(pad + 450, 75, 11, 10, rx=2.5, fill="blue_soft"),
+        txt(pad + 466, 84, "Draft ready", 11.5, "muted"),
+        rrect(pad + 560, 75, 11, 10, rx=2.5, fill="blue"),
+        txt(pad + 576, 84, "Finished text after stop (median)", 11.5, "muted"),
         txt(col_name, head_y, "Backend", 11.5, "muted", weight=600),
-        txt(col_wer, head_y, "WER: draft → corrected", 11.5, "muted", weight=600),
+        txt(col_wer, head_y, "WER · draft → final", 11.5, "muted", weight=600),
         txt(col_pass, head_y, "Fully right", 11.5, "muted", weight=600),
         txt(col_terms, head_y, "Terms", 11.5, "muted", weight=600),
-        txt(col_wait, head_y, "Final draft after stop", 11.5, "muted", weight=600),
-        txt(col_price, head_y, "API price", 11.5, "muted", anchor="end", weight=600),
+        txt(col_wait, head_y, "Text ready after stop", 11.5, "muted", weight=600),
+        txt(col_price, head_y, "Speech price", 11.5, "muted", anchor="end", weight=600),
         (
             f'<line x1="{pad}" y1="{start_y - 4}" x2="{width - pad}" y2="{start_y - 4}" '
             f'stroke="{{border}}" stroke-width="1"/>'
@@ -175,8 +208,8 @@ def backends_chart():
             f'stroke="{{grid}}" stroke-width="1"/>'
         )
         parts.append(txt(gx, bottom + 14, f"{tick}%", 10, "muted", "middle"))
-    wait_max = 2.5
-    for tick in (0, 1, 2):
+    wait_max = 3.5
+    for tick in (0, 1, 2, 3):
         gx = col_wait + tick / wait_max * wait_w
         parts.append(
             f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" y2="{bottom}" '
@@ -187,10 +220,10 @@ def backends_chart():
     for i, row in enumerate(rows):
         y0 = start_y + i * row_h
         cy = y0 + row_h / 2
-        local_cpu = row.get("separate", False)
+        separate = row.get("separate", False) or i == len(BACKENDS["backends"])
         if i > 0:
-            stroke = "border" if local_cpu else "row_rule"
-            dash = ' stroke-dasharray="4 3"' if local_cpu else ""
+            stroke = "border" if separate else "row_rule"
+            dash = ' stroke-dasharray="4 3"' if separate else ""
             parts.append(
                 f'<line x1="{pad}" y1="{y0}" x2="{width - pad}" y2="{y0}" '
                 f'stroke="{{{stroke}}}" stroke-width="1"{dash}/>'
@@ -199,21 +232,22 @@ def backends_chart():
         parts.append(txt(col_name, cy + 12, row["model"], 11, "muted"))
 
         # WER dumbbell
-        dx = col_wer + row["draft_wer"] * wer_scale
         cx_w = col_wer + row["corrected_wer"] * wer_scale
-        parts.append(
-            f'<line x1="{cx_w:.1f}" y1="{cy:.1f}" x2="{dx:.1f}" y2="{cy:.1f}" '
-            f'stroke="{{blue_soft}}" stroke-width="3" stroke-linecap="round"/>'
-        )
-        parts.append(
-            f'<circle cx="{dx:.1f}" cy="{cy:.1f}" r="5" fill="{{orange}}" '
-            f'stroke="{{surface}}" stroke-width="1.5"/>'
-        )
+        if "draft_wer" in row:
+            dx = col_wer + row["draft_wer"] * wer_scale
+            parts.append(
+                f'<line x1="{cx_w:.1f}" y1="{cy:.1f}" x2="{dx:.1f}" y2="{cy:.1f}" '
+                f'stroke="{{blue_soft}}" stroke-width="3" stroke-linecap="round"/>'
+            )
+            parts.append(
+                f'<circle cx="{dx:.1f}" cy="{cy:.1f}" r="5" fill="{{orange}}" '
+                f'stroke="{{surface}}" stroke-width="1.5"/>'
+            )
+            parts.append(txt(dx + 8, cy + 4, f"{row['draft_wer']:.1f}%", 10.5, "muted", halo=True))
         parts.append(
             f'<circle cx="{cx_w:.1f}" cy="{cy:.1f}" r="5.5" fill="{{blue}}" '
             f'stroke="{{surface}}" stroke-width="1.5"/>'
         )
-        parts.append(txt(dx + 8, cy + 4, f"{row['draft_wer']:.1f}%", 10.5, "muted", halo=True))
         parts.append(
             txt(cx_w - 8, cy + 4, f"{row['corrected_wer']:.1f}%", 11, "ink", "end", 600, halo=True)
         )
@@ -242,17 +276,35 @@ def backends_chart():
         parts.append(rrect(col_terms, bar_y + 2, terms_w * (hit / total), 8, rx=2.5, fill="green"))
         parts.append(txt(col_terms + terms_w + 6, cy + 4, f"{hit}/{total}", 11, "muted"))
 
-        # After stop: the final draft
-        draft = row["final_draft_seconds"]
+        # The lighter segment marks the draft within the full wait for finished text.
+        ready = row["text_ready_seconds"]
         scale = wait_w / wait_max
-        parts.append(rrect(col_wait, bar_y + 1, max(min(draft, wait_max) * scale, 3), 10, rx=2.5, fill="blue"))
-        parts.append(txt(col_wait + wait_w + 8, cy + 4, f"{draft:.2f} s", 11.5, "ink"))
+        parts.append(rrect(col_wait, bar_y + 1, ready * scale, 10, rx=2.5, fill="blue"))
+        if "final_draft_seconds" in row:
+            draft = row["final_draft_seconds"]
+            parts.append(rrect(col_wait, bar_y + 1, draft * scale, 10, rx=2, fill="blue_soft"))
+        parts.append(txt(col_wait + wait_w + 8, cy + 4, f"{ready:.2f} s", 11.5, "ink"))
 
         size = 11 if row["price"] == "Local" else 11.5
         parts.append(txt(col_price, cy + 4, row["price"], size, "muted", "end", 400))
 
     parts.append(txt(pad, footer_y + 14, BACKENDS["footnote"], 10.5, "muted"))
-    return width, height, "Speech backends: WER, accuracy, vocabulary, latency, and price", "".join(parts)
+    parts.append(
+        txt(
+            pad,
+            footer_y + 31,
+            "Earlier runs used WAV for Codex and prompt warmup for Responses (12 timed clips per speed). "
+            "API estimates exclude warmup and cover 1,000 dictations.",
+            10.5,
+            "muted",
+        )
+    )
+    return (
+        width,
+        height,
+        "Speech backends: WER, accuracy, vocabulary, latency, and price",
+        "".join(parts),
+    )
 
 
 def models_chart():

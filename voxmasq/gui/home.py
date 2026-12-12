@@ -60,6 +60,8 @@ def transcription_status(store):
             return "error", strings.TRANSCRIPTION_NO_MODEL, title
     else:
         title = BACKENDS[recognition.backend].provider or recognition.backend
+        if recognition.problem == "codex":
+            return "error", title, strings.CODEX_LOGIN
         if recognition.problem == "key":
             return "error", strings.TRANSCRIPTION_NO_KEY.format(provider=title), None
     if backend.get("status") == "error":
@@ -173,8 +175,15 @@ class HomePage(Adw.PreferencesPage):
         correction = store.correction
         if correction is not None:
             engine = strings.ENGINE_NAMES.get(correction["engine"], correction["engine"])
+            if correction.get("one_pass"):
+                engine = correction["model"]
             if not correction["enabled"]:
-                values = ("idle", strings.CORRECTION_OFF, strings.CORRECTION_OFF_DETAIL)
+                detail = (
+                    strings.ONE_PASS_OFF
+                    if store.config and BACKENDS[store.config.backend].one_pass
+                    else strings.CORRECTION_OFF_DETAIL
+                )
+                values = ("idle", strings.CORRECTION_OFF, detail)
             elif not correction["found"]:
                 values = (
                     "error",

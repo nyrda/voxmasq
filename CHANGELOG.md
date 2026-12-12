@@ -12,9 +12,9 @@
   settings app lists Google alongside the other providers, and
   [Gemini with a Google AI subscription](docs/google-setup.md) walks through
   paying for it with a Google AI subscription's monthly credit.
-  `mode = "smart"`, or a switch under Settings in the settings app's Google
-  menu, opts into Google's Smart transcription, which cleans up the final
-  transcript for live typing with correction off.
+  `mode = "smart"`, or the switch under **Transcription → Google**, opts into Google's
+  Smart transcription, which cleans up the final transcript for live typing
+  with correction off.
 - `vercel-api` with Google's models (`google/gemini-transcribe-live-1` and
   `google/gemini-3.5-transcribe-live`) sends up to 1,000
   vocabulary terms as custom vocabulary and the whole recording as one turn,
@@ -26,9 +26,25 @@
   waited for it before taking the final transcript. The socket now closes in
   the background. On the benchmark, MAI-Transcribe-2's final draft arrives a
   median 0.26 s after stop instead of 0.42 s.
-- The speech backend benchmark and its chart cover all seven active backends
-  corrected with Sonnet 5.5, and show the seconds from stop to the final draft
-  from Voxmasq's timeline.
+- The speech backend chart compares seven live drafts corrected with Sonnet
+  5.5 and both one-pass backends, including time to finished text.
+
+- On the Transcription page, click a provider’s name to expand its settings.
+  Use the circle to select it. Both one-pass providers have their own model
+  and speed settings. You can change Mistral’s region without re-entering a key.
+
+- `openai-codex` uses the Codex CLI's ChatGPT login for one-pass dictation.
+  It opens a thread while recording and sends one audio turn at stop.
+  Transcription lists audio models and their speeds, including Ultrafast
+  when available. Check with `voxmasq backend models openai-codex --json`.
+  Standard is the default. Select Fast with
+  `voxmasq backend configure openai-codex --set speed fast`.
+  FFmpeg with libopus reduces the upload when available.
+
+- The optional `openai-responses` backend streams audio to OpenAI’s Responses API
+  and returns the finished text at stop. With correction enabled, the same
+  request handles vocabulary and instructions. Choose Standard or Fast in
+  Transcription or with `voxmasq backend configure openai-responses --set speed fast`.
 
 ## 0.2.0 - 2026-12-04
 

@@ -48,6 +48,20 @@ api_key_file = "~/.config/voxmasq/credentials/gemini-api"
 chunk_ms = 100 # 80 and 160 also supported
 mode = "verbatim" # "smart" cleans up the final transcript for live typing with correction off
 
+# Upload audio while recording and return text once at stop.
+# With correction on, the selected audio model also handles instructions.
+[backends.openai-responses]
+model = "gpt-6.3-astra"
+api_key_file = "~/.config/voxmasq/credentials/openai-responses"
+speed = "standard" # "fast" requests priority at twice the price
+
+# Use the Codex CLI's ChatGPT login. Upload the recording once at stop.
+[backends.openai-codex]
+model = "gpt-6.3-astra"
+command = "codex" # or the absolute path to the executable
+# Check audio models and speeds with voxmasq backend models openai-codex --json.
+speed = "standard" # "fast" and "ultrafast" can use more of your ChatGPT plan
+
 [keymasq]
 insert = "paste" # with correction: copy, then press paste_shortcut; "type" types the text; "clipboard" only copies
 paste_shortcut = "shift+insert" # pastes in terminals and GUI apps; try "ctrl+v" or "ctrl+shift+v"

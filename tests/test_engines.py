@@ -4,7 +4,9 @@ import textwrap
 
 import pytest
 
-from voxmasq import engines
+from voxmasq import cli, correction, engines
+from voxmasq.backends import openai_codex
+from voxmasq.config import Config
 
 # Models as pi's `get_available_models` reported them, cut to the fields Voxmasq reads.
 # tensorx's model has no type, as models from models.json have none.
@@ -170,6 +172,48 @@ async def test_codex_lists_every_page_without_hidden_models(fake):
         ("gpt-6.1-sol", "GPT-6.1-Sol", ["standard", "fast", "ultrafast"]),
     ]
     assert listing["models"][0]["detail"] == "Fast, go-to model for coding and everyday work."
+
+
+@pytest.mark.asyncio
+async def test_audio_models_and_speeds_follow_the_dictation_command_and_account(
+    fake, monkeypatch, capsys
+):
+    command = fake("audio-codex", FAKE_CODEX)
+    config = Config(backends={"openai-codex": {"command": command}})
+    assert await openai_codex.audio_models(command) == {}
+    pages = json.loads(json.dumps(CODEX_PAGES))
+    current = config.options("openai-codex")["model"]
+    pages[0]["data"][0]["inputModalities"] = ["text", "image"]
+    entry = {"model": current, "hidden": True, "inputModalities": ["audio"], "serviceTiers": []}
+    pages[1]["data"].append(entry)
+    monkeypatch.setenv("CODEX_PAGES", json.dumps(pages))
+    assert await openai_codex.audio_models(command) == {}
+    assert (await openai_codex.audio_models(command, current))[current]["speeds"] == ["standard"]
+    pages[1]["data"].append(
+        {
+            "id": "future-model",
+            "inputModalities": ["text", "audio"],
+            "serviceTiers": [{"id": "priority"}, {"id": "ultrafast"}],
+        }
+    )
+    monkeypatch.setenv("CODEX_PAGES", json.dumps(pages))
+    await cli.list_backend_models(config, "openai-codex", as_json=True)
+    [selected, model] = json.loads(capsys.readouterr().out)
+    assert selected["in_use"] and selected["id"] == current and selected["speeds"] == ["standard"]
+    assert model["id"] == "future-model" and not model["in_use"]
+    assert model["speeds"] == ["standard", "fast", "ultrafast"]
+    monkeypatch.setenv("CODEX_ACCOUNT", '{"type":"apiKey"}')
+    with pytest.raises(RuntimeError, match="ChatGPT"):
+        await openai_codex.audio_models(command)
+
+
+def test_codex_legacy_speed_names():
+    model = {"id": "test-audio", "additionalSpeedTiers": ["fast", "ultrafast", "unknown"]}
+    assert engines.codex_entries([model])[0]["speeds"] == ["standard", "fast", "ultrafast"]
+    server = correction.CodexServer("codex", model["id"])
+    server.tiers = correction.codex_tiers(model)
+    assert server.tier("fast") == "priority"
+    assert server.tier("ultrafast") == "ultrafast"
 
 
 @pytest.mark.asyncio

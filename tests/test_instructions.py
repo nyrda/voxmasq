@@ -46,6 +46,7 @@ def test_slots_come_from_the_phrase_exact_matching_takes():
     # Exact matching takes the longer phrase, so its slot holds the language.
     entry = {"say": ["translate {language}", "translate to {language}"], "prompt": "x"}
     assert slots(entry, "translate to German") == {"language": "German"}
+    assert slots(entry, "translate to Brazilian Portuguese") == {"language": "Brazilian Portuguese"}
     assert slots(entry, "and then translate French") == {"language": "French"}
     # Without a prompt, braces are a literal word and nothing is a slot.
     assert slots({"say": ["deploy {target}"]}, "deploy target") == {}

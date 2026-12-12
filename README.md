@@ -11,23 +11,22 @@ the finished text into whichever app has focus.
 Live dictation in the 4 MB Rust Wayland overlay: draft words while speaking,
 then `Correcting`, then `Pasted`.
 
-- **Zero batch wait.** Every backend streams audio while you speak, and the
-  correction pass fixes finished sentences before you release the key. A
+- **Streaming audio.** Voxmasq streams audio on all backends except `openai-codex`. With live
+  drafts the correction pass fixes finished sentences before you release the key. A
   55-second dictation finishes **0.37 s** after stop on an RX 7900 XT instead
   of 9.4 s in batch mode.
-- **Exact-match patches, not rewrites.** A language model returns short
-  `old -> new` edits instead of rewriting your text, dropping word error rate
-  from **6.7% to 2.3%** while rejecting hallucinations and keeping your
-  phrasing. Reuses your existing ChatGPT, Claude, or `pi` login, or runs on
+- **Exact-match patches.** For live drafts, the correction model returns short
+  `old -> new` edits that preserve your phrasing. Sonnet 5.5 cut word error
+  rate from **6.2% to 2.4%**. Use your ChatGPT, Claude, or `pi` login, or
   open-weight DeepSeek for **$0.15 per 1,000 dictations**.
 - **Spoken instructions and macros.** Say *"good morning, send"* to paste and
   press Enter, or *"party chat, bin gleich da"* to translate and fire a game
   macro, while *"Send it to Anna."* stays plain text. Bind instructions to
   their own keys or apply them per app with `voxmasq start --with NAME`.
-- **Local Vulkan GPU or six streaming APIs.** Run Qwen3-ASR locally on AMD,
+- **Local Vulkan GPU or eight hosted backends.** Run Qwen3-ASR locally on AMD,
   Intel, or NVIDIA Vulkan (or 0.6B on the CPU), or connect Vercel
-  (MAI-Transcribe-2), OpenAI (GPT Live Transcribe), Google (Gemini Transcribe
-  Live 1), Inworld, Meta Muse, or Mistral (with an EU endpoint).
+  (MAI-Transcribe-2), OpenAI (GPT Live Transcribe or GPT-6.3 Astra), Google
+  (Gemini Transcribe Live 1), Inworld, Meta Muse, or Mistral (with an EU endpoint).
 - **Real Wayland push-to-talk via Keymasq.** Built on
   [Keymasq](https://github.com/nyrda/keymasq) at the evdev layer, giving you
   press-and-release push-to-talk on any keyboard, mouse side button, or
@@ -109,6 +108,14 @@ voxmasq demo      # try recording in the terminal without Keymasq
 
 ## How it works
 
+For **one-pass dictation**, choose an audio model through
+[your Codex login](docs/backends.md#openai-codex) or
+[an API key](docs/backends.md#openai-responses). Codex uploads the recording at stop.
+The API streams audio while you speak. Both default to GPT-6.3 Astra and
+return one result, including correction and instructions when enabled.
+Expand the provider in **Transcription** to choose a model and speed.
+Other backends work as follows.
+
 1. **Streaming recognition.** Voxmasq captures PipeWire audio and streams it
    live to either `qwen-live-worker` (Qwen3-ASR 1.7B or 0.6B on `llama.cpp`
    Vulkan/CPU) or a hosted real-time WebSocket API. Draft words appear in the
@@ -141,16 +148,15 @@ after = "<enter>"
 
 ## Benchmarks
 
-91 technical English and German dictations across all seven active speech
-backends and 20+ correction models. Correction cuts WER from **6.2% to 2.4%**
-and brings every active backend to between **1.7% and 3.9%**. S-tier
-correction models run in **0.3 to 1.2 seconds** after stop. See
-[benchmarks](docs/benchmarks.md) for full tables, streaming wait charts, and
-methodology.
+On 91 English and German dictations, Sonnet 5.5 cut word error rate from
+**6.2% to 2.4%** across seven live-draft backends. GPT-6.3 Astra through
+Codex got **89 of 91** dictations fully right on Standard and **87 of 91**
+on Fast. See the [benchmarks](docs/benchmarks.md#speech-backends) for all
+nine backends, 20+ correction models, and timing details.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
-  <img alt="Speech backends: WER before and after Sonnet 5.5 correction, fully right rate, terms spelled, seconds from stop to the final draft, and API price for the seven active backends plus Qwen 0.6B CPU." src="docs/images/correction-backends-light.svg">
+  <img alt="Speech backend accuracy, vocabulary, wait after stop and price for seven live-draft backends and GPT-6.3 Astra through Responses and Codex at Standard and Fast speeds." src="docs/images/correction-backends-light.svg">
 </picture>
 
 <picture>

@@ -18,6 +18,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
 from .. import configure, engines
+from ..backends import BACKENDS
 from ..config import ENGINES, SPEEDS
 from ..recording import (
     CHECK_TEXT,
@@ -37,7 +38,7 @@ def engines_found(store):
     """Whether each engine's command is found, as the daemon or this app sees it."""
     report = store.correction or {}
     found = {name: info["found"] for name, info in (report.get("engines") or {}).items()}
-    if report.get("engine") and "found" in report:
+    if report.get("engine") in ENGINES and "found" in report:
         found[report["engine"]] = report["found"]
     return found
 
@@ -359,6 +360,12 @@ class CorrectionPage(Adw.PreferencesPage):
             return
         enabled = config.value("correction", "enabled")
         self.enabled.set_value(enabled)
+        detail = (
+            strings.ONE_PASS_DETAIL
+            if BACKENDS[config.backend].one_pass
+            else strings.CORRECTION_SWITCH_DETAIL
+        )
+        self.enabled.set_subtitle(widgets.escape(detail))
         for group in (self.engines_group, self.model_group, self.check_group):
             group.set_sensitive(enabled)
         engine, command, current = self._settings()

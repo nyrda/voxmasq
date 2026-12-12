@@ -61,6 +61,7 @@ async def keymasq(config):
 def correction(config):
     """The correction engine in use, and whether its command is found; `engines`
     says the same of each engine, the one in use with its configured command."""
+    from .backends import BACKENDS, model_name
     from .config import ENGINES
 
     settings = config.corrector()
@@ -84,6 +85,16 @@ def correction(config):
     }
     if path is None:
         report["error"] = f"Correction engine {command!r} is not on PATH"
+    if settings and BACKENDS[config.backend].one_pass:
+        report.update(
+            engine=config.backend,
+            model=model_name(config.backend, config.options()),
+            command=None,
+            path=None,
+            found=True,
+            error=None,
+            one_pass=True,
+        )
     return report
 
 

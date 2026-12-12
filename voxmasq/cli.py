@@ -163,7 +163,7 @@ def parser():
     s.add_argument("name", choices=BACKENDS)
     s.add_argument("--json", action="store_true")
     s = b.add_parser("remove-key", help="Delete the key saved for a hosted backend")
-    s.add_argument("name", choices=[name for name, spec in BACKENDS.items() if spec.provider])
+    s.add_argument("name", choices=[name for name, spec in BACKENDS.items() if spec.api_key_env])
     s.add_argument("--force", action="store_true", help="Remove it even if the backend is in use")
     m = sub.add_parser("microphone", help="List and select the microphone").add_subparsers(
         dest="action", required=True
@@ -180,7 +180,7 @@ def parser():
     )
     c.add_parser("show", help="Show the correction settings in use")
     c.add_parser("on", help="Correct dictations before they are delivered")
-    c.add_parser("off", help="Type text live while you speak instead")
+    c.add_parser("off", help="Type the transcript as it arrives, at stop for one-pass models")
     c.add_parser("check", help="Run the configured engine once on a short draft").add_argument(
         "--json", action="store_true"
     )
@@ -391,7 +391,9 @@ def health_lines(report):
     """The rest of `status`: correction, Keymasq, the superkey, and the last reload."""
     lines = []
     correction = report["correction"]
-    if correction["enabled"]:
+    if correction.get("one_pass"):
+        lines.append(f"correction: {correction['model']} (one pass)")
+    elif correction["enabled"]:
         found = "found" if correction["found"] else "not found"
         lines.append(
             f"correction: {correction['engine']}, {correction['model']}, "
@@ -649,7 +651,7 @@ def list_backends(config, as_json=False):
             "name": name,
             "model": model_name(name, options),
             "provider": spec.provider or None,
-            "key": configure.has_key(config, name) if spec.provider else None,
+            "key": configure.has_key(config, name) if spec.api_key_env else None,
             "in_use": name == config.backend,
             "description": spec.description,
         }
@@ -664,15 +666,14 @@ def list_backends(config, as_json=False):
         if row.get("model_id") and row["model_id"] != model:
             model += f" ({row['model_id']})"
         where = f"hosted by {row['provider']}" if row["provider"] else "on this computer"
-        if row["provider"]:
+        if row["key"] is not None:
             where += ", key saved" if row["key"] else ", no key yet"
         mark = " (in use)" if row["in_use"] else ""
         print(f"{row['name']}: {model}, {where}{mark}")
 
 
 async def list_backend_models(config, name, as_json=False):
-    """The models `name` can use: Vercel's streaming models from its public catalog,
-    the Qwen3-ASR setups, or the one model of another backend."""
+    """List selectable models and setups, with per-model speeds for Codex."""
     if name == "vercel-api":
         from .backends import vercel
 
@@ -681,6 +682,21 @@ async def list_backend_models(config, name, as_json=False):
         except (OSError, ValueError, LookupError, TypeError, AttributeError):
             raise RuntimeError("Could not read the Vercel AI Gateway model catalog") from None
         current = config.options(name)["model"]
+        rows = [{**entry, "in_use": model == current} for model, entry in found.items()]
+    elif name == "openai-codex":
+        from .backends import openai_codex
+
+        options = config.options(name)
+        current = options["model"]
+        found = await openai_codex.audio_models(options["command"], current)
+        rows = [{**entry, "in_use": model == current} for model, entry in found.items()]
+        if not rows and not as_json:
+            print("Codex did not list any models with audio input")
+    elif name == "openai-responses":
+        from .backends import openai_responses
+
+        current = config.options(name)["model"]
+        found = openai_responses.audio_models(current)
         rows = [{**entry, "in_use": model == current} for model, entry in found.items()]
     elif name == "qwen-local":
         current = models.choice_for(config.options(name))
@@ -695,6 +711,8 @@ async def list_backend_models(config, name, as_json=False):
         return 0
     for row in rows:
         mark = " (in use)" if row["in_use"] and len(rows) > 1 else ""
+        if "speeds" in row:
+            mark += f" ({', '.join(row['speeds'])})"
         print(f"{row['id']}: {row['name']}{mark}" if row["id"] else row["name"])
     return 0
 
@@ -835,7 +853,9 @@ def show_settings(config, path, only=None):
 def show_correction(config, path):
     show_settings(config, path, only="correction")
     settings = config.corrector()
-    if settings and not shutil.which(settings["command"]):
+    if settings and BACKENDS[config.backend].one_pass:
+        note("The dictation model handles correction. The engine above is for text-only commands.")
+    elif settings and not shutil.which(settings["command"]):
         note(f"{settings['command']} is not on PATH; install it and log in, see docs/correction.md")
 
 
@@ -1582,19 +1602,26 @@ async def dispatch(args):
             credentials = configure_fields(config, config.backend)
             await check_online(config, config.backend, credentials)
         await pick_microphone(config)
-        installed = [name for name in ENGINES if shutil.which(name)]
-        print(
-            "The correction pass fixes misheard words through pi, claude, or codex, "
-            f"logged in; off types live instead. Installed: {', '.join(installed) or 'none'}"
-        )
-        current = config.value("correction", "engine") if config.corrector() else "off"
-        engine = prompt("Correction engine", current)
-        if engine not in {*ENGINES, "off"}:
-            raise ValueError("Correction engine must be pi, claude, codex, or off")
-        if engine == "off":
-            set_correction(config, enabled=False)
+        if BACKENDS[config.backend].one_pass:
+            print("The model returns text at stop. Correction also applies spoken instructions.")
+            mode = prompt("Correction (on/off)", "on" if config.corrector() else "off")
+            if mode not in ("on", "off"):
+                raise ValueError("Correction must be on or off")
+            set_correction(config, enabled=mode == "on")
         else:
-            set_correction(config, engine=engine, enabled=True)
+            installed = [name for name in ENGINES if shutil.which(name)]
+            print(
+                "The correction pass fixes misheard words through pi, claude, or codex, "
+                f"logged in; off types live instead. Installed: {', '.join(installed) or 'none'}"
+            )
+            current = config.value("correction", "engine") if config.corrector() else "off"
+            engine = prompt("Correction engine", current)
+            if engine not in {*ENGINES, "off"}:
+                raise ValueError("Correction engine must be pi, claude, codex, or off")
+            if engine == "off":
+                set_correction(config, enabled=False)
+            else:
+                set_correction(config, engine=engine, enabled=True)
         code = await apply_config(config, args.config, credentials=credentials, restart=True)
         if code == 0:
             await setup_push_to_talk(config)

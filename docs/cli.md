@@ -131,6 +131,8 @@ voxmasq output set --paste-shortcut ctrl+shift+v --overlay-position top
 | `vercel-api` | `model` (`microsoft/mai-transcribe-2-streaming`), `sample_rate` (`16000`), `chunk_ms` (`80`), `mode` (`verbatim` or `smart`, Google's models only), `api_key_file` | `AI_GATEWAY_API_KEY` |
 | `openai-api` | 24 kHz (`gpt-live-transcribe`), `chunk_ms` (`80` or `160`), `api_key_file` | `OPENAI_API_KEY` |
 | `gemini-api` | 16 kHz (`gemini-transcribe-live-1`), `chunk_ms` (`80`, `100`, or `160`), `mode` (`verbatim` or `smart`), `api_key_file` | `GEMINI_API_KEY` |
+| [`openai-responses`](backends.md#openai-responses) | 16 kHz, `model` (default `gpt-6.3-astra`), `speed` (`standard` or `fast`), `api_key_file`. One result at stop. | `OPENAI_API_KEY` |
+| [`openai-codex`](backends.md#openai-codex) | 16 kHz, `model` (default `gpt-6.3-astra`), `command` (`codex`), `speed` (`standard`, `fast`, or `ultrafast` when offered). Check audio models and speeds with `voxmasq backend models openai-codex --json`. One audio turn at stop. | ChatGPT login in Codex |
 
 Environment variables must be present in the daemon's environment to apply, so
 credential files are usually simpler under systemd. See

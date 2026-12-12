@@ -1,0 +1,146 @@
+{
+  "date": "2026-12-11",
+  "model": "gpt-6.3-astra",
+  "reasoning": "low",
+  "codex": {
+    "backend": "openai-codex",
+    "method": "Codex app-server 0.177.1, original prompt, one WAV per fresh thread. Alternating tier order on 91 clips. Timed from encoding the completed recording to turn completion, excluding thread creation and delivery.",
+    "standard": {
+      "n": 91,
+      "passed": 89,
+      "edits": 12,
+      "words": 1086,
+      "wer_percent": 1.105,
+      "controls_ok": 91,
+      "terms_correct": 36,
+      "terms_n": 37,
+      "stop_ms": {
+        "n": 91,
+        "median": 2807.56,
+        "p90": 3656.4,
+        "min": 2120.67,
+        "max": 4766.9
+      }
+    },
+    "fast": {
+      "n": 91,
+      "passed": 87,
+      "edits": 13,
+      "words": 1086,
+      "wer_percent": 1.197,
+      "controls_ok": 91,
+      "terms_correct": 37,
+      "terms_n": 37,
+      "stop_ms": {
+        "n": 91,
+        "median": 2683.72,
+        "p90": 3413.94,
+        "min": 2073.3,
+        "max": 5575.68
+      }
+    }
+  },
+  "responses": {
+    "backend": "openai-responses",
+    "baseline": "The original runs include a separate generate=false prompt warmup.",
+    "without_warmup": {
+      "projection": "Same generation usage as the 81 matched runs, excluding 526 input tokens for warmup per recording.",
+      "standard_usd_per_1000": 6.4,
+      "fast_usd_per_1000": 12.81,
+      "single_clip_check": {
+        "audio_seconds": 5.79,
+        "standard_input_tokens": 660,
+        "standard_output_tokens": 20,
+        "standard_stop_ms": 2147,
+        "codex_standard_stop_ms": 2294,
+        "codex_ogg_opus_bytes": 17263,
+        "wav_bytes": 185334,
+        "both_correct": true
+      }
+    },
+    "method": "Corrbench, matched recordings only. Initial prompt with 12 serial paced clips per tier for latency. Revised prompt with 81 paired clips per tier for accuracy and estimated cost, 79 unpaced and 2 paced. WER against nonempty primary references, pass with accepted variants and ordered instruction actions.",
+    "initial_prompt": {
+      "fast_all": {
+        "n": 91,
+        "passed": 88,
+        "edits": 12,
+        "words": 1086,
+        "wer_percent": 1.105,
+        "text_ok": 88,
+        "controls_ok": 90,
+        "spoken": 13,
+        "false_controls": 0,
+        "missed_controls": 1,
+        "failed": [
+          "in13",
+          "en42",
+          "en01"
+        ],
+        "tiers": {
+          "fast": 91
+        }
+      },
+      "standard_ms": {
+        "n": 12,
+        "median": 1588.5,
+        "p90": 1736.0,
+        "min": 1234.0,
+        "max": 1954.0
+      },
+      "fast_ms": {
+        "n": 12,
+        "median": 1298.0,
+        "p90": 1697.0,
+        "min": 1033.0,
+        "max": 2117.0
+      },
+      "fast_wins": 11
+    },
+    "revised_prompt": {
+      "standard": {
+        "matched": {
+          "n": 81,
+          "passed": 79,
+          "edits": 13,
+          "words": 958,
+          "wer_percent": 1.357,
+          "text_ok": 79,
+          "controls_ok": 81,
+          "spoken": 11,
+          "false_controls": 0,
+          "missed_controls": 0,
+          "failed": [
+            "en42",
+            "en01"
+          ],
+          "terms_n": 32,
+          "terms_correct": 32
+        },
+        "usd_per_1000": 10.61,
+        "audio_seconds": 504.5
+      },
+      "fast": {
+        "matched": {
+          "n": 81,
+          "passed": 79,
+          "edits": 10,
+          "words": 958,
+          "wer_percent": 1.044,
+          "text_ok": 79,
+          "controls_ok": 81,
+          "spoken": 11,
+          "false_controls": 0,
+          "missed_controls": 0,
+          "failed": [
+            "en42",
+            "en01"
+          ],
+          "terms_n": 32,
+          "terms_correct": 32
+        },
+        "usd_per_1000": 21.22,
+        "audio_seconds": 504.5
+      }
+    }
+  }
+}

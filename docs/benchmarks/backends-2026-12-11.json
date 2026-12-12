@@ -1,6 +1,6 @@
 {
  "date": "2026-12-11",
- "description": "The active speech backends on the 91-recording set. Every draft is corrected by Sonnet 5.5 (low) through Claude Code on the current prompt. Drafts come from paced replays with the benchmark vocabulary as each backend's recognition hints (results-2026-11-29.json, gemini-api from 2026-12-10). The 0.6B CPU row's accuracy is from 2026-10-31. Times after stop come from Voxmasq's timeline (feat/latency-timeline): 31 recordings replayed twice each through the full pipeline with correction on, with Sonnet 5.5 (low) through pi and the Anthropic API, one dictation at a time, rotating through the backends so they share the same API conditions. Aggregates only; the recordings are private. vercel-api's times are from a second run the same day, after Voxmasq stopped waiting for the gateway to close the connection before taking the final transcript: the same 31 recordings replayed twice, taking turns with gemini-api, whose times matched the first run within 0.03 s.",
+ "description": "The seven live-draft backends on the 91-recording set. Every draft is corrected by Sonnet 5.5 (low) through Claude Code on the current prompt. Drafts come from paced replays with the benchmark vocabulary as each backend's recognition hints (results-2026-11-29.json, gemini-api from 2026-12-10). The 0.6B CPU row's accuracy is from 2026-10-31. Times after stop come from Voxmasq's timeline (feat/latency-timeline): 31 recordings replayed twice each through the full pipeline with correction on, with Sonnet 5.5 (low) through pi and the Anthropic API, one dictation at a time, rotating through the backends so they share the same API conditions. Aggregates only; the recordings are private. vercel-api's times are from a second run the same day, after Voxmasq stopped waiting for the gateway to close the connection before taking the final transcript: the same 31 recordings replayed twice, taking turns with gemini-api, whose times matched the first run within 0.03 s.",
  "scoring": "As in results-2026-10-09.json, same system prompt (SHA-256 prefix 20307baa01330da8). WER is word-weighted, draft right counts text and instructions after exact phrase matching, and times are medians and p90 in seconds after stop.",
  "correction_timing": "The correction after the final draft took about 0.66 s or about 1.0 s per backend within a run (Sonnet's first token after 0.55 s or 0.88 s), with the same prompt, cache, and output for every backend. Which backends fell in the slower group changed between runs, except openai-api and inworld-api, which were in it in every run, for a reason not yet known.",
  "recordings": 91,
@@ -20,7 +20,7 @@
   "damaged": 0,
   "errors": 0
  },
- "footnote": "Then Sonnet 5.5 corrects the rest in a median 0.88 s (0.7 to 1.0 s by run), the same for every backend. Times from 62 live dictations per backend. MAI price is a promo through Dec 2026.",
+ "footnote": "Live drafts: 91 clips for accuracy, 62 replays per setup for timing. Terms count draft spellings for live backends and final spellings for one-pass. MAI promo through Dec 2026.",
  "backends": [
   {
    "backend": "gemini-api",

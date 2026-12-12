@@ -60,6 +60,16 @@ recording pipeline.
 - `gemini-api`: Google's Gemini Transcribe Live 1 through the Gemini Live API,
   using a Gemini API key, with the recording marked as one turn. Vocabulary
   terms are custom vocabulary.
+- `openai-responses`: an audio model on the OpenAI Responses WebSocket. The backend
+  uploads audio while recording and sends the prompt once for a final
+  transcript at stop. With correction on it applies prompts in that request
+  and Voxmasq checks spoken instructions locally before delivery.
+- `openai-codex`: the same one-pass dictation through Codex's ChatGPT login.
+  It prepares a thread and optionally encodes Opus while recording, then
+  submits the complete audio at stop in one turn. Standard is the default.
+  Settings list Codex models with audio input and the selected model’s speeds.
+  Both one-pass backends default to `gpt-6.3-astra`.
+
   Hosted backends capture audio while opening their per-recording session.
   Qwen, Muse, Inworld, Vercel, OpenAI, and Gemini emit revisable transcript snapshots that
   replace the draft, or, when typing live, become ordered Backspace patches.
