@@ -5,10 +5,11 @@ import base64
 import io
 import json
 import wave
+from dataclasses import replace
 
 import pytest
 
-from voxmasq import cli, configure, correction
+from voxmasq import cli, configure, correction, recording
 from voxmasq.backends import BACKENDS, openai_codex
 from voxmasq.config import Config
 
@@ -143,6 +144,83 @@ async def test_started_early_one_audio_turn_and_reuse(backend):
     assert not server.threads and server.active == 0
     await backend.close()
     assert server.reader.done()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["account/read", "thread/start"])
+async def test_start_timeout_replaces_stalled_server(backend, monkeypatch, method):
+    await backend.prepare()
+    await backend.begin(lambda _: None)
+    await backend.cancel()
+    server = backend.server
+
+    async def stalled(name, params):
+        if name == method:
+            await asyncio.Future()
+        return await Server.request(server, name, params)
+
+    monkeypatch.setattr(server, "request", stalled)
+    with monkeypatch.context() as patch:
+        patch.setattr(openai_codex, "START_TIMEOUT", 0)
+        with pytest.raises(RuntimeError, match="Codex did not start dictation in time"):
+            await backend.begin(lambda _: None)
+    assert server.reader.done() and server.active == 0
+    assert backend.ready and backend.session is backend.server is None
+    await backend.begin(lambda _: None)
+    assert backend.server is not server
+    await backend.close()
+
+
+@pytest.mark.asyncio
+async def test_recording_timeout_retires_server_and_next_dictation_works(
+    backend, config, monkeypatch, tmp_path
+):
+    path = tmp_path / "test.wav"
+    path.write_bytes(openai_codex.wav(bytes(16000)))
+    await backend.begin(lambda _: None)
+    await backend.cancel()
+    server = backend.server
+
+    async def stalled(method, params):
+        if method == "turn/start":
+            await asyncio.Future()
+        return await Server.request(server, method, params)
+
+    monkeypatch.setattr(server, "request", stalled)
+    spec = BACKENDS[config.backend]
+    monkeypatch.setitem(BACKENDS, config.backend, replace(spec, flush_timeout=0.05))
+
+    async def capture():
+        return await recording.record(
+            config, backend, asyncio.Event(), lambda _: None, sample=path, fast=True, captured=True
+        )
+
+    with pytest.raises(RuntimeError, match="openai-codex did not finish dictation in time"):
+        await capture()
+    assert server.reader.done() and not server.threads and server.active == 0
+    assert backend.ready and backend.server is None
+    assert (await capture())["instructions"] == ["send"]
+    assert backend.server is not server
+    await backend.close()
+
+
+@pytest.mark.asyncio
+async def test_unsubscribe_timeout_keeps_result_but_retires_server(backend, monkeypatch):
+    heard = []
+    await backend.begin(heard.append, catalog=Config().catalog())
+    server = backend.server
+
+    async def timeout(method, params):
+        if method == "thread/unsubscribe":
+            raise TimeoutError
+        return await Server.request(server, method, params)
+
+    monkeypatch.setattr(server, "request", timeout)
+    await backend.send(bytes(6400))
+    await backend.finish()
+    assert heard[0].text == "Good morning, send."
+    assert server.reader.done() and not server.threads and server.active == 0
+    assert backend.server is None
 
 
 @pytest.mark.asyncio

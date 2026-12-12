@@ -51,9 +51,10 @@ def settle_actions(text, settings, preset, spoken, phrases, metrics, missed=Fals
 
 def settle_one_pass(text, settings, preset, reported):
     """A model's list alone cannot trigger controls. Match the configured phrases too."""
-    catalog = {name: settings["instructions"][name] for name in reported}
     phrases = []
-    text, spoken = instructions.resolve(text, catalog, heard=phrases)
+    text, spoken = instructions.resolve(
+        text, settings["instructions"], heard=phrases, reported_names=reported
+    )
     if [name for name, _ in phrases] != reported:
         raise RuntimeError("The reported instructions did not match the dictated words")
     return settle_actions(text, settings, preset, spoken, phrases, {})
@@ -395,7 +396,12 @@ async def record(
         marks.setdefault("stop", time.monotonic())
         marks["audio_closed"] = time.monotonic()
         state("flushing")
-        metrics = await asyncio.wait_for(backend.finish(), spec.flush_timeout)
+        try:
+            metrics = await asyncio.wait_for(backend.finish(), spec.flush_timeout)
+        except TimeoutError as error:
+            if str(error):
+                raise
+            raise RuntimeError(f"{config.backend} did not finish dictation in time") from None
         marks["draft_final"] = time.monotonic()
         if snapshot is None:
             tail = replacer.finish()

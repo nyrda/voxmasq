@@ -122,6 +122,43 @@ async def test_single_generation_and_local_controls(setup):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "text,reported,body",
+    [
+        ("Copy, copy the config file.", ["copy"], "copy the config file."),
+        ("Tell him to send, send.", ["send"], "Tell him to send"),
+        ("Type, type your password.", ["type"], "type your password."),
+        ("Path, /path/to/file", ["path"], "/path/to/file"),
+        ("Okay, translate to German: Hallo zusammen.", ["translate"], "Hallo zusammen."),
+        ("Translate to German, Titel: Hallo.", ["translate"], "Titel: Hallo."),
+        ("Type out, type this, send, send.", ["type", "send"], "type this, send"),
+        ("Hi, send, send.", ["send", "send"], "Hi"),
+    ],
+)
+async def test_one_phrase_per_reported_instruction(setup, text, reported, body):
+    _, _, ws, _ = setup
+    ws.reply = {"text": text, "instructions": reported}
+    final, stats = await capture(setup)
+    assert final["text"] == body
+    assert [name for name, _ in final["spoken"]] == reported
+    assert stats["instructions"] == list(dict.fromkeys(reported))
+    if "send" in reported:
+        assert final["delivery"]["after"] == "<enter>"
+
+
+@pytest.mark.asyncio
+async def test_compound_language_ends_at_the_modifier_separator(setup):
+    _, _, ws, _ = setup
+    ws.reply = {
+        "text": "Translate to Brazilian Portuguese: Olá a todos.",
+        "instructions": ["translate"],
+    }
+    final, _ = await capture(setup)
+    assert final["text"] == "Olá a todos."
+    assert final["spoken"] == [("translate", "Translate to Brazilian Portuguese")]
+
+
+@pytest.mark.asyncio
 async def test_chosen_prompt_and_literal_words(setup):
     _, _, ws, _ = setup
     ws.reply = {"text": "Copy the file.", "instructions": []}
@@ -185,6 +222,10 @@ async def test_tap_does_not_generate(setup):
     "reply",
     [
         {"text": "Hi", "instructions": ["send"]},
+        {"text": "Hi, send.", "instructions": ["send", "send"]},
+        {"text": "Copy, hi, send.", "instructions": ["send", "copy"]},
+        {"text": "Never copy that.", "instructions": ["copy"]},
+        {"text": "Send it to Anna.", "instructions": ["send"]},
         {"text": "Hi, send", "instructions": ["unknown"]},
         {"text": "Hi", "instructions": "send"},
         {"text": None, "instructions": []},

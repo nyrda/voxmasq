@@ -157,6 +157,12 @@ stay deleted until restored.
 
 ## Behavior and limits
 
+- **One-pass dictation.** Voxmasq checks each reported instruction against
+  one configured phrase at the correct edge, in spoken order. In *“Copy,
+  copy the config file”* the first *“copy”* chooses clipboard delivery and
+  the second stays in the text. A modifier's final slot can contain up to
+  three words when the model marks its end with a colon, as in *“Translate
+  to Brazilian Portuguese: Olá a todos.”*
 - **Order and merging:** `always` runs first, then `--with`, then spoken
   instructions (one both chosen and spoken runs once, where spoken). All
   `before` controls play in order, then text, then all `after` controls. For

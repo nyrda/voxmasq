@@ -30,13 +30,14 @@ Do not add formatting, summarize, translate or polish unless a configured modifi
 COMMANDS = """
 Only stand-alone phrases addressed to the dictation tool at the indicated edge are instructions.
 Keep their spoken words at the edges of "text" in their original language, even when a modifier
-changes the body. Also list their configured names in "instructions". Several can occur together.
+changes the body. List each spoken occurrence in "instructions", in order, including repeats.
 The whole recording may be just one or more configured phrases with no body. In that case
 retain the phrases as "text" and report the matching names. Never infer controls from noise.
 A phrase that belongs to a sentence is ordinary text. For example, "I know what to send"
 has no instruction. Never invent an instruction. Apply modifiers to the body only. Always-on
-modifiers apply without being spoken. List only spoken instructions. A word in braces is a
-one-word slot to fill from speech. Here are the configured instructions:
+modifiers apply without being spoken. List only spoken instructions. Fill slots in braces
+from speech. End a phrase with a final slot with a colon, e.g. "Translate to Brazilian
+Portuguese: Olá a todos." Here are the configured instructions:
 """
 
 

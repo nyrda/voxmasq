@@ -243,6 +243,19 @@ async def test_pi_sessions_share_a_session_id_and_load_the_priority_extension(
     assert first[first.index("--session-id") + 1] == second[second.index("--session-id") + 1]
 
 
+def test_codex_audio_and_text_catalogs_can_be_read_after_both_writes(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    models = ["gpt-6.3-astra", "vendor/text"]
+    cache = {"models": [{"slug": model} for model in models]}
+    (tmp_path / "models_cache.json").write_text(json.dumps(cache))
+    paths = [correction.codex_catalog(model) for model in models]
+    for model, path in zip(models, paths, strict=True):
+        assert path.parent == correction.runtime_dir()
+        [entry] = json.loads(path.read_text())["models"]
+        assert entry["slug"] == model
+
+
 def test_codex_catalog_uses_the_newer_lookup_from_settings(tmp_path, monkeypatch):
     home = tmp_path / "home"
     monkeypatch.setenv("CODEX_HOME", str(home))

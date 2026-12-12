@@ -15,6 +15,7 @@ model's prompt calls such an instruction a modifier, and so does this module.
 import asyncio
 import bisect
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -560,7 +561,10 @@ def codex_catalog(model):
         with latest.open() as source:
             models = json.load(source)["models"]
         entry = next(m for m in models if m.get("slug") == model)
-        path = runtime_dir() / "codex-models.json"
+        # Audio and text servers can start concurrently. Codex reads this file
+        # after spawn, so an atomic write alone cannot isolate distinct models.
+        key = hashlib.sha256(model.encode()).hexdigest()
+        path = runtime_dir() / f"codex-models-{key}.json"
         atomic_write(path, json.dumps({"models": [{**entry, **CODEX_CATALOG}]}))
     except (OSError, ValueError, KeyError, TypeError, StopIteration, RuntimeError):
         return None
@@ -832,11 +836,12 @@ class CodexSession(Session):
         raise RuntimeError("codex exited")
 
     async def close(self):
+        """Return False if the server failed to acknowledge thread cleanup."""
         server, self.server = self.server, None
         if server is None:
-            return
-        if self.thread:
-            with contextlib.suppress(Exception):
+            return True
+        try:
+            if self.thread:
                 if self.turn:
                     # A correction that timed out or was cancelled stops using the plan.
                     params = {"threadId": self.thread, "turnId": self.turn}
@@ -844,8 +849,12 @@ class CodexSession(Session):
                 await asyncio.wait_for(
                     server.request("thread/unsubscribe", {"threadId": self.thread}), 2
                 )
-        server.threads.pop(self.thread, None)
-        await server.release()
+        except Exception:
+            return False
+        finally:
+            server.threads.pop(self.thread, None)
+            await server.release()
+        return True
 
 
 # The service_tier pi_fast.ts sends to OpenAI providers for each speed.

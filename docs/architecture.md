@@ -79,7 +79,8 @@ snapshot at stop. Local phrase checks and the usual delivery rules apply.
   A new ephemeral thread
   opens during capture without a warmup turn. FFmpeg optionally encodes Opus
   in memory. At stop the backend verifies ChatGPT authentication and sends
-  one inline audio item. Cancellation interrupts an active turn.
+  one inline audio item. Cancellation interrupts an active turn. If the
+  server stops responding, the next recording starts a fresh server.
 
 | Method / property | Contract |
 | --- | --- |
@@ -134,7 +135,7 @@ Each recording spawns or reuses an engine session in parallel with audio capture
 prompt cache reuse, `pi_fast.ts` for OpenAI priority/ultrafast tiers), `claude`
 (`stream-json`, no tools/persistence), or a long-lived `codex app-server`
 (ephemeral read-only threads, isolated `CODEX_HOME` symlinking `auth.json`,
-stripped `codex-models.json` catalog, recycled every 100 threads, `serviceTiers`
+stripped catalog per model, recycled every 100 threads, `serviceTiers`
 negotiation).
 
 - **Patch protocol:** system prompt starts with a >1,024-token cacheable prefix

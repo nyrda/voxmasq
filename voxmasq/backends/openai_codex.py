@@ -14,6 +14,7 @@ from . import Transcript
 from .openai_responses import parse_dictation, prompt
 
 LOGIN = "Run codex login and sign in with ChatGPT to use openai-codex"
+START_TIMEOUT = 20
 
 
 def accepts_audio(model):
@@ -114,34 +115,42 @@ class Backend:
         self.catalog = catalog or {}
         self.spoken = []
         self.pcm = bytearray()
+        try:
+            async with asyncio.timeout(START_TIMEOUT):
+                await self._ensure_server()
+                await self._check_login()
+                settings = {"model": self.model, "speed": self.speed, "reasoning": "low"}
+                self.session = correction.CodexSession(
+                    settings, prompt(terms, self.catalog), warmup=False
+                )
+                await self.session.start(server=self.server)
+                self.encoder = await encoder()
+        except TimeoutError:
+            # Keep the configured backend ready so the daemon accepts the next recording.
+            await self.cancel()
+            await self._retire()
+            raise RuntimeError("Codex did not start dictation in time") from None
+
+    async def _ensure_server(self):
         # The text-only engine can change models independently. Keep its process
         # separate so a vocabulary suggestion can't retire the audio server.
-        async with asyncio.timeout(20):
-            if self.server and (
-                self.server.reader.done() or self.server.served >= correction.CODEX_THREADS
-            ):
-                await self.server.close()
-                self.server = None
-            if not self.server:
-                server = correction.CodexServer(self.command, self.model)
-                try:
-                    await server.start()
-                    if not any(
-                        self.model in (m.get("model"), m.get("id")) and accepts_audio(m)
-                        for m in server.models
-                    ):
-                        raise RuntimeError(f"Codex does not list {self.model} for audio input")
-                except BaseException:
-                    await server.close()
-                    raise
-                self.server = server
-            await self._check_login()
-            settings = {"model": self.model, "speed": self.speed, "reasoning": "low"}
-            self.session = correction.CodexSession(
-                settings, prompt(terms, self.catalog), warmup=False
-            )
-            await self.session.start(server=self.server)
-            self.encoder = await encoder()
+        if self.server and (
+            self.server.reader.done() or self.server.served >= correction.CODEX_THREADS
+        ):
+            await self._retire()
+        if self.server is None:
+            server = correction.CodexServer(self.command, self.model)
+            try:
+                await server.start()
+                if not any(
+                    self.model in (m.get("model"), m.get("id")) and accepts_audio(m)
+                    for m in server.models
+                ):
+                    raise RuntimeError(f"Codex does not list {self.model} for audio input")
+            except BaseException:
+                await server.close()
+                raise
+            self.server = server
 
     async def send(self, pcm):
         audio = float_to_pcm16(pcm)
@@ -174,6 +183,15 @@ class Backend:
 
     async def finish(self):
         try:
+            return await self._finish()
+        except (asyncio.CancelledError, TimeoutError):
+            # The recording deadline cancels this coroutine. A live reader
+            # doesn't mean the server is still answering RPCs.
+            await self._retire()
+            raise
+
+    async def _finish(self):
+        try:
             if len(self.pcm) < 3200:
                 return {}
             fmt, data = await self._audio()
@@ -196,13 +214,16 @@ class Backend:
     async def cancel(self):
         self.pcm = self.catalog = self.emit = None
         await self._stop_encoder()
-        if self.session:
-            await self.session.close()
-            self.session = None
+        session, self.session = self.session, None
+        if session and not await session.close():
+            await self._retire()
+
+    async def _retire(self):
+        server, self.server = self.server, None
+        if server:
+            await server.close()
 
     async def close(self):
         await self.cancel()
-        if self.server:
-            await self.server.close()
-            self.server = None
+        await self._retire()
         self.ready = False
