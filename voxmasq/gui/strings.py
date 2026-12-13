@@ -253,6 +253,7 @@ TRY_FAILED = "Dictation failed: {error}"
 TRY_CANCELLED = "Dictation cancelled"
 TRY_NOTHING = "Nothing was recognized"
 TRY_WOULD = "Would {delivery}"
+TRY_ENTER = "Would {delivery} and press Enter"
 TRY_DELIVERY = {
     "paste": "paste it",
     "type": "type it",
@@ -271,7 +272,7 @@ SETUP_BACK = "Back"
 SETUP_CONTINUE = "Continue"
 SETUP_CHECK_CONTINUE = "Check and Continue"
 SETUP_FINISH = "Finish"
-SETUP_STEPS = ("Keymasq", "Transcription", "Push-to-talk", "Try it")
+SETUP_STEPS = ("Keymasq", "Transcription", "Push-to-talk", "Correction", "Try it")
 SETUP_KEYMASQ_FOUND = "Keymasq is running"
 SETUP_KEYMASQ_FOUND_DETAIL = (
     "Voxmasq pastes and types through it, and Keymasq runs your push-to-talk key."
@@ -284,6 +285,26 @@ SETUP_KEYMASQ_MISSING_DETAIL = (
 SETUP_KEYMASQ_DISCONNECTED_DETAIL = "The Keymasq session runs, but its system service keymasqd does not. Start it, then check again."
 SETUP_WHERE = "Where should speech be transcribed?"
 SETUP_PRESELECTED = "The download continues while you finish setup."
+SETUP_DELIVERY = "How should your words appear?"
+SETUP_CORRECT = "Correct the text and follow spoken instructions"
+SETUP_CORRECT_DETAIL = "Say “Good morning, send” to paste “Good morning” and press Enter."
+SETUP_LIVE = "Type as I speak"
+SETUP_LIVE_DETAIL = "Words appear as they’re recognized. Spoken instructions stay in the text."
+SETUP_NO_ENGINE = "Install pi, Claude Code, or Codex for correction. You can do this later."
+SETUP_INSTALL_ENGINE = "How to set up correction"
+SETUP_AUDIO_LOCAL = "Audio stays on this device."
+SETUP_AUDIO_HOSTED = "{provider} receives your audio and any supported vocabulary hints."
+SETUP_ONE_PASS = "Correction uses the same request and includes your instruction phrases and prompts."
+SETUP_CHECK_PRIVACY = (
+    "Your correction provider receives text, vocabulary hints, trigger phrases and prompts. "
+    "The check uses a sample sentence."
+)
+SETUP_LIVE_LOCAL = "Your audio and text stay on this device."
+SETUP_SWITCH_LOCAL = "Waiting for the local model to replace your previous speech provider…"
+SETUP_RETRY = "Try Again"
+SETUP_WITHOUT = "Continue Without Correction"
+SETUP_EXAMPLE = "Try saying “Good morning, send”. No text or keys will be sent to another app."
+SETUP_PLAIN_EXAMPLE = "Try saying “Good morning”. Nothing will be typed into another app."
 SETUP_TRY_TITLE = "Try it"
 SETUP_SERVICE_STARTING = "Starting Voxmasq…"
 SETUP_SERVICE_FAILED = "Voxmasq could not be started: {error}"

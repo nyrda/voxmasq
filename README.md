@@ -30,8 +30,8 @@ text, press keys, or run macros.
 
 Run speech recognition on an AMD, Intel, or NVIDIA Vulkan GPU, on your CPU,
 or through a [hosted service](docs/backends.md).
-Correction is on by default. You can use your existing ChatGPT or Claude
-subscription or an API key for [correction and spoken instructions](docs/correction.md).
+You can use your existing ChatGPT or Claude subscription or an API key
+for [correction and spoken instructions](docs/correction.md).
 
 **Prefer to see words appear as you speak?** Turn off correction to
 [type live](docs/keymasq.md#live-typing) with any model that shows a live draft.
@@ -88,16 +88,15 @@ service. Voxmasq checks for [signed updates](docs/cli.md#appimage) daily.
 2. **Open Voxmasq** from your app menu or run `voxmasq gui`. The setup wizard
    helps you choose a speech model and a push-to-talk key. If you choose a
    local model, wait for the download to finish before dictating.
-3. **Choose how to correct live drafts.** Click **Finish** to open settings.
-   Correction is on by default. On the **Correction** page,
-   [set up `pi`, Claude Code, or Codex](docs/correction.md#set-it-up) for
-   automatic edits and spoken instructions, or turn correction off to type
-   as you speak. One-pass models handle correction themselves.
-4. **Test your key.** On **Home**, keep Voxmasq in focus, hold your key,
-   say “Good morning,” and release. The **Try it** panel shows the result
-   without pasting anything into another app.
-5. **Dictate in another app.** Switch to a text editor and try the same
-   phrase. Your words appear at the cursor.
+3. **Choose how your words appear.** For automatic edits and spoken
+   instructions, choose [`pi`, Claude Code, or Codex](docs/correction.md#set-it-up)
+   and click **Check and Continue**. You can also choose **Type as I speak**.
+   One-pass models handle correction themselves and skip this step.
+4. **Test your key.** On **Try it**, hold your key and say “Good morning,
+   send” with correction on, or “Good morning” with live typing. Release
+   the key to see what Voxmasq would do without sending anything to another app.
+5. **Dictate in another app.** Click **Finish**, switch to a text editor,
+   and say “Good morning” while holding your key.
 
 ![Voxmasq Home shows the active model, push-to-talk button, and corrected text in Try it](docs/images/settings-home.png)
 
@@ -214,9 +213,10 @@ See the [full results and methodology](docs/benchmarks.md).
 
 ## Privacy and limits
 
-**By default, Voxmasq sends your draft to your correction provider, even
-when speech recognition runs locally.** To keep both audio and text on
-your machine, choose local speech recognition and turn off correction.
+**Correction is on by default and sends your draft to your correction
+provider, even with local speech recognition.** If no correction engine
+is installed, the wizard suggests live typing. To keep both audio and text
+on your machine, choose local speech recognition and turn off correction.
 
 - **Speech recognition** — Local models process audio on your machine. Hosted
   providers receive your audio and, where supported, vocabulary hints.

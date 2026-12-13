@@ -38,6 +38,15 @@ def mark_done():
     path.touch()
 
 
+def suggested_engine(config, installed):
+    """Prefer a working installation of the configured command. On a repeat
+    setup, respect a previous choice to type live even if an engine appeared."""
+    if not installed or not config.value("correction", "enabled"):
+        return None
+    current = config.value("correction", "engine")
+    return current if current in installed else installed[0]
+
+
 async def suggested_choice():
     """The local setup that fits this computer: the large model where the worker
     finds a GPU, the small one on the CPU otherwise, or None without the worker."""

@@ -190,6 +190,23 @@ def test_what_the_service_needs(daemon, report, reached, expected):
     assert (decision.state, decision.action) == expected
 
 
+@pytest.mark.parametrize(
+    "settings, installed, expected",
+    [
+        ({}, [], None),
+        ({}, ["codex"], "codex"),
+        ({}, ["claude", "codex", "pi"], "pi"),
+        ({"engine": "codex"}, ["claude", "codex"], "codex"),
+        ({"engine": "codex"}, ["claude"], "claude"),
+        ({"enabled": False}, ["pi"], None),
+    ],
+)
+def test_first_run_suggests_an_installed_engine_or_live_typing(settings, installed, expected):
+    from voxmasq.config import Config
+
+    assert firstrun.suggested_engine(Config(correction=settings), installed) == expected
+
+
 def test_correction_reports_which_engines_are_installed(tmp_path, monkeypatch):
     from voxmasq import health
     from voxmasq.config import Config

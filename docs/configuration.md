@@ -5,6 +5,26 @@ validates automatically and applies to the running service without a restart.
 For headless or scripted setup, every page has matching
 [CLI commands](cli.md#configuration-commands).
 
+## First run
+
+After you choose a speech model and push-to-talk key, the wizard offers two
+ways to deliver live drafts. You can reopen it from **Set Up Again…** in
+the main menu.
+
+- **Correct the text and follow spoken instructions** uses an installed
+  [correction engine](correction.md#set-it-up). **Check and Continue** sends
+  a sample sentence with your [vocabulary hints and instructions](backends.md#privacy)
+  to the selected provider. The wizard saves the choice only if the check
+  succeeds. If it fails, you can retry or **Continue Without Correction**.
+- **Type as I speak** skips the check and turns correction off. The wizard
+  suggests this when it finds no engine or you previously disabled correction.
+  You can enable correction later on the **Correction** page.
+
+One-pass models skip the engine choice and use the current correction setting.
+With **Try it** in focus, test your key without copying text or sending keys to
+another app. With correction on, try “Good morning, send” to preview both the
+message and the Enter key.
+
 ## Settings app
 
 | Page | Configure |

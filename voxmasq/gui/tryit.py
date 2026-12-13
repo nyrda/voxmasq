@@ -171,7 +171,10 @@ class TryIt(Gtk.Box):
         lines = []
         delivery = event.get("delivery") or {}
         if mode := delivery.get("mode"):
-            lines.append(strings.TRY_WOULD.format(delivery=strings.TRY_DELIVERY.get(mode, mode)))
+            template = strings.TRY_WOULD
+            if mode in ("paste", "type") and delivery.get("after") == "<enter>":
+                template = strings.TRY_ENTER
+            lines.append(template.format(delivery=strings.TRY_DELIVERY.get(mode, mode)))
         if error := (event.get("metrics") or {}).get("correction_error"):
             lines.append(strings.TRY_CORRECTION_FAILED.format(error=error))
         self._show_detail("\n".join(lines))

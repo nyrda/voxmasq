@@ -10,6 +10,7 @@ check` does.
 import asyncio
 import threading
 import time
+from dataclasses import replace
 
 import gi
 
@@ -85,12 +86,16 @@ def model_name(listing, engine, model):
     return entry["name"]
 
 
-async def correct(store, text, names=(), term_lists=()):
-    """Correct text in the daemon, or here in a thread when no daemon answers."""
-    result = await daemon_correction(store.config_path, text, names, term_lists)
-    if result is not None:
-        return result
-    config = store.config
+async def correct(store, text, names=(), term_lists=(), *, try_engine=None):
+    """Check a first-run choice before saving it. The daemon only knows the
+    saved engine, so run an unsaved choice here, like a check without a daemon."""
+    if try_engine is None:
+        result = await daemon_correction(store.config_path, text, names, term_lists)
+        if result is not None:
+            return result
+        config = store.config
+    else:
+        config = configure.set_correction(replace(store.config), engine=try_engine, enabled=True)
 
     def run():
         # Both pages may check at once, and every run here shares the one Codex
@@ -186,6 +191,7 @@ class CorrectionPage(Adw.PreferencesPage):
         self.checking = None
         self._show_check("idle", strings.CORRECTION_UNCHECKED, strings.CORRECTION_UNCHECKED_DETAIL)
         self.check_group.add(self.check)
+        self.connect("map", lambda *_: self.update(store))
         store.listen(self.update)
 
     # Changes
@@ -391,7 +397,10 @@ class CorrectionPage(Adw.PreferencesPage):
                             link=True,
                         )
                     )
-        self._load_listing((engine, command, current))
+        # Opening the first run also constructs this page. Don't start an
+        # engine to list its models until the user actually visits the page.
+        if self.get_mapped():
+            self._load_listing((engine, command, current))
         listing = self.listing if self.listing and self.listing["engine"] == engine else None
         model = configure.correction_model(config)
         shown = model_name(listing, engine, model)

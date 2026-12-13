@@ -12,6 +12,7 @@ BASE = "https://github.com/nyrda/voxmasq/blob/main/docs/"
 # (page, anchor) of the sections the app links to.
 LOCAL_MODELS = ("backends.md", "qwen-local")
 PRIVACY = ("backends.md", "privacy")
+CORRECTION = ("correction.md", "set-it-up")
 
 
 def url(page, anchor=None):
@@ -25,4 +26,4 @@ def backend(name):
 
 def every():
     """Every (page, anchor) the app links to."""
-    return [LOCAL_MODELS, PRIVACY, *(backend(name) for name in BACKENDS)]
+    return [LOCAL_MODELS, PRIVACY, CORRECTION, *(backend(name) for name in BACKENDS)]

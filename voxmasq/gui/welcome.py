@@ -1,10 +1,11 @@
-"""The first run: Keymasq, transcription, push-to-talk, and trying it.
+"""The first run: Keymasq, transcription, push-to-talk, correction, and trying it.
 
 It opens for a new user and from the menu, and can be skipped. Each step shows
 what is set up already. The model download started in step 2 continues while
 the user finishes, and the setup is selected once it is installed. A provider
-without a key shows the same setup as its dialog on the Transcription page. Step 4 starts
-the service, installing its unit when systemd has none.
+without a key shows the same setup as its dialog on the Transcription page.
+One-pass models skip the separate correction engine. The last step starts the
+service, installing its unit when systemd has none.
 """
 
 import gi
@@ -13,10 +14,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from .. import firstrun, models
+from .. import doclinks, engines, firstrun, models
 from ..backends import BACKENDS
 from ..locations import qwen_worker
-from . import aio, strings, widgets
+from ..recording import CHECK_TEXT
+from . import aio, correction, strings, widgets
 from .keydialog import KeyForm, ProviderIntro
 from .pushtotalk import Capture, save
 from .transcription import PROVIDERS, provider_subtitle
@@ -53,34 +55,38 @@ class Steps(Gtk.Box):
         super().__init__(spacing=4, halign=Gtk.Align.CENTER)
         self.items = []
         for index, name in enumerate(strings.SETUP_STEPS):
+            item = Gtk.Box(spacing=4)
             if index:
                 line = Gtk.Separator(valign=Gtk.Align.CENTER)
                 line.set_size_request(10, -1)
-                self.append(line)
-            item = Gtk.Box(spacing=4)
+                item.append(line)
             item.add_css_class("step")
             item.number = Gtk.Label(label=str(index + 1))
             item.number.add_css_class("step-number")
             item.append(item.number)
-            # Names shorten on a narrow window, so the steps never set its width.
-            name_label = Gtk.Label(label=name, ellipsize=3, width_chars=2)
-            name_label.add_css_class("step-name")
-            item.append(name_label)
+            item.label = Gtk.Label(label=name, ellipsize=3, width_chars=2)
+            item.label.add_css_class("step-name")
+            item.append(item.label)
             self.append(item)
             self.items.append(item)
 
-    def show(self, current, done):
+    def show(self, current, done, route, narrow):
         for index, item in enumerate(self.items):
+            item.set_visible(index in route)
+            if index not in route:
+                continue
+            item.label.set_visible(not narrow or index == current)
+            number = str(route.index(index) + 1)
             for name in ("current", "done"):
                 item.remove_css_class(name)
             if index == current:
                 item.add_css_class("current")
-                item.number.set_label(str(index + 1))
+                item.number.set_label(number)
             elif index in done:
                 item.add_css_class("done")
                 item.number.set_label("✓")
             else:
-                item.number.set_label(str(index + 1))
+                item.number.set_label(number)
 
 
 class KeymasqStep(Gtk.Box):
@@ -275,6 +281,10 @@ class TranscriptionStep(Gtk.Box):
     def mode(self):
         return self.lists.get_visible_child_name()
 
+    def backend(self):
+        # A local download might not have replaced the old backend yet.
+        return "qwen-local" if self.mode() == "local" else self.provider
+
     def update(self, store):
         # Only a model that is not installed yet downloads while the user goes on.
         self.note.set_visible(
@@ -392,11 +402,153 @@ class PushStep(Gtk.Box):
         return True
 
 
+class CorrectionStep(Gtk.Box):
+    """Choose live typing or check an installed engine before saving it."""
+
+    def __init__(self, welcome):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        self.welcome = welcome
+        self.append(heading(strings.SETUP_DELIVERY))
+        rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        rows.add_css_class("boxed-list")
+        self.append(rows)
+        self.correct = radio_row(strings.SETUP_CORRECT, strings.SETUP_CORRECT_DETAIL, None)
+        self.live = radio_row(strings.SETUP_LIVE, strings.SETUP_LIVE_DETAIL, self.correct.radio)
+        self.engine = Adw.ComboRow(title=strings.CORRECTION_ENGINE)
+        rows.append(self.correct)
+        rows.append(self.engine)
+        rows.append(self.live)
+        self.install = widgets.button(
+            strings.SETUP_INSTALL_ENGINE,
+            lambda: widgets.open_uri(self, doclinks.url(*doclinks.CORRECTION)),
+            link=True,
+        )
+        self.append(self.install)
+        self.privacy = widgets.caption()
+        self.append(self.privacy)
+        self.waiting = widgets.caption()
+        self.append(self.waiting)
+        self.error = Gtk.Label(wrap=True, xalign=0, selectable=True, visible=False)
+        self.error.add_css_class("error")
+        self.append(self.error)
+        self.without = widgets.button(strings.SETUP_WITHOUT, self._without, style="pill")
+        self.without.set_halign(Gtk.Align.CENTER)
+        self.without.set_visible(False)
+        self.append(self.without)
+        self.installed = None
+        self.updating = False
+        self.correct.radio.connect("toggled", self._changed)
+        self.engine.connect("notify::selected", self._changed)
+
+    def _changed(self, *_):
+        if not self.updating:
+            self.error.set_visible(False)
+            self.without.set_visible(False)
+            self.welcome.refresh()
+
+    def _without(self):
+        self.live.radio.set_active(True)
+        self.welcome._next()
+
+    def _engine(self):
+        if self.correct.radio.get_active() and self.installed:
+            return self.installed[self.engine.get_selected()]
+        return None
+
+    def _update_engines(self, store):
+        found = correction.engines_found(store)
+        installed = [name for name in strings.ENGINE_ORDER if found.get(name)]
+        if installed == self.installed:
+            return
+        selected = self._engine()
+        if self.installed is None or (selected and selected not in installed):
+            selected = firstrun.suggested_engine(store.config, installed)
+        self.installed = installed
+        self.updating = True
+        try:
+            self.engine.set_model(Gtk.StringList.new([strings.ENGINE_NAMES[n] for n in installed]))
+            if selected:
+                self.engine.set_selected(installed.index(selected))
+                self.correct.radio.set_active(True)
+            else:
+                self.live.radio.set_active(True)
+        finally:
+            self.updating = False
+        self.error.set_visible(False)
+        self.without.set_visible(False)
+        self.correct.set_sensitive(bool(installed))
+        self.correct.set_subtitle(
+            strings.SETUP_CORRECT_DETAIL if installed else strings.SETUP_NO_ENGINE
+        )
+
+    def update(self, store):
+        if store.config is None or store.correction is None or self.welcome.busy:
+            return
+        self._update_engines(store)
+        checking = self.correct.radio.get_active()
+        self.engine.set_visible(checking)
+        self.install.set_visible(not self.installed or self.error.get_visible())
+        backend = self.welcome.transcription.backend()
+        if backend is None:
+            return
+        if backend == "qwen-local":
+            privacy = strings.SETUP_AUDIO_LOCAL if checking else strings.SETUP_LIVE_LOCAL
+        else:
+            privacy = strings.SETUP_AUDIO_HOSTED.format(provider=BACKENDS[backend].provider)
+        if checking:
+            privacy += " " + strings.SETUP_CHECK_PRIVACY
+        self.privacy.set_label(privacy)
+        # A previous hosted backend remains active until the local model is
+        # installed. Don't invite a test that would send audio to that provider.
+        switching = backend == "qwen-local" and store.config.backend != backend
+        self.waiting.set_visible(switching)
+        if switching and self.welcome.transcription.choice:
+            entry = store.downloads.get(self.welcome.transcription.choice.model)
+            if entry and entry.error:
+                self.waiting.set_label(strings.MODEL_FAILED.format(error=entry.error))
+            else:
+                self.waiting.set_label(strings.SETUP_SWITCH_LOCAL)
+
+    def ready(self, store):
+        return (
+            self.installed is not None
+            and store.config is not None
+            and not self.waiting.get_visible()
+        )
+
+    def proceed_label(self, store):
+        if self._engine() is None:
+            return strings.SETUP_CONTINUE
+        if self.welcome.busy:
+            return strings.CORRECTION_CHECKING
+        return strings.SETUP_RETRY if self.error.get_visible() else strings.SETUP_CHECK_CONTINUE
+
+    async def proceed(self, store):
+        engine = self._engine()
+        if engine is None:
+            await store.change_correction(enabled=False)
+            return True
+        try:
+            result = await correction.correct(store, CHECK_TEXT, try_engine=engine)
+            error = result.get("error")
+        except (ValueError, RuntimeError, OSError) as exc:
+            error = aio.message(exc)
+        if error:
+            hint = engines.advice(engine, error)
+            self.error.set_label(error + (f"\n{hint}" if hint else ""))
+            self.error.set_visible(True)
+            self.without.set_visible(True)
+            return False
+        await store.change_correction(enabled=True, engine=engine)
+        return True
+
+
 class TryStep(Gtk.Box):
     def __init__(self, welcome):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         self.welcome = welcome
-        self.append(heading(strings.SETUP_TRY_TITLE))
+        self.title = heading(strings.SETUP_TRY_TITLE)
+        self.append(self.title)
         self.status = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER, visible=False)
         self.spinner = Adw.Spinner()
         self.status_label = Gtk.Label(wrap=True)
@@ -434,7 +586,20 @@ class TryStep(Gtk.Box):
         aio.spawn(run())
 
     def update(self, store):
-        pass
+        if store.config is None:
+            return
+        send = store.config.instructions.get("send", {})
+        example = store.config.value("correction", "enabled") and "send" in send.get("say", ())
+        detail = strings.SETUP_EXAMPLE if example else strings.SETUP_PLAIN_EXAMPLE
+        backend = BACKENDS[store.config.backend]
+        if backend.one_pass:
+            # There was no correction step to explain where the recording goes.
+            privacy = strings.SETUP_AUDIO_HOSTED.format(provider=backend.provider)
+            if store.config.value("correction", "enabled"):
+                privacy += " " + strings.SETUP_ONE_PASS
+            detail = privacy + "\n" + detail
+        self.title.detail.set_label(detail)
+        self.title.detail.set_visible(True)
 
     def ready(self, store):
         return True
@@ -453,7 +618,8 @@ class Welcome(Adw.Bin):
         view = Adw.ToolbarView()
         self.set_child(view)
         header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title=strings.SETUP_TITLE))
-        header.pack_end(widgets.button(strings.SETUP_SKIP, window.finish_setup, style="flat"))
+        self.skip = widgets.button(strings.SETUP_SKIP, window.finish_setup, style="flat")
+        header.pack_end(self.skip)
         view.add_top_bar(header)
 
         self.steps = Steps()
@@ -462,10 +628,13 @@ class Welcome(Adw.Bin):
             vhomogeneous=False,
             hhomogeneous=False,
         )
+        self.transcription = TranscriptionStep(self)
+        self.correction = CorrectionStep(self)
         self.step_widgets = [
             KeymasqStep(self),
-            TranscriptionStep(self),
+            self.transcription,
             PushStep(self),
+            self.correction,
             TryStep(self),
         ]
         for index, widget in enumerate(self.step_widgets):
@@ -500,21 +669,31 @@ class Welcome(Adw.Bin):
         for widget in self.step_widgets:
             widget.update(store)
         step = self.step_widgets[self.current]
-        self.steps.show(self.current, self.done)
+        backend = self.transcription.backend()
+        one_pass = backend is not None and BACKENDS[backend].one_pass
+        self.route = [
+            i
+            for i, widget in enumerate(self.step_widgets)
+            if widget is not self.correction or not one_pass
+        ]
+        self.steps.show(self.current, self.done, self.route, self.window.narrow)
         self.pages.set_visible_child_name(str(self.current))
         self.back.set_visible(self.current > 0)
+        self.back.set_sensitive(not self.busy)
+        self.skip.set_sensitive(not self.busy)
+        self.pages.set_sensitive(not self.busy)
         self.next.set_label(step.proceed_label(store))
         self.next.set_sensitive(not self.busy and bool(step.ready(store)))
 
     def _back(self):
-        if self.current > 0:
-            self.current -= 1
+        if self.current > 0 and not self.busy:
+            self.current = self.route[self.route.index(self.current) - 1]
             self.refresh()
 
     def _next(self):
-        if self.busy:
-            return
         step = self.step_widgets[self.current]
+        if self.busy or not step.ready(self.store):
+            return
         self.busy = True
         self.refresh()
 
@@ -528,7 +707,7 @@ class Welcome(Adw.Bin):
                 if self.current == len(self.step_widgets) - 1:
                     self.window.finish_setup()
                     return
-                self.current += 1
+                self.current = self.route[self.route.index(self.current) + 1]
             self.refresh()
 
         def failed(error):
