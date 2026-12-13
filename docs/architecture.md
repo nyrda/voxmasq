@@ -114,6 +114,14 @@ llama.cpp using `libmtmd` + `libllama`, Vulkan by default or CUDA in
 `#qwen-cuda`). ggml loads the GPU backend and the best CPU backend (AVX2+FMA or
 baseline) as shared libraries from the worker directory only.
 
+On Vulkan, the audio encoder queries the selected device's capabilities in
+llama.cpp. On AMD GPUs with FP16 enabled and no native BF16 support (such as
+Vega, RDNA 2, and RDNA 3), the loader converts BF16 encoder weights to FP16 in
+memory without changing the model file. Only RDNA 3 uses smaller matrix tiles
+when the default tiles would leave too few workgroups to keep the GPU busy.
+RDNA 4, Intel, NVIDIA, unrecognized devices, CUDA, and CPU keep the original
+weight precision and scheduling. There is no calibration step.
+
 - **Streaming:** 8-second sliding encoder windows (up to 4 in context) with KV
   cache prefix reuse, keeping the last 5 tokens open for revision. Communicates
   over a private `qwen-1` pipe protocol (`P` partial snapshots, `F` final, `D`

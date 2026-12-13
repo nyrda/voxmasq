@@ -4,6 +4,7 @@
   "sha256": "a21ce74f04381068e59083495405e3aa4cc3adb790b98bce59b853d41f41de88",
   "patches": [
     "patches/cpu-variants.patch",
-    "patches/qwen3a-f16-weights.patch"
+    "patches/qwen3a-f16-weights.patch",
+    "patches/vulkan-matmul-occupancy.patch"
   ]
 }
