@@ -157,22 +157,24 @@ uploads audio while you speak. Both return the finished text after you stop.
 
 ## Benchmarks
 
-**Speed.** With local GPU transcription and Sonnet 5.5 correction, the
-median wait for corrected text after releasing the key was **0.82 seconds**.
+With local GPU transcription and Sonnet 5.5 correction, Voxmasq took a
+median of **0.82 seconds** after key release to finish correcting the text
+and resolve spoken instructions.
 
-To measure the effect of streaming alone, we turned correction off. Voxmasq
-finished the transcript **0.37 seconds** after a 55-second recording ended.
-Transcribing the same audio from scratch after recording took **9.4 seconds**.
+**Accuracy.** Across 91 English and German dictations from one speaker,
+correction reduced the word error rate from **6.1% to 2.2%**. The share of
+dictations with both the right text and the right actions rose from
+**70% to 89%**.
+
+**Why streaming matters.** With streaming, the transcript of a 55-second
+recording was ready **0.37 seconds** after the audio ended. We ran the
+same model twice on an RX 7900 XT with correction off. One run started
+transcribing as the audio played. The other waited until the end.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-wait-dark.svg">
   <img alt="Wait after 11, 33, and 55 seconds of speech with correction off. Streaming took 0.23, 0.24, and 0.37 seconds. Starting after recording took 1.67, 5.49, and 9.40 seconds." src="docs/images/streaming-wait-light.svg">
 </picture>
-
-**Accuracy.** We tested 91 English and German dictations from one speaker.
-Across the live drafts, Sonnet 5.5 cut the word error rate from **6.2% to 2.4%**.
-The share of dictations with both the right text and the right actions rose
-from **69% to 88%**.
 
 <details>
 <summary>Compare speech backends by accuracy, speed, and cost</summary>
