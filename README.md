@@ -9,7 +9,7 @@
 Say **“Good morning, send”** and Voxmasq pastes “Good morning” and presses
 Enter. Say **“Send it to Anna”** and the whole sentence stays intact.
 
-[Install](#install) · [Spoken instructions](#spoken-instructions) · [How it works](#how-it-works) · [Benchmarks](#benchmarks)
+[Install](#install) · [Spoken instructions](#spoken-instructions) · [How it works](#how-it-works) · [Benchmarks](#benchmarks) · [Privacy and limits](#privacy-and-limits)
 
 <picture>
   <source type="image/webp" srcset="docs/images/how-it-works.webp">
@@ -85,15 +85,19 @@ service. Voxmasq checks for [signed updates](docs/cli.md#appimage) daily.
 1. **Add your device in Keymasq.** Click **+**, choose your keyboard, mouse,
    or controller, and save its layout. You can leave the keys as they are.
 2. **Open Voxmasq** from your app menu or run `voxmasq gui`. The setup wizard
-   helps you choose a speech model and a push-to-talk key.
-3. **Try it.** Hold your key, say “Good morning,” and release. The **Try it**
-   panel shows the result without pasting anything into another app.
+   helps you choose a speech model and a push-to-talk key. If you choose a
+   local model, wait for the download to finish before dictating.
+3. **Test your key.** Keep Voxmasq in focus on the **Try it** screen.
+   Hold your key, say “Good morning,” and release. The result appears
+   there without pasting anything into another app.
+4. **Dictate in another app.** Click **Finish**, switch to a text editor,
+   and try the same phrase. Your words appear at the cursor.
 
 ![Voxmasq Home shows the active model, push-to-talk button, and corrected text in Try it](docs/images/settings-home.png)
 
-**Correction is optional.** [Set up correction](docs/correction.md#set-it-up)
-for spoken instructions and automatic edits, or turn it off to type live
-with models that show a draft.
+**Correction is optional.** If your model shows a live draft, you can
+[set up correction](docs/correction.md#set-it-up) for spoken instructions
+and automatic edits, or turn it off to type as you speak.
 
 ![The Voxmasq overlay shows a live draft while recording, then Correcting, then Pasted](docs/images/overlay.gif)
 
@@ -134,10 +138,10 @@ Once you've added your device, you don't need to set up any remappings yourself.
 
 ## How it works
 
-**With live drafts, most of the work happens while you speak.** Voxmasq
-starts transcribing audio and warming up the correction model together.
-Once a sentence stays unchanged for 2.5 seconds, the model can check it
-while you dictate the next one.
+**With live drafts, most of the work happens while you speak.** When
+correction is on, Voxmasq starts transcribing audio and warming up the
+correction model together. Once a sentence stays unchanged for 2.5 seconds,
+the model can check it while you dictate the next one.
 
 The model returns short edits and identifies spoken instructions in the same
 pass. Voxmasq checks each edit against the draft. When you release the key,
@@ -168,9 +172,10 @@ We scored the text and spoken instructions together. **Correction fixed
 <details>
 <summary>How much time does streaming save?</summary>
 
-We ran the same model on an RX 7900 XT with correction off. For each
-recording, one run started transcribing as the audio played. The other
-waited until the end.
+We tested one local speech model on an RX 7900 XT with correction off.
+We repeated the same sample to get 11, 33, and 55 seconds of speech.
+For each length, one run started transcribing as the audio played.
+The other waited until the end.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-wait-dark.svg">
@@ -180,7 +185,7 @@ waited until the end.
 </details>
 
 <details>
-<summary>Compare speech backends by accuracy, speed, and cost</summary>
+<summary>Compare speech models by accuracy, speed, and cost</summary>
 
 In one pass, GPT-6.3 Astra through Codex got **89 of 91** dictations
 fully right on Standard and **87 of 91** on Fast.
@@ -231,17 +236,17 @@ See [what each provider receives](docs/backends.md#privacy).
 
 ## Documentation
 
-| Page | Covers |
+| Guide | What you'll learn |
 | --- | --- |
-| [Backends](docs/backends.md) | Speech models, pricing, languages, and tested hardware |
-| [Correction](docs/correction.md) | Choosing a model and setting up a login |
-| [Instructions](docs/instructions.md) | Spoken commands, prompts, macros, and dedicated keys |
-| [Vocabulary](docs/vocabulary.md) | Custom spellings, replacements, and microphone training |
-| [Configuration](docs/configuration.md) | Settings, models, overlay, notifications, and files |
-| [Keymasq](docs/keymasq.md) | Per-app profiles, paste, typing, and macros |
-| [CLI and service](docs/cli.md) | Commands, updates, systemd, NixOS, and Home Manager |
-| [Troubleshooting](docs/troubleshooting.md) | Health checks and common fixes |
-| [Security](SECURITY.md) | Private vulnerability reporting |
+| [Speech recognition](docs/backends.md) | Compare models, languages, hardware requirements, and pricing |
+| [Correction](docs/correction.md) | Choose a model and connect your existing subscription or API key |
+| [Spoken instructions](docs/instructions.md) | Create voice commands, rewrite text, and trigger macros |
+| [Vocabulary](docs/vocabulary.md) | Teach Voxmasq names, technical terms, and custom spellings |
+| [Settings](docs/configuration.md) | Configure your microphone, overlay, notifications, and models |
+| [Keymasq](docs/keymasq.md) | Set up shortcuts, per-app profiles, and text delivery |
+| [CLI and service](docs/cli.md) | Control Voxmasq from the terminal and manage the background service |
+| [Troubleshooting](docs/troubleshooting.md) | Diagnose and fix common problems |
+| [Security](SECURITY.md) | Report a vulnerability privately |
 
 ## Development
 
