@@ -19,6 +19,7 @@ DEC10 = json.loads((HERE / "results-2026-12-10.json").read_text())
 DEC11 = json.loads((HERE / "results-2026-12-11.json").read_text())
 BACKENDS = json.loads((HERE / "backends-2026-12-11.json").read_text())
 ASTRA = json.loads((HERE / "astra-2026-12-11.json").read_text())
+HARDWARE = json.loads((HERE / "qwen-hardware-2026-12-13.json").read_text())
 IMAGES = HERE.parent / "images"
 
 FONT = 'font-family="system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif"'
@@ -791,30 +792,32 @@ def correction_chart():
 
 
 def streaming_chart():
-    runs = OCT09["streaming"]["runs"]
+    runs = HARDWARE["streaming"]["runs"]
     width, pad = 760, 24
     left, right = 132, 68
     top = 104
     thick, pair, step = 14, 18, 54
     bottom = top + step * len(runs) - 14
     height = bottom + 56
-    scale = (width - left - right) / 10.0
+    scale = (width - left - right) / 1.0
 
     parts = [
         txt(pad, 36, "Waiting for the transcript after you stop", 18, weight=700),
-        txt(pad, 57, "Local transcription on an RX 7900 XT with correction off. Both runs use the same model.", 12, "muted"),
+        txt(pad, 57, "Local 1.7B transcription on an RX 7900 XT with correction off. Both runs use the same worker.", 12, "muted"),
         rrect(pad, 73, 11, 10, rx=2.5, fill="orange"),
         txt(pad + 16, 82, "Start transcribing after you stop", 11.5, "muted"),
         rrect(pad + 232, 73, 11, 10, rx=2.5, fill="blue"),
         txt(pad + 248, 82, "Transcribe while you speak", 11.5, "muted"),
     ]
-    for tick in range(0, 11, 2):
+    for i in range(0, 6):
+        tick = i * 0.2
         x = left + tick * scale
         parts.append(
             f'<line x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" y2="{bottom}" '
             f'stroke="{{grid}}" stroke-width="1"/>'
         )
-        parts.append(txt(x, bottom + 15, f"{tick} s", 11, "muted", "middle"))
+        label = f"{tick:.0f} s" if tick in (0.0, 1.0) else f"{tick:.1f} s"
+        parts.append(txt(x, bottom + 15, label, 11, "muted", "middle"))
 
     for i, run in enumerate(runs):
         y = top + i * step
@@ -837,7 +840,7 @@ def streaming_chart():
         txt(
             pad,
             height - 14,
-            "Public 11-second JFK sample repeated 1, 3, and 5 times. Voxmasq benchmark, October 2026.",
+            "Public 11-second JFK sample repeated 1, 3, and 5 times. Voxmasq benchmark, December 2026.",
             10.5,
             "muted",
         )
@@ -845,11 +848,141 @@ def streaming_chart():
     return width, height, "Waiting for the transcript after you stop, by dictation length", "".join(parts)
 
 
+def local_hardware_chart():
+    devices = HARDWARE["devices"]
+    width, pad = 860, 24
+    col_name = pad
+    col_bar = 266
+    bar_w = 340
+    col_val = col_bar + bar_w + 18
+    col_rec = width - pad
+    max_s = 2.0
+    scale = bar_w / max_s
+
+    head_y = 114
+    start_y = 128
+    row_specs = []
+    y = start_y
+    for dev in devices:
+        shown = [k for k in ("1.7b", "0.6b") if k in dev["models"] and not (dev["id"] == "ryzen-5800x3d" and k == "1.7b")]
+        h = 64 if len(shown) == 2 else 48
+        row_specs.append((dev, shown, y, h))
+        y += h
+    bottom = y - 4
+    footer_y = bottom + 30
+    height = footer_y + 42
+
+    parts = [
+        txt(pad, 36, "Local speech recognition by hardware", 18, weight=700),
+        txt(
+            pad,
+            57,
+            "Wait for the final draft after stop on Qwen3-ASR (correction off). Bars show median, whiskers show p90.",
+            12,
+            "muted",
+        ),
+        rrect(pad, 73, 11, 10, rx=2.5, fill="blue"),
+        txt(pad + 16, 82, "1.7B model", 11.5, "muted"),
+        rrect(pad + 106, 73, 11, 10, rx=2.5, fill="green"),
+        txt(pad + 122, 82, "0.6B model", 11.5, "muted"),
+        f'<line x1="{pad + 218}" y1="78" x2="{pad + 238}" y2="78" stroke="{{muted}}" stroke-width="2"/>',
+        f'<line x1="{pad + 238}" y1="74" x2="{pad + 238}" y2="82" stroke="{{muted}}" stroke-width="2"/>',
+        txt(pad + 245, 82, "p90 tail", 11.5, "muted"),
+        txt(col_name, head_y, "Hardware", 11.5, "muted", weight=600),
+        txt(col_bar, head_y, "Wait after stop · median & p90", 11.5, "muted", weight=600),
+        txt(col_val, head_y, "Median / p90", 11.5, "muted", weight=600),
+        txt(col_rec, head_y, "Setup", 11.5, "muted", anchor="end", weight=600),
+        f'<line x1="{pad}" y1="{start_y - 4}" x2="{width - pad}" y2="{start_y - 4}" stroke="{{border}}" stroke-width="1"/>',
+    ]
+
+    for tick in (0.0, 0.5, 1.0, 1.5, 2.0):
+        gx = col_bar + tick * scale
+        parts.append(
+            f'<line x1="{gx:.1f}" y1="{start_y - 3}" x2="{gx:.1f}" y2="{bottom}" '
+            f'stroke="{{grid}}" stroke-width="1"/>'
+        )
+        label = f"{tick:g} s"
+        parts.append(txt(gx, bottom + 14, label, 10, "muted", "middle"))
+
+    for i, (dev, shown, y0, h) in enumerate(row_specs):
+        cy = y0 + h / 2
+        if i > 0:
+            is_cpu = dev["id"] == "ryzen-5800x3d"
+            stroke = "border" if is_cpu else "row_rule"
+            dash = ' stroke-dasharray="4 3"' if is_cpu else ""
+            parts.append(
+                f'<line x1="{pad}" y1="{y0}" x2="{width - pad}" y2="{y0}" '
+                f'stroke="{{{stroke}}}" stroke-width="1"{dash}/>'
+            )
+        parts.append(txt(col_name, cy - 3, dev["label"], 12.5, "ink", weight=600))
+        parts.append(txt(col_name, cy + 12, dev["sub"], 11, "muted"))
+
+        bar_h = 12
+        gap = 8
+        total_bars_h = len(shown) * bar_h + (len(shown) - 1) * gap
+        by0 = cy - total_bars_h / 2
+        for j, model_key in enumerate(shown):
+            m = dev["models"][model_key]
+            med = m["median_seconds"]
+            p90 = m["p90_seconds"]
+            by = by0 + j * (bar_h + gap)
+            bcy = by + bar_h / 2
+            color = "blue" if model_key == "1.7b" else "green"
+            x_med = col_bar + med * scale
+            x_p90 = col_bar + min(p90, max_s) * scale
+            parts.append(
+                f'<line x1="{x_med:.1f}" y1="{bcy:.1f}" x2="{x_p90:.1f}" y2="{bcy:.1f}" '
+                f'stroke="{{muted}}" stroke-width="2" stroke-linecap="round"/>'
+            )
+            parts.append(
+                f'<line x1="{x_p90:.1f}" y1="{bcy - 4:.1f}" x2="{x_p90:.1f}" y2="{bcy + 4:.1f}" '
+                f'stroke="{{muted}}" stroke-width="2" stroke-linecap="round"/>'
+            )
+            parts.append(rrect(col_bar, by, max(med * scale, 4), bar_h, rx=3, fill=color))
+            is_rec = model_key.upper() == dev["recommended"]
+            parts.append(
+                txt(
+                    col_val,
+                    bcy + 4,
+                    f"{med + 1e-9:.2f} / {p90 + 1e-9:.2f} s",
+                    11.5,
+                    "ink" if is_rec else "muted",
+                    weight=600 if is_rec else 400,
+                )
+            )
+
+        rec = dev["recommended"]
+        fg, bg = ("blue", "blue_bg") if rec == "1.7B" else ("green", "green_bg")
+        pw = 50
+        parts.append(pill(col_rec - pw, cy - 10, rec, fg, bg, w=pw, h=20, size=11))
+
+    parts.append(
+        txt(
+            pad,
+            footer_y + 12,
+            "GPUs timed locally on four public 39C3 excerpts (4 to 7 s, English and German, 160 ms real-time pacing). CPU timed on 91 recordings.",
+            10.5,
+            "muted",
+        )
+    )
+    parts.append(
+        txt(
+            pad,
+            footer_y + 28,
+            "RX 7900 XT also averaged 0.09 s median (0.16 s p90) on 91 dictations. Earlier RTX 5060 Ti check (Dec 11): 0.09 s Vulkan, 0.06 s CUDA.",
+            10.5,
+            "muted",
+        )
+    )
+    return width, height, "Local speech recognition wait after stop by hardware", "".join(parts)
+
+
 def main():
     charts = (
         ("correction-impact", correction_chart),
         ("correction-backends", backends_chart),
         ("correction-models", models_chart),
+        ("local-hardware", local_hardware_chart),
         ("streaming-wait", streaming_chart),
     )
     for name, chart in charts:

@@ -82,8 +82,10 @@ Local Qwen3-ASR streaming through Voxmasq's own `llama.cpp` worker (`libmtmd` +
   `Loading model`) and stays resident (~0.5 GiB RAM) unless
   `idle_timeout_seconds` is set (reloads while buffering speech in RAM).
   `voxmasq doctor` reports the target model/device without loading. Tested on
-  AMD RX 7900 XT, Steam Deck, Intel Arc A310, and NVIDIA RTX 5060 Ti (slower
-  GPUs adapt step size automatically to keep up). Nix packages bundle Mesa
+  AMD RX 7900 XT, Steam Deck, AMD Radeon Vega iGPU, Intel Arc A770 and A310,
+  and NVIDIA RTX 5060 Ti (slower GPUs adapt step size automatically to keep up,
+  see [local hardware benchmarks](benchmarks.md#local-hardware)). Nix packages
+  bundle Mesa
   Vulkan drivers alongside system drivers, and NVIDIA's own driver serves
   Vulkan on NVIDIA. Experimental `#qwen-cuda` builds locally against CUDA
   (Turing / compute capability 7.5+, falls back to the default Vulkan build).
@@ -100,7 +102,7 @@ explicitly). See [Qwen models](configuration.md#qwen-models).
 
 | Setup | Model / device | Ready after stop (med / p90) | Memory | Notes |
 | --- | --- | --- | --- | --- |
-| `large-gpu` | 1.7B GPU | 0.13 / 0.23 s | 0.5 GB RAM, 2.8 GB VRAM | Default with a GPU |
+| `large-gpu` | 1.7B GPU | 0.09 / 0.16 s | 0.5 GB RAM, 2.8 GB VRAM | Default with a GPU (RX 7900 XT) |
 | `small-gpu` | 0.6B GPU | 0.10 / 0.17 s | 0.3 GB RAM, 1.4 GB VRAM | For GPUs under ~3 GiB free VRAM |
 | `small-cpu` | 0.6B CPU | 0.74 / 1.31 s | 1.5 GB RAM | Keeps up on 8-core CPUs (~3.5 cores busy) |
 | Manual | 1.7B CPU | 2.60 / 3.92 s | 3.0 GB RAM | Slower than real time (1.24x), test with `voxmasq demo` |

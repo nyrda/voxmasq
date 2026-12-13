@@ -175,6 +175,16 @@ We scored the text and spoken instructions together. **Correction fixed
 </picture>
 
 <details>
+<summary>How fast does local speech recognition run on my hardware?</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/local-hardware-dark.svg">
+  <img alt="Local Qwen3-ASR wait after stop across desktop GPUs, Steam Deck, AMD Vega iGPU, and an 8-core CPU" src="docs/images/local-hardware-light.svg">
+</picture>
+
+</details>
+
+<details>
 <summary>How much time does streaming save?</summary>
 
 We tested one local speech model on an RX 7900 XT with correction off.
@@ -184,7 +194,7 @@ The other waited until the end.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-wait-dark.svg">
-  <img alt="Wait after 11, 33, and 55 seconds of speech with correction off. Streaming took 0.23, 0.24, and 0.37 seconds. Starting after recording took 1.67, 5.49, and 9.40 seconds." src="docs/images/streaming-wait-light.svg">
+  <img alt="Wait after 11, 33, and 55 seconds of speech with correction off. Streaming took 0.08, 0.08, and 0.10 seconds. Starting after recording took 0.24, 0.62, and 0.89 seconds." src="docs/images/streaming-wait-light.svg">
 </picture>
 
 </details>
