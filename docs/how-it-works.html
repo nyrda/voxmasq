@@ -268,52 +268,48 @@ const examples = [
     "peaks": [0.008,0,0.003,0.142,0.158,0.062,0.378,0.448,0.203,0.185,0.251,0.281,0.326,0.309,0.216,0.131,0.141,0.127,0.145,0.147,0.223,0.44,0.437,0.322,0.232,0.187,0.171,0.07,0.021,0.055,0.217,0.307,0.309,0.268,0.15,0.207,0.284,0.27,0.043,0.022,0.14,0.135,0.115,0.111,0.346,0.353,0.324,0.351,0.346,0.319,0.244,0.192,0.106,0.069,0.08,0.236,0.338,0.273,0.039,0.083,0.256,0.2,0.136,0.043,0.005,0.065,0.063,0.088,0.076,0.06,0.04,0.006,0.003,0.001,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.034,0.113,0.222,0.309,0.313,0.283,0.145,0.033,0.021,0.021,0.031,0.313,0.351,0.367,0.328,0.26,0.234,0.235,0.16,0.138,0.108,0.258,0.253,0.121,0.094,0.168,0.292,0.313,0.284,0.264,0.232,0.122,0.016,0.063,0.139,0.184,0.093,0.066,0.034,0.24,0.305,0.258,0.239,0.253,0.228,0.203,0.173,0.147,0.126,0.118,0.086,0.043,0.012,0.001,0,0,0,0.001,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.026,0.03,0.129,0.231,0.236,0.251,0.181,0.161,0.179,0.338,0.367,0.289,0.125,0.037,0.09,0.163,0.232,0.325,0.294,0.268,0.239,0.252,0.238,0.173,0.183,0.281,0.262,0.126,0.246,0.283,0.033,0.08,0.079,0.063,0.028,0.287,0.283,0.247,0.202,0.164,0.094,0.04,0.04,0.036,0.07,0.082,0.094,0.104,0.123,0.12,0.069,0.373,0.333,0.34,0.177,0.15,0.147,0.127,0.053,0.023]
   },
   {
-    "id": "testcase",
-    "name": "Code",
-    "intro": "Vocabulary hints guide speech recognition and correction.",
-    "checked": "The correction model changes “Pytest” to “pytest” while you keep talking.",
-    "result": "The first sentence was already corrected when recording stopped.",
-    "recording": 0.0014,
-    "warm": 0.9826,
-    "stop": 8.9611,
-    "finalDraft": 9.0388,
-    "ready": 9.4999,
+    "id": "sound",
+    "name": "Linux tip",
+    "intro": "The recognizer revises the draft as it hears more of the sentence.",
+    "checked": "The first sentence is ready. The second can still change.",
+    "result": "The recognizer revised “crash” to “crackling” as it heard the rest.",
+    "recording": 0.0016,
+    "warm": 0.7426,
+    "stop": 6.8138,
+    "finalDraft": 6.9392,
+    "ready": 7.2616,
     "drafts": [
-      [1.2026, "Can you send?"],
-      [2.1682, "Can you send me the error?"],
-      [3.1269, "Can you send me the error from Py?"],
-      [4.0857, "Can you send me the error from Pytest?"],
-      [5.2561, "Can you send me the error from Pytest? I want to try."],
-      [6.2081, "Can you send me the error from Pytest? I want to try the fix."],
-      [7.1716, "Can you send me the error from Pytest? I want to try the fix on Fedora."],
-      [8.1324, "Can you send me the error from Pytest? I want to try the fix on Fedora tonight."],
-      [9.0387, "Can you send me the error from Pytest? I want to try the fix on Fedora tonight. Send."],
-      [9.0388, "Can you send me the error from Pytest? I want to try the fix on Fedora tonight. Send."]
+      [1.2034, "Have you tried?"],
+      [2.1635, "Have you tried restarting?"],
+      [3.1317, "Have you tried restarting PipeWire?"],
+      [4.0873, "Have you tried restarting PipeWire? That"],
+      [5.2612, "Have you tried restarting PipeWire? That fixed the crash."],
+      [6.2198, "Have you tried restarting PipeWire? That fixed the crackling in my headphones."],
+      [6.9391, "Have you tried restarting PipeWire? That fixed the crackling in my headphones."],
+      [6.9392, "Have you tried restarting PipeWire? That fixed the crackling in my headphones."]
     ],
     "checks": [
       {
-        "sent": 6.5631,
-        "at": 6.9542,
-        "draft": "Can you send me the error from Pytest?",
-        "text": "Can you send me the error from pytest?",
+        "sent": 5.6025,
+        "at": 5.8884,
+        "draft": "Have you tried restarting PipeWire?",
+        "text": "Have you tried restarting PipeWire?",
         "early": true
       },
       {
-        "sent": 9.039,
-        "at": 9.4997,
-        "draft": "I want to try the fix on Fedora tonight. Send.",
-        "text": "I want to try the fix on Fedora tonight. Send.",
+        "sent": 6.9393,
+        "at": 7.2614,
+        "draft": "That fixed the crackling in my headphones.",
+        "text": "That fixed the crackling in my headphones.",
         "early": false
       }
     ],
-    "text": "Can you send me the error from pytest? I want to try the fix on Fedora tonight.",
-    "instructions": [
-      "send"
-    ],
+    "text": "Have you tried restarting PipeWire? That fixed the crackling in my headphones.",
+    "instructions": [],
     "mode": "paste",
-    "enter": true,
+    "enter": false,
     "peakInterval": 0.04,
-    "peaks": [0.033,0.445,0.516,0.448,0.615,0.686,0.571,0.219,0.303,0.471,0.538,0.545,0.233,0.222,0.242,0.313,0.198,0.598,0.695,0.554,0.309,0.149,0.141,0.138,0.111,0.134,0.207,0.294,0.358,0.227,0.121,0.08,0.283,0.306,0.264,0.185,0.211,0.259,0.255,0.249,0.267,0.246,0.244,0.242,0.232,0.215,0.213,0.219,0.271,0.299,0.228,0.065,0.029,0.026,0.031,0.036,0.04,0.13,0.24,0.244,0.176,0.131,0.137,0.099,0.016,0.053,0.028,0.035,0.044,0.293,0.538,0.403,0.238,0.187,0.167,0.159,0.02,0.008,0.05,0.048,0.017,0.174,0.189,0.14,0.104,0.073,0.045,0.066,0.046,0.015,0.003,0.016,0.011,0.009,0.029,0.042,0.078,0.147,0.123,0.151,0.189,0.173,0.081,0.071,0.148,0.199,0.199,0.11,0.094,0.028,0.012,0.101,0.04,0.061,0.111,0.086,0.042,0.072,0.087,0.095,0.074,0.044,0.025,0.038,0.267,0.282,0.293,0.305,0.295,0.319,0.3,0.245,0.251,0.268,0.234,0.16,0.071,0.054,0.182,0.201,0.023,0.039,0.048,0.045,0.051,0.037,0.309,0.319,0.299,0.024,0.024,0.06,0.083,0.085,0.077,0.083,0.029,0.026,0.065,0.115,0.121,0.148,0.141,0.074,0.022,0.027,0.04,0.212,0.185,0.111,0.046,0.04,0.214,0.293,0.227,0.22,0.186,0.18,0.177,0.18,0.182,0.185,0.178,0.022,0.036,0.054,0.073,0.034,0.092,0.101,0.095,0.085,0.117,0.148,0.147,0.144,0.118,0.106,0.102,0.1,0.039,0.033,0.01,0.004,0.004,0.001,0.001,0.001,0.021,0.038,0.053,0.104,0.067,0.328,0.292,0.233,0.212,0.191,0.179,0.147,0.132,0.061,0.045,0.015]
+    "peaks": [0,0.003,0.034,0.063,0.573,0.563,0.504,0.123,0.067,0.128,0.316,0.339,0.273,0.137,0.117,0.109,0.071,0.42,0.526,0.48,0.436,0.118,0.075,0.142,0.205,0.25,0.237,0.144,0.151,0.142,0.02,0.097,0.242,0.354,0.262,0.31,0.295,0.138,0.099,0.281,0.252,0.136,0.134,0.048,0.004,0.003,0.047,0.047,0.079,0.483,0.563,0.313,0.226,0.181,0.038,0.005,0.023,0.091,0.179,0.235,0.257,0.217,0.181,0.143,0.131,0.131,0.11,0.106,0.098,0.082,0.037,0.004,0.001,0.001,0.001,0,0,0,0,0,0,0,0.001,0.001,0.001,0.001,0,0,0,0.001,0.027,0.037,0.305,0.46,0.527,0.342,0.055,0.103,0.046,0.038,0.027,0.046,0.065,0.34,0.303,0.106,0.027,0.075,0.11,0.122,0.12,0.097,0.033,0.028,0.168,0.27,0.068,0.075,0.131,0.084,0.044,0.201,0.419,0.254,0.198,0.286,0.061,0.124,0.097,0.067,0.249,0.292,0.24,0.188,0.14,0.129,0.107,0.15,0.111,0.147,0.154,0.172,0.17,0.213,0.258,0.25,0.163,0.121,0.316,0.27,0.035,0.063,0.022,0.032,0.025,0.152,0.158,0.112,0.089,0.089,0.075,0.06,0.031,0.044,0.066,0.05,0.034,0.008,0.001,0,0]
   }
 ];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -494,13 +490,10 @@ function transcript(t) {
         if (trace.id==='dinner' && check.draft.startsWith("I'm I'm")) {
           corrected=corrected.replace("I'm","<mark>I'm</mark> <del>I'm</del>");
         }
-        if (trace.id==='testcase') corrected=corrected.replace('pytest','<del>Pytest</del> <mark>pytest</mark>');
         text=text.replace(check.draft,'<span class="fixed">'+corrected+'</span>');
       }
     }
     text=text.replace(/\b(Clean up|Copy|Send(?=\.$))\b/g,'<span class="instruction">$1</span>');
-  } else if (trace.id==='testcase') {
-    text=text.replace('pytest','<mark>pytest</mark>');
   }
   if (t>=ready && trace.enter) text+=' <kbd>↵ Enter</kbd>';
   return text+(t<release?'<span class="caret"></span>':'');
@@ -529,11 +522,13 @@ function draw(t) {
   const holding=early.some(check=>t>=check.stable && t<check.sent);
   const status=changed?'Edit applied':completed.length?'Text checked':holding?'Checking stability':'Live draft';
   state('vox',true,done?'Text ready':fixing?'Checking text':status);
-  state('key',done,done?(clipboard?'Copy only':'Paste + Enter'):'Waiting');
-  const detail = changed ? (trace.id==='dinner'?'Repeat removed':'Pytest → pytest')
+  const action = clipboard?'Copy only':trace.enter?'Paste + Enter':'Paste';
+  state('key',done,done?action:'Waiting');
+  const detail = changed ? (trace.id==='dinner'?'Repeat removed':'Corrected')
                          : completed.length ? 'Checked' : 'Ready';
+  const result = clipboard?'Copy':trace.enter?'Send → Enter':'Checked';
   state('fix',t<trace.warm || fixing || completed.length>0 || done,
-    t<trace.warm?'Warming up':fixing?'Correcting':done?(clipboard?'Copy':'Send → Enter'):detail);
+    t<trace.warm?'Warming up':fixing?'Correcting':done?result:detail);
   if ($('appBox')) state('app',false,done?'Preview only':'Waiting');
 
   // Pulses illustrate the direction of each event. No keystrokes were issued.
