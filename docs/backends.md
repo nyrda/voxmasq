@@ -70,8 +70,9 @@ Local Qwen3-ASR streaming through Voxmasq's own `llama.cpp` worker (`libmtmd` +
   capping context at 32 s audio / 150 tokens).
 - **Pricing:** Local (no API fee, runs on your GPU or CPU). No package bundles
   weights (2.8 GB for 1.7B, 1.2 GB for 0.6B).
-- **Vocabulary hints:** Local spelling hints (30/37 terms in benchmark), never
-  leaves your machine.
+- **Vocabulary hints:** Qwen uses your spelling hints locally (30/37 terms in
+  the benchmark). With [correction](#privacy) enabled, Voxmasq also sends
+  those terms and replacement targets to your correction provider.
 - **Languages:** 30 languages with auto-detection (including English, German,
   French, Spanish, Italian, Portuguese, Dutch, Russian, Chinese, Japanese, and
   Korean).

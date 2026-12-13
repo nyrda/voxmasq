@@ -205,6 +205,21 @@ the next recording if exported after service start).
 | Nix profile | Written by `voxmasq service install` (systemd refuses linking store symlinks) | `nix profile upgrade NAME`, then restart service | `voxmasq service uninstall`, then `nix profile remove NAME` |
 | Source / wheel | Written by `voxmasq service install` | Reinstall build, then restart service | `voxmasq service uninstall`, then remove package |
 
+## Nix profile
+
+If you use a NixOS or Home Manager module, follow the
+[module instructions](#nixos-and-home-manager) instead.
+For a standalone profile, [install and start Keymasq](https://github.com/nyrda/keymasq#quick-start)
+first. Choose one package.
+
+```sh
+nix profile add github:nyrda/voxmasq            # Vulkan GPU or CPU, plus hosted backends
+nix profile add github:nyrda/voxmasq#api        # hosted backends only
+nix profile add github:nyrda/voxmasq#qwen-cuda  # NVIDIA CUDA, experimental
+```
+
+Run `voxmasq service install`, then follow [first run](../README.md#first-run).
+
 ## NixOS and Home Manager
 
 Add both inputs to your existing flake. Keymasq's NixOS module provides

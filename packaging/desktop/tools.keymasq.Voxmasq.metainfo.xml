@@ -7,9 +7,9 @@
   <summary>Streaming dictation for Linux</summary>
   <description>
     <p>
-      Voxmasq types what you say into any application while you hold a key. Speech
-      is recognized on your computer or by a provider you choose, corrected, and
-      pasted through Keymasq.
+      Hold a key and speak. When you release the key, Voxmasq pastes the
+      corrected text into the focused application through Keymasq. Choose
+      local speech recognition on your GPU or CPU, or a hosted provider.
     </p>
   </description>
   <launchable type="desktop-id">tools.keymasq.Voxmasq.desktop</launchable>

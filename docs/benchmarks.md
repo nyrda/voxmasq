@@ -248,8 +248,10 @@ Measured on earlier runs (most on the previous prompt across 546 drafts, or on
 
 ## Transcribing while you speak
 
-Streaming recognition runs while you talk, so wait time after stop stays flat
-even on minute-long dictations.
+This test measures time to the final draft with correction off. We replayed
+the same 11-second sample once, three times, and five times on an RX 7900 XT.
+For 55 seconds of speech, streaming Qwen3-ASR finished 0.37 seconds after
+the audio ended. Processing the full recording after stop took 9.40 seconds.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/streaming-wait-dark.svg">
