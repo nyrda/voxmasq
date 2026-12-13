@@ -726,6 +726,70 @@ def models_chart():
     return width, height, "Correction models: accuracy, safety, speed, and API cost", "".join(parts)
 
 
+def correction_chart():
+    """Score text and instruction actions together on the five-backend correction set."""
+    model = "deepseek-v4.1-flash-ultra-fast/low@fireworks"
+    scores = next(r for r in DEC11["correction_models"] if r["id"] == model)
+    timing = next(r for r in DEC11["speed"]["2026-12-11T02:32"] if r["id"] == model)
+    recordings = OCT09["recordings"]["total"]
+    backends = len(OCT09["backends"])
+    total = recordings * backends
+    before = round(total * DEC10["no_correction"]["pass"] / 100)
+    after = round(total * scores["pass"] / 100)
+    # The three segments are disjoint because this run preserved every correct draft.
+    if scores["broke_correct_drafts"]:
+        raise ValueError("The impact chart needs a separate segment for regressions")
+    median_ms = round(timing["median_seconds"] * 1000)
+    drafts = timing["n"] // timing["runs"]
+    title = f"Voxmasq got the text and actions right in {after} of {total} cases"
+    width, pad = 760, 24
+    span = width - 2 * pad
+    parts = [
+        txt(pad, 38, title, 22, weight=700),
+        txt(
+            pad,
+            64,
+            f"{recordings} English and German recordings from one speaker, each transcribed by {backends} speech models.",
+            15,
+            "muted",
+        ),
+    ]
+    groups = (
+        (before, "Already right", "blue"),
+        (after - before, "Fixed by correction", "green"),
+        (total - after, "Still had an error", "slate"),
+    )
+    x = pad
+    for i, (count, label, color) in enumerate(groups):
+        segment = (span - 6) * count / total
+        column = pad + i * span / 3
+        parts.extend(
+            [
+                rrect(x, 85, segment, 29, 4, color),
+                rrect(column, 140, 13, 13, 3, color),
+                txt(column + 22, 156, count, 26, weight=700),
+                txt(column, 180, label, 16, "muted"),
+            ]
+        )
+        x += segment + 3
+
+    parts.extend(
+        [
+            rrect(pad, 201, span, 1, 0, "border"),
+            txt(pad, 234, f"{median_ms} ms median correction time", 19, weight=700),
+            txt(width - pad, 234, f"{scores['label']} · Direct Fireworks API", 14, "muted", "end"),
+            txt(
+                pad,
+                259,
+                f"Timed separately on {drafts} drafts run twice, after transcription and warmup.",
+                15,
+                "muted",
+            ),
+        ]
+    )
+    return width, 282, title, "".join(parts)
+
+
 def streaming_chart():
     runs = OCT09["streaming"]["runs"]
     width, pad = 760, 24
@@ -738,11 +802,11 @@ def streaming_chart():
 
     parts = [
         txt(pad, 36, "Waiting for the transcript after you stop", 18, weight=700),
-        txt(pad, 57, "qwen-local on an RX 7900 XT. Same model and GPU, streaming while you speak vs transcribing after stop.", 12, "muted"),
+        txt(pad, 57, "Local transcription on an RX 7900 XT with correction off. Both runs use the same model.", 12, "muted"),
         rrect(pad, 73, 11, 10, rx=2.5, fill="orange"),
-        txt(pad + 16, 82, "Transcribed after you stop (batch)", 11.5, "muted"),
+        txt(pad + 16, 82, "Start transcribing after you stop", 11.5, "muted"),
         rrect(pad + 232, 73, 11, 10, rx=2.5, fill="blue"),
-        txt(pad + 248, 82, "Transcribed while you speak (Voxmasq)", 11.5, "muted"),
+        txt(pad + 248, 82, "Transcribe while you speak", 11.5, "muted"),
     ]
     for tick in range(0, 11, 2):
         x = left + tick * scale
@@ -783,6 +847,7 @@ def streaming_chart():
 
 def main():
     charts = (
+        ("correction-impact", correction_chart),
         ("correction-backends", backends_chart),
         ("correction-models", models_chart),
         ("streaming-wait", streaming_chart),

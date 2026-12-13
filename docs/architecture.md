@@ -266,6 +266,10 @@ instructions without restarting an unchanged local backend.
 
 ## Install layout
 
+To build from source, run [`scripts/build-native.sh PREFIX`](../scripts/build-native.sh)
+to build and install the C++ worker and Rust overlay. Install the Python
+wheel into the same prefix.
+
 Every packaging method builds three parts: the Python wheel (`pyproject.toml`),
 `native/qwen` via CMake into `<prefix>/lib/voxmasq` (with `$ORIGIN` RUNPATH so
 bundled `libllama`/`libmtmd`/`libggml` never clash with system libraries), and

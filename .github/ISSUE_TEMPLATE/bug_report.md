@@ -12,7 +12,8 @@ Describe the bug clearly.
 
 - Distro:
 - Desktop/compositor:
-- Package: default (Qwen) / `#qwen-cuda` / `#api`, or NixOS / Home Manager module
+- Installation: AppImage, DEB, RPM, AUR (`voxmasq` or `voxmasq-bin`), Nix, or source
+- For Nix: default, `#qwen-cuda`, or `#api` and whether you use NixOS or Home Manager
 - Voxmasq version (`voxmasq --version`):
 - Backend:
 - GPU and driver (Vulkan, or CUDA with `#qwen-cuda`, for `qwen-local`):

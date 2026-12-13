@@ -2,7 +2,8 @@
 
 Voxmasq packages for x86_64 include the Vulkan and CPU worker, the overlay,
 the settings app and a systemd user unit. They depend on Keymasq 0.20.0 or
-newer. Add the Keymasq repository first so your package manager can resolve it.
+newer. On [Arch Linux](#arch-linux), use the AUR. For DEB and RPM packages,
+add the Keymasq repository first so your package manager can resolve it.
 Don't mix a Keymasq AppImage installation with its native packages. See
 [switching installations](https://github.com/nyrda/keymasq/blob/master/docs/install.md#switching-between-the-appimage-and-a-native-package).
 
@@ -13,7 +14,7 @@ install Voxmasq from it. To install a package you downloaded from a
 example `sudo apt install ./voxmasq_*_amd64.deb`. Run that in a directory
 with just one matching version.
 For systems without Python 3.13 and libadwaita 1.7, including Ubuntu 24.04,
-use the [Voxmasq AppImage](../README.md#install) with a compatible installation
+use the [Voxmasq AppImage](../README.md#appimage) with a compatible installation
 of Keymasq.
 
 ## Verify a download
@@ -114,6 +115,19 @@ sudo zypper addrepo -f --gpgcheck https://repo.keymasq.tools/opensuse keymasq
 sudo zypper install voxmasq
 ```
 
+## Arch Linux
+
+Install the prebuilt [`voxmasq-bin`](https://aur.archlinux.org/packages/voxmasq-bin)
+or build [`voxmasq`](https://aur.archlinux.org/packages/voxmasq) from source.
+Both packages depend on Keymasq. With an AUR helper such as `yay`, run
+
+```sh
+yay -S voxmasq-bin   # or yay -S voxmasq
+```
+
+For GPU transcription, install your Vulkan driver (`vulkan-radeon`,
+`vulkan-intel`, or `nvidia-utils`). The overlay can use `inter-font`.
+
 ## Start dictating
 
 After installation, enable the Keymasq daemon and your session service.
@@ -136,4 +150,5 @@ and `systemctl --user restart voxmasq.service`. On Bazzite reboot after changing
 the deployment instead. To remove Voxmasq, first run
 `systemctl --user disable --now voxmasq.service`. Then remove `voxmasq` with
 `apt remove`, `dnf remove`, `zypper remove` or `rpm-ostree uninstall`.
+On Arch, use `pacman -R voxmasq-bin` or `pacman -R voxmasq` for the package you installed.
 Your settings, downloaded models and Keymasq profiles stay in your home folder.

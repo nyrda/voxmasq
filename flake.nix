@@ -159,7 +159,11 @@
                 wrapProgram $out/bin/voxmasq-gui "''${gappsWrapperArgs[@]}"
               '';
               meta = {
-                description = "Streaming dictation with local Qwen3-ASR or hosted realtime APIs";
+                description =
+                  if withQwen then
+                    "Push-to-talk dictation for Linux with local or hosted transcription and custom voice commands"
+                  else
+                    "Push-to-talk dictation for Linux with hosted transcription and custom voice commands";
                 mainProgram = "voxmasq";
                 license = pkgs.lib.licenses.mit;
                 platforms = systems;
