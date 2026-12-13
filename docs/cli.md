@@ -12,7 +12,7 @@ client leaves the daemon recording, so use `cancel` explicitly).
 
 | Command | Purpose |
 | --- | --- |
-| `gui [--setup]` | Open the GTK 4 / libadwaita 1.7+ settings app (single instance `tools.keymasq.Voxmasq`). `--setup` opens first-run setup. Mirrors every CLI command below. |
+| `gui [--setup]` | Open the GTK 4 / libadwaita 1.7+ settings app (single instance `tools.keymasq.Voxmasq`). `--setup` returns to [Home](configuration.md#set-up-from-home) even if another page is open. |
 | `setup` | Interactive setup for backend, credentials, microphone, correction engine, push-to-talk key, and systemd service. |
 | `doctor` | Print a JSON health report (config, tools, GPU/model, Keymasq, correction engine, overlay). Never pastes, loads models, or calls APIs. |
 | `demo [OPTIONS]` | Terminal test pipeline (Enter to start/stop, draft/timings on stderr, final text on stdout). Options: `--backend NAME`, `--seconds N`, `--sample WAV` (mono PCM16 at backend rate), `--fast`, `--no-correction`, `--terms LIST`. |

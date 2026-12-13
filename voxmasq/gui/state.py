@@ -88,6 +88,8 @@ class Store:
         self.daemon_error = None
         self.health = None
         self.keymasq = None
+        self.keymasq_setup = None
+        self.correction_failure = None
         self.correction = None
         self.service_report = None
         self.service = None
@@ -229,6 +231,7 @@ class Store:
         self.models = await aio.blocking(
             lambda: {name: models.status(name, self.config) for name in models.MODELS}
         )
+        self.keymasq_setup = await aio.blocking(firstrun.keymasq_setup)
         self.bindings = await aio.blocking(keymasq.bindings)
         self.instruction_keys = await aio.blocking(keymasq.instruction_keys)
         try:
@@ -236,6 +239,31 @@ class Store:
             self.vocabulary_error = None
         except (OSError, ValueError) as error:
             self.vocabulary, self.vocabulary_error = None, aio.message(error)
+
+    @property
+    def keymasq_ready(self):
+        setup = self.keymasq_setup
+        return bool(
+            self.keymasq
+            and self.keymasq["reachable"]
+            and self.keymasq["connected"]
+            and setup
+            and setup.device
+            and setup.profile
+        )
+
+    @property
+    def correction_pending(self):
+        """A missing or unchecked default need not block a speech-only preview."""
+        report = self.correction
+        if not report or not report["enabled"] or report.get("one_pass"):
+            return False
+        return (
+            not report["found"]
+            or not self.config
+            or not self.config.correction
+            or self.correction_failure == (report["engine"], report.get("model"))
+        )
 
     @property
     def vocabulary_path(self):

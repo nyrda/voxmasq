@@ -110,7 +110,7 @@ def parser():
         "setup", help="Configure Voxmasq in the terminal, then push-to-talk and the service"
     )
     s = sub.add_parser("gui", help="Open the settings app")
-    s.add_argument("--setup", action="store_true", help="Open its first run")
+    s.add_argument("--setup", action="store_true", help="Show setup and status on Home")
     k = sub.add_parser(
         "push-to-talk", help="Show or choose the key held to dictate, through Keymasq"
     ).add_subparsers(dest="action", required=True)
@@ -1363,7 +1363,7 @@ def show_output(config, path):
 
 
 async def setup_service():
-    """Start the service when it does not run, as the settings app's first run does."""
+    """Start the service when it does not run, as on Home."""
     from . import firstrun, service
 
     try:

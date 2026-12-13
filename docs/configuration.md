@@ -5,6 +5,32 @@ validates automatically and applies to the running service without a restart.
 For headless or scripted setup, every page has matching
 [CLI commands](cli.md#configuration-commands).
 
+## Set up from Home
+
+**Home** checks your setup whenever you return to Voxmasq. Follow the
+highlighted action or work in any order. When everything is ready the
+checklist becomes a status panel. If something stops working, the relevant
+setup action returns.
+
+- **Transcription** recommends a local model for your hardware. You can
+  set up the rest while it downloads or choose a hosted provider instead.
+- **Service** offers to install or start the background service when needed.
+- **Keymasq** runs the shortcut and delivers text. If its services are
+  stopped, **How to Start** shows the commands for systemd. To add a device,
+  open Keymasq, click **+**, select the device, and save its layout.
+  Return to Home and click **Choose Key** once Keymasq has a device and
+  a profile. Voxmasq [creates the binding](keymasq.md#push-to-talk) for you.
+- **Correction** offers [automatic edits and spoken instructions](correction.md#set-it-up)
+  or **Type Live** for streaming speech models. One-pass models handle
+  correction themselves.
+
+You can try speech recognition before setting up Keymasq. Keep Home in
+focus and use **Hold to Talk**. When the button offers a preview without
+correction, it skips the correction engine for that recording only. Your
+shortcut still uses your saved settings. **Try it** captures the result
+without copying, typing or pasting it. [Provider privacy](backends.md#privacy)
+still applies.
+
 ## Settings app
 
 | Page | Configure |

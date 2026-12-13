@@ -21,9 +21,7 @@ def link_markup(url, text):
 
 class ProviderIntro(Gtk.Box):
     """The model, where it is hosted with a link to its section in the docs, and
-    numbered steps to get a key, the first linking to the provider's console.
-
-    Used by the dialog and inline in the first run."""
+    numbered steps to get a key, the first linking to the provider's console."""
 
     def __init__(self, backend, store):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -76,9 +74,7 @@ class ProviderIntro(Gtk.Box):
 
 
 class KeyForm(Gtk.Box):
-    """The key field and the provider settings that matter, such as Mistral's region.
-
-    Used by the dialog and inline in the first run."""
+    """The key field and the provider settings that matter, such as Mistral's region."""
 
     def __init__(self, backend, config):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)

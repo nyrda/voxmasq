@@ -1,4 +1,4 @@
-"""What the settings app and the first run change and decide: keys, selections, the
+"""What the settings app changes and decides: keys, selections, the
 service, and whether recognition can run."""
 
 import json
@@ -146,14 +146,39 @@ def test_recognition_needs_a_model_or_a_key(config_path, tmp_path, monkeypatch):
     assert firstrun.recognition(load(config_path)).problem == "worker"
 
 
-def test_the_first_run_opens_for_a_new_user_only(config_path, tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    assert firstrun.should_open(config_path)
-    firstrun.mark_done()
-    assert not firstrun.should_open(config_path)
-    (tmp_path / "state/voxmasq/first-run-done").unlink()
-    config_path.write_text('backend = "openai-api"\n')
-    assert not firstrun.should_open(config_path)
+def test_keymasq_needs_a_profile_and_a_holdable_input(config_path):
+    root = config_path.parents[1] / "keymasq"
+    (root / "profiles").mkdir(parents=True)
+    (root / "hardware").mkdir()
+    (root / "profiles/Default.toml").write_text('[profile]\nname = "Default"\n')
+    hardware = root / "hardware/mouse.toml"
+    hardware.write_text('[[hardware.layout.buttons]]\nid = "up"\ntype = "wheel"\n')
+    assert firstrun.keymasq_setup().profile
+    assert not firstrun.keymasq_setup().device
+    hardware.write_text('[[hardware.layout.buttons]]\nid = "btn_side"\n')
+    assert firstrun.keymasq_setup().device
+
+
+def test_model_recommendations_follow_the_catalog():
+    listing = {
+        "models": [
+            {"id": name} for name in ("sonnet", "gpt-6.2-terra", "gpt-6.10-terra", "gpt-7.1-sol")
+        ]
+    }
+    assert firstrun.suggested_model("codex", listing) == "gpt-6.10-terra"
+    assert firstrun.suggested_model("claude", listing) == "sonnet"
+    options = [
+        {"id": "custom/alias", "name": "DeepSeek V4.1 Flash"},
+        {"id": "other/deepseek-v4-1-flash-1017", "name": "Custom"},
+        {"id": "a/routers/deepseek-v4p1-flash-1017-ultrafast", "name": "Fast"},
+    ]
+    other = [
+        {"id": "b/deepseek-v4.1-flash:batch", "name": "DeepSeek V4.1 Flash"},
+        {"id": "b/deepseek-v4.1-flash", "name": "Saved", "listed": False},
+        {"id": "c/deepseek-v4-flash", "name": "DeepSeek V4 Flash"},
+        {"id": "d/deepseek-v4.1-pro", "name": "DeepSeek V4.1 Pro"},
+    ]
+    assert firstrun.deepseek_models({"models": options + other}) == options
 
 
 OURS = {"loaded_from": "/u/voxmasq.service", "managed": True, "current": True}

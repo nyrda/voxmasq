@@ -1,7 +1,7 @@
 """The settings app: an Adw.Application with one window, run as `voxmasq gui`.
 
 The application ID makes it single-instance: starting it again presents the
-window of the one that runs. `--setup` opens the first run.
+window of the one that runs. `--setup` returns to Home.
 """
 
 import argparse
@@ -22,7 +22,7 @@ def main(argv=None):
     argv = sys.argv if argv is None else argv
     options = argparse.ArgumentParser(prog="voxmasq gui", description="Voxmasq settings")
     options.add_argument("--config", type=Path, help="The config.toml to edit")
-    options.add_argument("--setup", action="store_true", help="Open the first run")
+    options.add_argument("--setup", action="store_true", help="Show setup and status on Home")
     args, rest = options.parse_known_args(argv[1:])
     logging.basicConfig(level=logging.INFO, format="voxmasq gui: %(message)s")
     aio.install()
@@ -107,11 +107,11 @@ def main(argv=None):
         def open(self, config, setup=False):
             if self.window is None:
                 self.store = Store(config)
-                self.window = Window(self, self.store, setup=setup)
+                self.window = Window(self, self.store)
                 self.store.start()
                 self.store.refresh_soon()
             elif setup:
-                self.window.show_setup()
+                self.window.show_page("home")
             self.window.present()
 
     application = Application()

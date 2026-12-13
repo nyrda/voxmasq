@@ -79,6 +79,7 @@ enabled = true # the overlay replaces all but error notifications while it runs
 # Names to spell correctly live in terms/*.txt beside this file.
 # pi, Claude Code, and Codex are not packaged; install and log in to them separately.
 # docs/correction.md recommends a model for each subscription or API key.
+# Home offers Type Live to disable correction. Use Correction to check a model.
 [correction]
 enabled = true # false types text live while you speak instead
 engine = "pi" # or "claude" or "codex"

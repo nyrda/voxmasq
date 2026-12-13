@@ -67,7 +67,14 @@ Configure correction on the **Correction** page in `voxmasq gui`, or from the
 CLI. Install [pi](https://github.com/badlogic/pi-mono),
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code), or
 [Codex](https://developers.openai.com/codex/cli), log in, and verify with
-**Check** (or `voxmasq correction check`):
+**Check** (or `voxmasq correction check`).
+
+When you select an installed engine, the settings app prefers the latest
+Terra listed by Codex or Claude Code’s `sonnet` alias. With **pi**, the
+app recommends DeepSeek V4.1 Flash when available. Choose among your own
+providers and variants, or open **Model** to search the full list. Existing
+model choices are kept when you open the app. **Check** sends a sample
+sentence with your vocabulary hints, trigger phrases and prompts.
 
 ![Voxmasq settings app Correction page showing engine selection, model picker, speed tier, and Check Correction](images/settings-correction.png)
 

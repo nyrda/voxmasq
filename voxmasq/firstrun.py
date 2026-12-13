@@ -1,4 +1,4 @@
-"""Decisions of the first run and the settings app's status, shared with the CLI.
+"""Setup suggestions and settings status, shared with the CLI.
 
 What to suggest for recognition, whether recognition can run, and what the
 service needs: these read the configuration, the models, and systemd, and
@@ -6,12 +6,31 @@ decide nothing about how they are shown.
 """
 
 import os
+import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import models
 from .backends import BACKENDS
+from .config import ENGINES
 from .locations import qwen_worker
+
+# pi providers spell the same release as v4.1, v4-1 or v4p1.
+DEEPSEEK_FLASH = re.compile(
+    r"(?<![a-z0-9])deepseek[ /_-]*v?4[.p_-]1[ _-]*flash(?![a-z0-9])", re.IGNORECASE
+)
+
+
+def deepseek_models(listing):
+    """Interactive DeepSeek V4.1 Flash options across all listed pi providers."""
+    return [
+        model
+        for model in listing["models"]
+        if model.get("listed", True)
+        and (DEEPSEEK_FLASH.search(model["id"]) or DEEPSEEK_FLASH.search(model["name"]))
+        and not model["id"].lower().endswith(":batch")
+    ]
 
 
 def state_dir():
@@ -21,21 +40,40 @@ def state_dir():
     return base / "voxmasq"
 
 
-def marker_path():
-    """Exists once the first run was finished or skipped."""
-    return state_dir() / "first-run-done"
+def suggested_model(engine, listing):
+    """For a newly selected Codex or Claude engine, prefer Terra or Sonnet."""
+    available = [m["id"] for m in listing["models"] if m.get("listed", True)]
+    default = ENGINES[engine][0]
+    if engine == "codex":
+        terra = {
+            tuple(map(int, match.groups())): model
+            for model in available
+            if (match := re.fullmatch(r"gpt-(\d+)\.(\d+)-terra", model))
+        }
+        return terra[max(terra)] if terra else default
+    return "sonnet" if "sonnet" in available else default
 
 
-def should_open(config_path):
-    """Whether the settings app starts with the first run: for a new user, whose
-    configuration does not exist and who has not finished or skipped it before."""
-    return not marker_path().exists() and not Path(config_path).exists()
+@dataclass(frozen=True)
+class KeymasqSetup:
+    installed: bool
+    profile: bool
+    device: bool
 
 
-def mark_done():
-    path = marker_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
+def keymasq_setup():
+    """The session can be connected before it has anything to capture."""
+    from . import keymasq
+
+    return KeymasqSetup(
+        installed=shutil.which("keymasq") is not None,
+        profile=bool(keymasq.profile_names()),
+        device=any(
+            button.get("type") != "wheel"
+            for _, buttons in keymasq.devices().values()
+            for button in buttons
+        ),
+    )
 
 
 async def suggested_choice():

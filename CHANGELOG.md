@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Home now guides setup and troubleshooting in one place. Try speech
+  recognition before setting up a shortcut, see when Keymasq needs a device,
+  and choose live typing or a correction model from your installed engines.
+
 ## 0.2.0 - 2026-12-12
 
 - Native x86_64 DEB and RPM packages include the local worker and overlay

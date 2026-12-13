@@ -48,7 +48,7 @@ same recording pipeline and a single-instance lock.
 
 | Area | Files | Responsibility |
 | --- | --- | --- |
-| CLI & config | `cli.py`, `config.py`, `configure.py`, `firstrun.py` | CLI commands, strict TOML/credential persistence, shared GUI/CLI edits, first-run decisions |
+| CLI & config | `cli.py`, `config.py`, `configure.py`, `firstrun.py` | CLI commands, strict TOML/credential persistence, shared GUI/CLI edits, Home setup checks |
 | Daemon & IPC | `daemon.py`, `client.py`, `watch.py`, `health.py` | Control socket, recording state machine, event stream, inotify reloads, shared `doctor`/`health` checks |
 | Recording | `recording.py`, `audio.py`, `backends/` | Recording coordinator, 16/24 kHz PipeWire capture or WAV replay, backend registry and adapters |
 | Local models | `models.py`, `model_cli.py`, `native/qwen/`, `native/llama.cpp/` | Pinned HF catalog, resumable SHA-256 downloads, C++ `qwen-live-worker`, pinned llama.cpp + patches |

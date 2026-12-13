@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from .. import configure, engines
+from .. import configure, engines, firstrun
 from ..backends import BACKENDS
 from ..config import ENGINES, SPEEDS
 from ..recording import (
@@ -80,6 +80,8 @@ def model_name(listing, engine, model):
     entry = next((m for m in (listing or {}).get("models", []) if m["id"] == model), None)
     if entry is None:
         return engines.own_name(engine, model)
+    if engine == "claude" and entry.get("resolved"):
+        return f"{entry['name']} · {engines.own_name(engine, entry['resolved'])}"
     if entry["provider"] and engine == "pi":
         return f"{entry['name']} · {entry['provider']}"
     return entry["name"]
@@ -161,6 +163,12 @@ class CorrectionPage(Adw.PreferencesPage):
         self.add(self.model_group)
         self.model = PickerRow(strings.CORRECTION_MODEL, self._open_models)
         self.model_group.add(self.model)
+        self.deepseek = Adw.ActionRow(subtitle=strings.DEEPSEEK_DETAIL, visible=False)
+        self.options = []
+        self.choose = widgets.button(strings.DEEPSEEK_CHOOSE, self._choose_deepseek)
+        self.deepseek.add_suffix(self.choose)
+        self.deepseek.set_activatable_widget(self.choose)
+        self.model_group.add(self.deepseek)
         # The engine's list for (engine, command, model), loaded in the background.
         self.listing = None
         self.listing_key = None
@@ -186,16 +194,33 @@ class CorrectionPage(Adw.PreferencesPage):
         self.checking = None
         self._show_check("idle", strings.CORRECTION_UNCHECKED, strings.CORRECTION_UNCHECKED_DETAIL)
         self.check_group.add(self.check)
+        self.changing_engine = False
         store.listen(self.update)
 
     # Changes
 
     def _change(self, **changes):
-        if self.store.config is None:
+        if self.store.config is None or self.changing_engine:
             return
 
+        engine = changes.get("engine")
+        suggest = engine in ("claude", "codex") and engines_found(self.store).get(engine)
+        if suggest:
+            self.changing_engine = True
+            self.set_sensitive(False)
+            self.model.show(strings.MODEL_LOADING.format(engine=strings.ENGINE_NAMES[engine]))
+
         async def run():
-            await self.store.change_correction(**changes)
+            try:
+                if suggest:
+                    listing = await engines.offered(engine)
+                    changes["model"] = firstrun.suggested_model(engine, listing)
+                await self.store.change_correction(**changes)
+            finally:
+                if suggest:
+                    self.changing_engine = False
+                    self.set_sensitive(True)
+                    self.update(self.store)
             self.window.toast(strings.CORRECTION_CHANGED)
 
         aio.spawn(run(), on_error=self._failed)
@@ -217,14 +242,47 @@ class CorrectionPage(Adw.PreferencesPage):
         if key == self.listing_key:
             return
         self.listing_key = key
+        self.listing = None
+        self.options = []
 
         async def run():
             listing = await engines.offered(*key)
             if key == self.listing_key:
                 self.listing = listing
+                if key[0] == "pi":
+                    self.options = firstrun.deepseek_models(listing)
+                    single = len(self.options) == 1
+                    title = (
+                        model_name(listing, "pi", self.options[0]["id"])
+                        if single
+                        else strings.DEEPSEEK
+                    )
+                    self.deepseek.set_title(widgets.escape(title))
+                    self.choose.set_label(
+                        strings.DEEPSEEK_USE if single else strings.DEEPSEEK_CHOOSE
+                    )
                 self.update(self.store)
 
         aio.spawn(run())
+
+    def _choose_deepseek(self):
+        if len(self.options) == 1:
+            self._change(model=self.options[0]["id"])
+            return
+        listing = {**self.listing, "models": self.options}
+
+        async def load():
+            _, items = model_items(listing, "pi", None)
+            return Loaded(items)
+
+        PickerDialog(
+            strings.DEEPSEEK,
+            fixed=[],
+            load=load,
+            current=None,
+            on_pick=lambda model: self._change(model=model),
+            loading=strings.MODEL_LOADING.format(engine="pi"),
+        ).present(self.window)
 
     def _open_models(self):
         if self.store.config is None:
@@ -317,10 +375,15 @@ class CorrectionPage(Adw.PreferencesPage):
                 )
                 return
             if result.get("error"):
+                self.store.correction_failure = checked
                 hint = engines.advice(checked[0], result["error"])
                 detail = result["error"] + (f"\n{hint}" if hint else "")
                 self._show_check("error", strings.CORRECTION_FAILS, detail)
             else:
+                self.store.correction_failure = None
+                if not self.store.config.correction:
+                    # Remember an explicit successful check of the untouched default.
+                    await self.store.change_correction(enabled=True)
                 self._show_check(
                     "ok",
                     strings.CORRECTION_WORKS,
@@ -332,6 +395,7 @@ class CorrectionPage(Adw.PreferencesPage):
                         text=result.get("text", ""),
                     ),
                 )
+            self.store.changed()
 
         self.checking = aio.spawn(run(), on_error=self._failed)
 
@@ -356,7 +420,7 @@ class CorrectionPage(Adw.PreferencesPage):
 
     def _update(self, store):
         config = store.config
-        if config is None:
+        if config is None or self.changing_engine:
             return
         enabled = config.value("correction", "enabled")
         self.enabled.set_value(enabled)
@@ -392,15 +456,32 @@ class CorrectionPage(Adw.PreferencesPage):
                         )
                     )
         self._load_listing((engine, command, current))
+        self.deepseek.set_visible(
+            bool(self.options) and not current and not BACKENDS[config.backend].one_pass
+        )
         listing = self.listing if self.listing and self.listing["engine"] == engine else None
         model = configure.correction_model(config)
         shown = model_name(listing, engine, model)
-        self.model.show(shown if current else strings.MODEL_DEFAULT_ROW.format(model=shown))
+        missing_default = (
+            engine == "pi"
+            and not current
+            and listing is not None
+            and listing["models"]
+            and all(item["id"] != model for item in listing["models"])
+        )
+        if missing_default:
+            self.model.show(strings.MODEL_CHOOSE)
+        else:
+            self.model.show(shown if current else strings.MODEL_DEFAULT_ROW.format(model=shown))
+        self.check_button.set_sensitive(not missing_default and self.checking is None)
         self._update_speed(engine, model, listing)
         name = strings.ENGINE_NAMES.get(engine, engine)
-        self.check_group.set_description(
-            widgets.escape(strings.CORRECTION_CHECK_DETAIL.format(engine=name, model=shown))
+        detail = (
+            strings.MODEL_CHOOSE
+            if missing_default
+            else strings.CORRECTION_CHECK_DETAIL.format(engine=name, model=shown)
         )
+        self.check_group.set_description(widgets.escape(detail + " " + strings.CORRECTION_PRIVACY))
         if self.check_key != (engine, model):
             # A result belongs to the engine and model it checked.
             self.check_key = (engine, model)

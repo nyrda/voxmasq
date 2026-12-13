@@ -45,18 +45,6 @@
 .draft-pill .rec { color: #e01b24; }
 .final-text { font-weight: bold; }
 
-/* First-run steps. */
-.step-number {
-  min-width: 22px; min-height: 22px; border-radius: 99px;
-  background: alpha(currentColor, 0.1); font-size: 0.85em; font-weight: bold;
-}
-.step.current .step-number { background: var(--accent-bg-color); color: var(--accent-fg-color); }
-.step.done .step-number { background: var(--success-bg-color); color: var(--success-fg-color); }
-.step { opacity: 0.6; }
-.step.current, .step.done { opacity: 1; }
-.step.current label.step-name { font-weight: bold; }
-.choice-card { padding: 12px; }
-
 /* Vocabulary terms. */
 .chip {
   border-radius: 99px;
