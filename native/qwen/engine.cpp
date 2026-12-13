@@ -146,6 +146,7 @@ Engine::Engine(const Options &options) : options_(options) {
 
 Engine::~Engine() {
     if (mtmd_) mtmd_free(mtmd_);
+    if (batch_) llama_batch_ext_free(batch_);
     if (ctx_) llama_free(ctx_);
     if (model_) llama_model_free(model_);
     llama_backend_free();
@@ -165,7 +166,12 @@ void Engine::create_context(size_t prompt_tokens) {
     int n_ctx = options_.n_ctx > 0 ? options_.n_ctx : (context_bound() + (int)prompt_tokens + 127) / 128 * 128;
     if (ctx_) {
         if ((int)llama_n_ctx(ctx_) >= n_ctx) return;
+        if (batch_) {
+            llama_batch_ext_free(batch_);
+            batch_ = nullptr;
+        }
         llama_free(ctx_);
+        ctx_ = nullptr;
         fed_.clear();
     }
     llama_context_params ctx_params = llama_context_default_params();
@@ -178,6 +184,8 @@ void Engine::create_context(size_t prompt_tokens) {
     if (!options_.flash_attn) ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
     ctx_ = llama_init_from_model(model_, ctx_params);
     if (!ctx_) throw std::runtime_error("cannot create the decoder context");
+    batch_ = llama_batch_ext_init(ctx_);
+    if (!batch_) throw std::runtime_error("cannot create the decoder batch");
 }
 
 void Engine::set_prompt(const std::string &prompt) {
@@ -241,38 +249,34 @@ Engine::Window Engine::encode(const float *samples, size_t count) {
     return window;
 }
 
-// Feeds items [begin, end) at their positions, in runs of tokens or audio rows.
+// Feeds items [begin, end) at their positions, mixing audio rows and text tokens in one batch.
 void Engine::process(const std::vector<Item> &items, size_t begin, size_t end, bool logits,
                      const std::vector<const Window *> &audio) {
-    llama_batch_ext *batch = llama_batch_ext_init(ctx_);
+    const size_t max_batch = llama_n_batch(ctx_);
     while (begin < end) {
-        const bool text = items[begin].first < 0;
-        size_t stop = begin;
-        while (stop < end && (items[stop].first < 0) == text && stop - begin < llama_n_batch(ctx_)) stop++;
-        llama_batch_ext_clear(batch);
+        const size_t stop = std::min(end, begin + max_batch);
+        llama_batch_ext_clear(batch_);
         for (size_t i = begin; i < stop; i++) {
             int32_t index;
-            if (text) {
-                index = llama_batch_ext_add_token(batch, 0, (llama_token)items[i].second);
+            if (items[i].first < 0) {
+                index = llama_batch_ext_add_token(batch_, 0, (llama_token)items[i].second);
             } else {
                 auto window = std::find_if(audio.begin(), audio.end(),
                                            [&](const Window *w) { return w->uid == items[i].first; });
                 const float *row = (*window)->embd.data() + (size_t)items[i].second * n_embd_;
-                index = llama_batch_ext_add_embd(batch, 0, llama_embd{row, 1, (size_t)n_embd_});
+                index = llama_batch_ext_add_embd(batch_, 0, llama_embd{row, 1, (size_t)n_embd_});
             }
             // Audio rows on an M-RoPE decoder take the same position in every section.
             llama_pos pos[4] = {(llama_pos)i, (llama_pos)i, (llama_pos)i, (llama_pos)i};
-            llama_batch_ext_set_pos(batch, index, pos);
-            if (logits && i + 1 == end) llama_batch_ext_set_output_logits(batch, index, true);
+            llama_batch_ext_set_pos(batch_, index, pos);
+            if (logits && i + 1 == end) llama_batch_ext_set_output_logits(batch_, index, true);
         }
-        int status = llama_process(ctx_, LLAMA_PROCESS_TYPE_DECODE, batch);
+        int status = llama_process(ctx_, LLAMA_PROCESS_TYPE_DECODE, batch_);
         if (status != 0) {
-            llama_batch_ext_free(batch);
             throw std::runtime_error("decoder failed: " + std::to_string(status));
         }
         begin = stop;
     }
-    llama_batch_ext_free(batch);
 }
 
 // Prefills the sequence, keeping the cached positions it shares with the last one,
@@ -291,10 +295,9 @@ int Engine::decode(const std::vector<Item> &items, const std::vector<const Windo
 }
 
 int Engine::feed_token(int token) {
-    std::vector<Item> items = fed_;
-    items.push_back({-1, token});
-    process(items, fed_.size(), items.size(), true, {});
-    fed_ = std::move(items);
+    const size_t pos = fed_.size();
+    fed_.push_back({-1, token});
+    process(fed_, pos, fed_.size(), true, {});
     return argmax();
 }
 
@@ -316,6 +319,41 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
     std::vector<int> raw, stable, emitted;
     std::string result;
     int stagnant = 0;
+    int64_t last_cursor = -1;
+    bool last_eof_ready = false;
+
+    auto commit_candidate = [&](const int *candidate, int candidate_len, int n_text) {
+        int lcp = 0;
+        while (lcp < (int)stable.size() && lcp < candidate_len && stable[lcp] == candidate[lcp]) lcp++;
+        // Skip a restart that repeats the end of the emitted text.
+        int emit_start = lcp;
+        if (emit_start < candidate_len && !emitted.empty()) {
+            int max_overlap = std::min({candidate_len - emit_start, (int)emitted.size(), kOverlapMax});
+            for (int k = max_overlap; k >= kOverlapMin; k--) {
+                if (std::equal(emitted.end() - k, emitted.end(), candidate + emit_start)) {
+                    emit_start += k;
+                    break;
+                }
+            }
+        }
+        // A step that decodes fewer tokens than it rolled back leaves a candidate
+        // that ends inside the committed text. Keeping the committed text, where
+        // qwen-asr shrinks it, stops the next step from emitting that end again.
+        if (lcp < candidate_len || candidate_len >= (int)stable.size()) {
+            for (int i = emit_start; i < candidate_len; i++) {
+                result += piece(candidate[i]);
+                emitted.push_back(candidate[i]);
+            }
+            stable.assign(candidate, candidate + candidate_len);
+        }
+
+        // The draft continues after the committed text the candidate agrees with.
+        int shown = candidate_len;
+        while (shown < (int)stable.size() && shown < n_text && stable[shown] == candidate[shown]) shown++;
+        std::string hypothesis = result;
+        for (int i = shown; i < n_text; i++) hypothesis += piece(candidate[i]);
+        on_partial(hypothesis);
+    };
 
     auto reanchor = [&](int64_t window_start) {
         // Continue from a short committed tail instead of the whole history.
@@ -331,6 +369,22 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
         eof = audio.wait(cursor + min_step, local);
         const double started = now();
         const int64_t total = base + (int64_t)local.size();
+        // If the previous chunk already encoded all audio through EOF and finished
+        // cleanly at EOS, commit its remaining rolled-back tail without redoing work.
+        if (eof && cursor >= total && last_eof_ready && last_cursor == cursor) {
+            auto marker = std::find(raw.begin(), raw.end(), kAsrText);
+            const size_t text_start = marker == raw.end() ? 0 : marker - raw.begin() + 1;
+            const int n_text = (int)(raw.size() - text_start);
+            commit_candidate(raw.data() + text_start, n_text, n_text);
+            if (options_.trace) {
+                fprintf(stderr,
+                        "{\"chunk\":%d,\"audio\":%.2f,\"step_sec\":0,\"final\":true,\"encode_ms\":0.0,\"prefill\":0,"
+                        "\"reused\":%zu,\"prefill_ms\":0.0,\"generated\":0,\"decode_ms\":0.0,\"ms\":%.1f}\n",
+                        chunk_idx, cursor / (double)kSampleRate, fed_.size(), (now() - started) * 1e3);
+            }
+            break;
+        }
+        last_eof_ready = false;
         // Take every whole second that arrived while the last step ran. A fast GPU
         // finds one second waiting and updates every second; on a slow one, audio
         // piles up during each step, so steps grow until one fits in the audio it
@@ -455,36 +509,7 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
             stagnant = 0;
             reset = "recovery";
         } else {
-            int lcp = 0;
-            while (lcp < (int)stable.size() && lcp < candidate_len && stable[lcp] == candidate[lcp]) lcp++;
-            // Skip a restart that repeats the end of the emitted text.
-            int emit_start = lcp;
-            if (emit_start < candidate_len && !emitted.empty()) {
-                int max_overlap = std::min({candidate_len - emit_start, (int)emitted.size(), kOverlapMax});
-                for (int k = max_overlap; k >= kOverlapMin; k--) {
-                    if (std::equal(emitted.end() - k, emitted.end(), candidate + emit_start)) {
-                        emit_start += k;
-                        break;
-                    }
-                }
-            }
-            // A step that decodes fewer tokens than it rolled back leaves a candidate
-            // that ends inside the committed text. Keeping the committed text, where
-            // qwen-asr shrinks it, stops the next step from emitting that end again.
-            if (lcp < candidate_len || candidate_len >= (int)stable.size()) {
-                for (int i = emit_start; i < candidate_len; i++) {
-                    result += piece(candidate[i]);
-                    emitted.push_back(candidate[i]);
-                }
-                stable.assign(candidate, candidate + candidate_len);
-            }
-
-            // The draft continues after the committed text the candidate agrees with.
-            int shown = candidate_len;
-            while (shown < (int)stable.size() && shown < n_text && stable[shown] == candidate[shown]) shown++;
-            std::string hypothesis = result;
-            for (int i = shown; i < n_text; i++) hypothesis += piece(candidate[i]);
-            on_partial(hypothesis);
+            commit_candidate(candidate, candidate_len, n_text);
 
             if (!is_final && options_.reset_interval > 0 && chunk_idx >= options_.unfixed_chunks &&
                 (chunk_idx + 1) % options_.reset_interval == 0) {
@@ -492,6 +517,8 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
                 reset = "periodic";
             }
         }
+        last_cursor = cursor;
+        last_eof_ready = !is_final && !reset && (token == kEndOfText || token == kImEnd);
 
         const double finished = now();
         compute_seconds_ += finished - started;
