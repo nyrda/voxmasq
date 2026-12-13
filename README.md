@@ -31,7 +31,7 @@ text, press keys, or run macros.
 Run speech recognition on an AMD, Intel, or NVIDIA Vulkan GPU, on your CPU,
 or through a [hosted service](docs/backends.md).
 Correction is on by default. You can use your existing ChatGPT or Claude
-subscription for [correction and spoken instructions](docs/correction.md).
+subscription or an API key for [correction and spoken instructions](docs/correction.md).
 
 **Prefer to see words appear as you speak?** Turn off correction to
 [type live](docs/keymasq.md#live-typing) with any model that shows a live draft.
@@ -95,9 +95,9 @@ service. Voxmasq checks for [signed updates](docs/cli.md#appimage) daily.
 
 ![Voxmasq Home shows the active model, push-to-talk button, and corrected text in Try it](docs/images/settings-home.png)
 
-**Correction is optional.** If your model shows a live draft, you can
-[set up correction](docs/correction.md#set-it-up) for spoken instructions
-and automatic edits, or turn it off to type as you speak.
+**Setting up correction.** For automatic edits and spoken instructions
+with a live draft, [install and configure `pi`, Claude Code, or Codex](docs/correction.md#set-it-up).
+You can also turn correction off on the **Correction** page to type as you speak.
 
 ![The Voxmasq overlay shows a live draft while recording, then Correcting, then Pasted](docs/images/overlay.gif)
 
@@ -148,8 +148,9 @@ pass. Voxmasq checks each edit against the draft. When you release the key,
 it finishes the remaining text and hands the result to Keymasq. If correction
 times out, Voxmasq keeps completed edits and delivers the rest as drafted.
 
-In the train-ticket example above, Voxmasq checked two sentences before the
-recording ended. The message and Enter command were ready **430 ms** later.
+In the **Message** replay at the top (“Can you send me the train tickets? …”),
+Voxmasq checked two sentences before the recording ended. The message and
+Enter command were ready **430 ms** later.
 These replays use generated speech and stop before sending any keys.
 Download the [interactive replay](docs/how-it-works.html) and open it in a
 browser to pause, scrub, or switch examples.
