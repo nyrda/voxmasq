@@ -157,13 +157,12 @@ uploads audio while you speak. Both return the finished text after you stop.
 
 ## Benchmarks
 
-How much does correction help, and how long do you wait for it? We tested
-local GPU transcription with Sonnet 5.5 correction on English and German
-dictations from one speaker.
+We scored the text and spoken instructions together. **Correction fixed
+106 drafts** without introducing errors in any that were already right.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-impact-dark.svg">
-  <img alt="Correction raised fully correct dictations from 64 to 81 out of 91 and reduced word error rate from 6.1% to 2.2%. Across 62 replays, the median wait after key release was 0.12 seconds for the draft and 0.82 seconds for corrected text and actions." src="docs/images/correction-impact-light.svg">
+  <img alt="Of 455 drafts from 91 English and German recordings by one speaker, 281 were already right, correction fixed 106, and 68 still had an error. DeepSeek V4.1 Flash Ultra Fast on the direct Fireworks API took a median of 329 ms for correction alone across 60 timed runs." src="docs/images/correction-impact-light.svg">
 </picture>
 
 <details>

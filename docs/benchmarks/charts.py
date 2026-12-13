@@ -727,59 +727,67 @@ def models_chart():
 
 
 def correction_chart():
-    """Local GPU results, with one square per dictation and a shared time axis."""
-    row = next(r for r in BACKENDS["backends"] if r["label"] == "qwen-local (GPU)")
-    count = BACKENDS["recordings"]
-    before = round(count * row["draft_pass"] / 100)
-    after = round(count * row["corrected_pass"] / 100)
-    columns = 13
-    grid_height = 15 * ((count + columns - 1) // columns)
-    divider = 106 + grid_height
-    width = 760
+    """Score text and instruction actions together on the five-backend correction set."""
+    model = "deepseek-v4.1-flash-ultra-fast/low@fireworks"
+    scores = next(r for r in DEC11["correction_models"] if r["id"] == model)
+    timing = next(r for r in DEC11["speed"]["2026-12-11T02:32"] if r["id"] == model)
+    recordings = OCT09["recordings"]["total"]
+    backends = len(OCT09["backends"])
+    total = recordings * backends
+    before = round(total * DEC10["no_correction"]["pass"] / 100)
+    after = round(total * scores["pass"] / 100)
+    # The three segments are disjoint because this run preserved every correct draft.
+    if scores["broke_correct_drafts"]:
+        raise ValueError("The impact chart needs a separate segment for regressions")
+    median_ms = round(timing["median_seconds"] * 1000)
+    drafts = timing["n"] // timing["runs"]
+    title = f"Voxmasq got the text and actions right in {after} of {total} cases"
+    width, pad = 760, 24
+    span = width - 2 * pad
     parts = [
-        txt(24, 35, f"Correction got {after - before} more dictations right", 22, weight=700),
-        txt(24, 60, "Each square is one dictation. Color means the text and actions were both right.", 16, "muted"),
+        txt(pad, 38, title, 22, weight=700),
+        txt(
+            pad,
+            64,
+            f"{recordings} English and German recordings from one speaker, each transcribed by {backends} speech models.",
+            15,
+            "muted",
+        ),
     ]
-    for x, label, passed, wer, color in (
-        (24, "Draft", before, row["draft_wer"], "blue"),
-        (396, "Corrected", after, row["corrected_wer"], "green"),
-    ):
-        for i in range(count):
-            y, col = divmod(i, columns)
-            parts.append(rrect(x + col * 15, 83 + y * 15, 12, 12, 3, color if i < passed else "track"))
+    groups = (
+        (before, "Already right", "blue"),
+        (after - before, "Fixed by correction", "green"),
+        (total - after, "Still had an error", "slate"),
+    )
+    x = pad
+    for i, (count, label, color) in enumerate(groups):
+        segment = (span - 6) * count / total
+        column = pad + i * span / 3
         parts.extend(
             [
-                txt(x + 210, 99, label, 17, weight=600),
-                txt(x + 208, 137, passed, 34, color, weight=700),
-                txt(x + 256, 137, f"of {count}", 17, "muted"),
-                txt(x + 210, 170, f"{wer:.1f}% word error rate", 14),
+                rrect(x, 85, segment, 29, 4, color),
+                rrect(column, 140, 13, 13, 3, color),
+                txt(column + 22, 156, count, 26, weight=700),
+                txt(column, 180, label, 16, "muted"),
             ]
         )
+        x += segment + 3
 
-    left, span = 32, width - 64
-    y = divider + 98
     parts.extend(
         [
-            rrect(24, divider, width - 48, 1, 0, "border"),
-            txt(24, divider + 34, "After you release the key", 19, weight=700),
-            txt(width - 24, divider + 34, "Median of 62 replays", 15, "muted", "end"),
-            rrect(left, y - 4, span, 8, 4, "track"),
-            rrect(left, y - 4, span * row["text_ready_seconds"], 8, 4, "green"),
-            rrect(left, y - 4, span * row["final_draft_seconds"], 8, 4, "blue"),
+            rrect(pad, 201, span, 1, 0, "border"),
+            txt(pad, 234, f"{median_ms} ms median correction time", 19, weight=700),
+            txt(width - pad, 234, f"{scores['label']} · Direct Fireworks API", 14, "muted", "end"),
+            txt(
+                pad,
+                259,
+                f"Timed separately on {drafts} drafts run twice, after transcription and warmup.",
+                15,
+                "muted",
+            ),
         ]
     )
-    for label, seconds, color in (
-        ("Draft ready", row["final_draft_seconds"], "blue"),
-        ("Text and actions ready", row["text_ready_seconds"], "green"),
-    ):
-        x = left + seconds * span
-        parts.append(txt(x, y - 22, f"{label} · {seconds:.2f} s", 16, color, "middle", 650))
-        parts.append(rrect(x - 8, y - 8, 16, 16, 8, color, "surface", 3))
-    for i in range(5):
-        x = left + span * i / 4
-        parts.append(rrect(x, y + 9, 1, 6, 0, "border"))
-        parts.append(txt(x, y + 33, f"{i / 4:g} s", 13, "muted", "middle"))
-    return width, y + 54, "Local GPU transcription before and after correction", "".join(parts)
+    return width, 282, title, "".join(parts)
 
 
 def streaming_chart():
