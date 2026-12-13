@@ -142,27 +142,26 @@ async def test_pi_picker_and_check_use_the_same_model(wizard, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("saved", [None, "local/custom"])
-async def test_direct_fireworks_is_an_opt_in_suggestion_for_new_pi_users(
-    wizard, monkeypatch, saved
-):
-    async def with_fireworks(*args):
+async def test_deepseek_is_an_opt_in_suggestion_for_new_pi_users(wizard, monkeypatch, saved):
+    async def with_deepseek(*args):
         data = await available(*args)
         data["models"] += engines.pi_entries(
             [
                 {
-                    "provider": "fireworks",
-                    "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
-                    "name": "DeepSeek V4.1 Flash Ultra Fast",
+                    "provider": "custom",
+                    "id": "my-model",
+                    "name": "DeepSeek V4.1 Flash",
                 }
             ]
         )
         return data
 
-    monkeypatch.setattr(engines, "offered", with_fireworks)
+    monkeypatch.setattr(engines, "offered", with_deepseek)
     setup, check = await wizard()
     step = setup.correction
     assert step.selected_model == "openai-codex/gpt-6.1-terra"
     assert step.deepseek.get_visible()
+    assert step.deepseek.get_title() == "DeepSeek V4.1 Flash · custom"
     step.live.radio.set_active(True)
     assert not step.deepseek.get_visible()
     if saved:
@@ -171,15 +170,57 @@ async def test_direct_fireworks_is_an_opt_in_suggestion_for_new_pi_users(
     await asyncio.sleep(0)
     if not saved:
         step.deepseek.get_activatable_widget().emit("clicked")
-        assert step.model.get_subtitle() == "DeepSeek V4.1 Flash Ultra Fast · fireworks"
-        assert step.model_note.get_visible()
+        assert step.model.get_subtitle() == "DeepSeek V4.1 Flash · custom"
     assert not step.deepseek.get_visible()
     check.assert_not_called()
     assert not setup.store.config_path.exists()
     await advance(setup)
-    expected = saved or strings.PI_DEEPSEEK
+    expected = saved or "custom/my-model"
     assert check.call_args.args[0].correction["model"] == expected
     assert setup.store.config.correction["model"] == expected
+
+
+@pytest.mark.asyncio
+async def test_deepseek_picker_offers_all_matching_providers_and_variants(wizard, monkeypatch):
+    from voxmasq.gui.picker import PickerDialog
+
+    async def multiple(*args):
+        data = await available(*args)
+        data["models"] += engines.pi_entries(
+            [
+                {"provider": "a", "id": "routers/deepseek-v4p1-flash-1017-ultrafast"},
+                {"provider": "b", "id": "deepseek-v4-1-flash-1017"},
+                {"provider": "b", "id": "deepseek/deepseek-v4.1-flash"},
+                {"provider": "b", "id": "deepseek-v4.1-flash:batch"},
+                {"provider": "c", "id": "deepseek-v4.1-pro"},
+                {"provider": "c", "id": "deepseek-v4-flash"},
+                {"provider": "c", "id": "deepseek-v4.10-flash"},
+            ]
+        )
+        return data
+
+    monkeypatch.setattr(engines, "offered", multiple)
+    dialogs = []
+    monkeypatch.setattr(PickerDialog, "present", lambda dialog, parent: dialogs.append(dialog))
+    setup, check = await wizard()
+    step = setup.correction
+    assert step.deepseek.get_title() == "DeepSeek V4.1 Flash"
+    step.deepseek.get_activatable_widget().emit("clicked")
+    (dialog,) = dialogs
+    await dialog.task
+    assert [item.value for item in dialog.items] == [
+        "a/routers/deepseek-v4p1-flash-1017-ultrafast",
+        "b/deepseek-v4-1-flash-1017",
+        "b/deepseek/deepseek-v4.1-flash",
+    ]
+    assert step.selected_model == "openai-codex/gpt-6.1-terra"
+    choice = dialog.items[-1].value
+    dialog._pick(choice)
+    assert not step.deepseek.get_visible()
+    check.assert_not_called()
+    await advance(setup)
+    assert check.call_args.args[0].correction["model"] == choice
+    assert setup.store.config.correction["model"] == choice
 
 
 @pytest.mark.asyncio

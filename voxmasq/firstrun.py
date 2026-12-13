@@ -15,6 +15,22 @@ from .backends import BACKENDS
 from .config import ENGINES
 from .locations import qwen_worker
 
+# pi providers spell the same release as v4.1, v4-1 or v4p1.
+DEEPSEEK_FLASH = re.compile(
+    r"(?<![a-z0-9])deepseek[ /_-]*v?4[.p_-]1[ _-]*flash(?![a-z0-9])", re.IGNORECASE
+)
+
+
+def deepseek_models(listing):
+    """Interactive DeepSeek V4.1 Flash options across all listed pi providers."""
+    return [
+        model
+        for model in listing["models"]
+        if model.get("listed", True)
+        and (DEEPSEEK_FLASH.search(model["id"]) or DEEPSEEK_FLASH.search(model["name"]))
+        and not model["id"].lower().endswith(":batch")
+    ]
+
 
 def state_dir():
     data = os.environ.get("XDG_STATE_HOME", "")

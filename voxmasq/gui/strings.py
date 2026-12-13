@@ -348,12 +348,11 @@ ENGINE_ORDER = ("claude", "codex", "pi")
 CORRECTION_MODEL = "Model"
 MODEL_CHOOSE = "Choose a model"
 MODEL_BROWSE = "Browse all models"
-PI_DEEPSEEK = "fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast"
-SETUP_DEEPSEEK = "DeepSeek V4.1 Flash Ultra Fast on Fireworks"
-SETUP_DEEPSEEK_DETAIL = "Fastest in our tests (0.33 s median). Fireworks bills per use."
+SETUP_DEEPSEEK = "DeepSeek V4.1 Flash"
+SETUP_DEEPSEEK_DETAIL = "Recommended for fast, accurate correction."
 SETUP_DEEPSEEK_SELECT = "Use DeepSeek"
+SETUP_DEEPSEEK_CHOOSE = "Choose…"
 MODEL_RECOMMENDATIONS = {
-    PI_DEEPSEEK: "Fastest tested",
     "openai-codex/gpt-6.1-terra": "ChatGPT plan",
     "anthropic/claude-sonnet-5-5": "High accuracy",
 }

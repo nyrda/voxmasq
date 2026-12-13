@@ -20,7 +20,7 @@ from ..locations import qwen_worker
 from ..recording import CHECK_TEXT
 from . import aio, correction, strings, widgets
 from .keydialog import KeyForm, ProviderIntro
-from .picker import PickerRow
+from .picker import Loaded, PickerDialog, PickerRow
 from .pushtotalk import Capture, save
 from .transcription import PROVIDERS, provider_subtitle
 from .tryit import TryIt
@@ -420,9 +420,8 @@ class CorrectionStep(Gtk.Box):
         self.deepseek = Adw.ActionRow(
             title=strings.SETUP_DEEPSEEK, subtitle=strings.SETUP_DEEPSEEK_DETAIL, visible=False
         )
-        select = widgets.button(
-            strings.SETUP_DEEPSEEK_SELECT, lambda: self._pick_model(strings.PI_DEEPSEEK)
-        )
+        self.deepseek_models = []
+        select = widgets.button(strings.SETUP_DEEPSEEK_CHOOSE, self._choose_deepseek)
         self.deepseek.add_suffix(select)
         self.deepseek.set_activatable_widget(select)
         self.model_key = None
@@ -491,6 +490,36 @@ class CorrectionStep(Gtk.Box):
             self.model_key = None
         self._changed()
 
+    def _set_deepseek_options(self, listing):
+        self.deepseek_models = firstrun.deepseek_models(listing)
+        title = strings.SETUP_DEEPSEEK
+        action = strings.SETUP_DEEPSEEK_CHOOSE
+        if len(self.deepseek_models) == 1:
+            title = correction.model_name(listing, "pi", self.deepseek_models[0]["id"])
+            action = strings.SETUP_DEEPSEEK_SELECT
+        self.deepseek.set_title(widgets.escape(title))
+        self.deepseek.get_activatable_widget().set_label(action)
+
+    def _choose_deepseek(self):
+        if len(self.deepseek_models) == 1:
+            self._pick_model(self.deepseek_models[0]["id"])
+            return
+
+        listing = {**self.listing, "models": self.deepseek_models}
+
+        async def load():
+            _, items = correction.model_items(listing, "pi", None)
+            return Loaded(items)
+
+        PickerDialog(
+            strings.SETUP_DEEPSEEK,
+            fixed=[],
+            load=load,
+            current=None,
+            on_pick=self._pick_model,
+            loading=strings.MODEL_LOADING.format(engine="pi"),
+        ).present(self.welcome.window)
+
     def _update_model(self, config):
         engine = self._engine()
         self.model.set_visible(engine == "pi")
@@ -506,11 +535,14 @@ class CorrectionStep(Gtk.Box):
             self.model_key = key
             self.listing = None
             self.selected_model = None
+            self.deepseek_models = []
 
             async def load():
                 listing = await engines.offered(*key)
                 if key == self.model_key:
                     self.listing = listing
+                    if engine == "pi":
+                        self._set_deepseek_options(listing)
                     self.welcome.refresh()
 
             aio.spawn(load())
@@ -526,14 +558,7 @@ class CorrectionStep(Gtk.Box):
                 else strings.MODEL_CHOOSE
             )
             note = self.listing["error"] or self.listing["note"]
-            if engine == "pi" and not note:
-                if current == strings.PI_DEEPSEEK:
-                    note = strings.SETUP_DEEPSEEK_DETAIL
-                elif not current:
-                    offer_deepseek = any(
-                        m["id"] == strings.PI_DEEPSEEK and m.get("listed", True)
-                        for m in self.listing["models"]
-                    )
+            offer_deepseek = bool(self.deepseek_models) and not current and not note
             if note:
                 self.model_note.set_label(note)
                 self.model_note.set_visible(True)
