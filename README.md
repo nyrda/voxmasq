@@ -206,15 +206,28 @@ See the [full results and methodology](docs/benchmarks.md).
 
 ## Privacy and limits
 
-- **Audio and text.** Voxmasq keeps recordings in memory. Hosted speech
-  providers receive audio. With a local model, run `voxmasq correction off` to
-  keep draft text, vocabulary, and instructions local too. See [what each provider receives](docs/backends.md#privacy).
-- **Credentials and logs.** Voxmasq stores API keys in private `0600` files
-  outside `config.toml`. Logs contain states and timings, never transcripts.
-- **Desktop support.** The overlay uses `wlr-layer-shell` on Hyprland, Sway,
-  niri, and KDE. On GNOME, Voxmasq uses desktop notifications.
-- **Recording length.** Each dictation lasts up to 60 seconds. Voxmasq
-  converts line breaks and tabs to spaces before delivery.
+**You can dictate entirely locally.** Choose local speech recognition and
+turn off correction to keep both audio and text on your machine.
+
+- **Speech recognition** — Local models process audio on your machine. Hosted
+  providers receive your audio and, where supported, vocabulary hints.
+- **Correction** — Correction is on by default. Even with local speech
+  recognition, your correction provider receives your draft, vocabulary
+  hints, trigger phrases, and instruction prompts.
+- **Storage** — Voxmasq keeps recordings in memory. By default, service logs
+  include states and timings but omit transcripts.
+- **Clipboard** — With correction enabled, Voxmasq copies the final text to
+  your clipboard before pasting or typing it, so you can recover it if
+  delivery fails. Live typing leaves your clipboard untouched.
+
+See [what each provider receives](docs/backends.md#privacy).
+
+### Current limitations
+
+- Each dictation lasts up to **60 seconds**.
+- Voxmasq converts line breaks and tabs to spaces before delivery.
+- The recording overlay works on Hyprland, Sway, niri, and KDE. On GNOME,
+  Voxmasq uses desktop notifications instead.
 
 ## Documentation
 
