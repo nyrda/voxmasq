@@ -738,11 +738,11 @@ def streaming_chart():
 
     parts = [
         txt(pad, 36, "Waiting for the transcript after you stop", 18, weight=700),
-        txt(pad, 57, "qwen-local on an RX 7900 XT. Same model and GPU, streaming while you speak vs transcribing after stop.", 12, "muted"),
+        txt(pad, 57, "Local transcription on an RX 7900 XT with correction off. Both runs use the same model.", 12, "muted"),
         rrect(pad, 73, 11, 10, rx=2.5, fill="orange"),
-        txt(pad + 16, 82, "Transcribed after you stop (batch)", 11.5, "muted"),
+        txt(pad + 16, 82, "Start transcribing after you stop", 11.5, "muted"),
         rrect(pad + 232, 73, 11, 10, rx=2.5, fill="blue"),
-        txt(pad + 248, 82, "Transcribed while you speak (Voxmasq)", 11.5, "muted"),
+        txt(pad + 248, 82, "Transcribe while you speak", 11.5, "muted"),
     ]
     for tick in range(0, 11, 2):
         x = left + tick * scale

@@ -157,24 +157,38 @@ uploads audio while you speak. Both return the finished text after you stop.
 
 ## Benchmarks
 
-On 91 English and German dictations from one speaker, Sonnet 5.5 reduced
-word error rate from **6.2% to 2.4%** across the live drafts.
-With the large local model on a GPU and Sonnet 5.5, the median wait for corrected
-text after release was **0.82 seconds**. In one pass, GPT-6.3 Astra through
-Codex got **89 of 91** dictations fully right on Standard and **87 of 91** on Fast.
+**Speed.** With local GPU transcription and Sonnet 5.5 correction, the
+median wait for corrected text after releasing the key was **0.82 seconds**.
 
-In a [separate test with correction off](docs/benchmarks.md#transcribing-while-you-speak),
-the local model finished the transcript **0.37 seconds** after a 55-second recording
-ended on an RX 7900 XT. Transcribing the same audio from scratch after stop
-took **9.4 seconds**.
+To measure the effect of streaming alone, we turned correction off. Voxmasq
+finished the transcript **0.37 seconds** after a 55-second recording ended.
+Transcribing the same audio from scratch after recording took **9.4 seconds**.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-wait-dark.svg">
+  <img alt="Wait after 11, 33, and 55 seconds of speech with correction off. Streaming took 0.23, 0.24, and 0.37 seconds. Starting after recording took 1.67, 5.49, and 9.40 seconds." src="docs/images/streaming-wait-light.svg">
+</picture>
+
+**Accuracy.** We tested 91 English and German dictations from one speaker.
+Across the live drafts, Sonnet 5.5 cut the word error rate from **6.2% to 2.4%**.
+The share of dictations with both the right text and the right actions rose
+from **69% to 88%**.
+
+<details>
+<summary>Compare speech backends by accuracy, speed, and cost</summary>
+
+In one pass, GPT-6.3 Astra through Codex got **89 of 91** dictations
+fully right on Standard and **87 of 91** on Fast.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-backends-dark.svg">
   <img alt="Accuracy, wait after release, and price by speech backend" src="docs/images/correction-backends-light.svg">
 </picture>
 
+</details>
+
 <details>
-<summary>Compare correction models, speed, and cost</summary>
+<summary>Compare correction models by accuracy, speed, and cost</summary>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-models-dark.svg">
@@ -183,8 +197,7 @@ took **9.4 seconds**.
 
 </details>
 
-See the [full results and method](docs/benchmarks.md) for a breakdown by
-speech backend and correction model.
+See the [full results and methodology](docs/benchmarks.md).
 
 ## Privacy and limits
 
