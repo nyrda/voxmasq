@@ -70,7 +70,8 @@ don't already have it. That step requires administrator privileges.
 
 [Download the latest Voxmasq AppImage](https://github.com/nyrda/voxmasq/releases/latest),
 make it executable, and open it to install for your user account without root.
-Or run these commands in the folder containing one downloaded copy.
+Or run these commands in your download folder. Make sure it contains
+only one Voxmasq AppImage.
 
 ```sh
 chmod +x Voxmasq-*-x86_64.AppImage
@@ -87,17 +88,18 @@ service. Voxmasq checks for [signed updates](docs/cli.md#appimage) daily.
 2. **Open Voxmasq** from your app menu or run `voxmasq gui`. The setup wizard
    helps you choose a speech model and a push-to-talk key. If you choose a
    local model, wait for the download to finish before dictating.
-3. **Test your key.** Keep Voxmasq in focus on the **Try it** screen.
-   Hold your key, say “Good morning,” and release. The result appears
-   there without pasting anything into another app.
-4. **Dictate in another app.** Click **Finish**, switch to a text editor,
-   and try the same phrase. Your words appear at the cursor.
+3. **Choose how to correct live drafts.** Click **Finish** to open settings.
+   Correction is on by default. On the **Correction** page,
+   [set up `pi`, Claude Code, or Codex](docs/correction.md#set-it-up) for
+   automatic edits and spoken instructions, or turn correction off to type
+   as you speak. One-pass models handle correction themselves.
+4. **Test your key.** On **Home**, keep Voxmasq in focus, hold your key,
+   say “Good morning,” and release. The **Try it** panel shows the result
+   without pasting anything into another app.
+5. **Dictate in another app.** Switch to a text editor and try the same
+   phrase. Your words appear at the cursor.
 
 ![Voxmasq Home shows the active model, push-to-talk button, and corrected text in Try it](docs/images/settings-home.png)
-
-**Setting up correction.** For automatic edits and spoken instructions
-with a live draft, [install and configure `pi`, Claude Code, or Codex](docs/correction.md#set-it-up).
-You can also turn correction off on the **Correction** page to type as you speak.
 
 ![The Voxmasq overlay shows a live draft while recording, then Correcting, then Pasted](docs/images/overlay.gif)
 
@@ -212,14 +214,14 @@ See the [full results and methodology](docs/benchmarks.md).
 
 ## Privacy and limits
 
-**You can dictate entirely locally.** Choose local speech recognition and
-turn off correction to keep both audio and text on your machine.
+**By default, Voxmasq sends your draft to your correction provider, even
+when speech recognition runs locally.** To keep both audio and text on
+your machine, choose local speech recognition and turn off correction.
 
 - **Speech recognition** — Local models process audio on your machine. Hosted
   providers receive your audio and, where supported, vocabulary hints.
-- **Correction** — Correction is on by default. Even with local speech
-  recognition, your correction provider receives your draft, vocabulary
-  hints, trigger phrases, and instruction prompts.
+- **Correction** — Your correction provider also receives vocabulary hints,
+  trigger phrases, and instruction prompts.
 - **Storage** — Voxmasq keeps recordings in memory. By default, service logs
   include states and timings but omit transcripts.
 - **Clipboard** — With correction enabled, Voxmasq copies the final text to
