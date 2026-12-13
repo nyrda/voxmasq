@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,39 +42,62 @@ def state_dir():
     return base / "voxmasq"
 
 
-def remember_check(path, engine, model, ok):
-    """Share the last explicit check between CLI and Home without editing config.toml."""
-    try:
-        data = {"config": str(path.resolve()), "engine": engine, "model": model, "ok": ok}
-        atomic_write(state_dir() / "correction-check.json", json.dumps(data))
-    except OSError:
-        # A read-only state directory must not turn a successful check into a failure.
-        pass
+CHECK_WARNING_SECONDS = 5 * 60
+
+
+@dataclass(frozen=True)
+class CorrectionCheck:
+    """A recent failure doesn't undo an earlier successful setup."""
+
+    established: bool = False
+    failed: bool = False
 
 
 def last_check(path, engine, model):
-    """Return the matching check result, or None when no check is known."""
+    """Read the matching check, including state from before checks were timestamped."""
+    established = False
     try:
+        # The old wizard didn't write [correction]. Keep using the working default
+        # on upgrade, including for people who skipped the wizard.
+        path = path.resolve()
+        established = (
+            engine == "pi"
+            and model == ENGINES["pi"][0]
+            and path == config_path().resolve()
+            and (state_dir() / "first-run-done").exists()
+        )
         data = json.loads((state_dir() / "correction-check.json").read_text())
         if (
-            data["config"] == str(path.resolve())
+            data["config"] == str(path)
             and data["engine"] == engine
             and data["model"] == model
             and isinstance(data["ok"], bool)
         ):
-            return data["ok"]
+            established = established or data["ok"] or data.get("established") is True
+            age = time.time() - data.get("time", 0)
+            return CorrectionCheck(established, not data["ok"] and 0 <= age < CHECK_WARNING_SECONDS)
     except (OSError, ValueError, TypeError, KeyError):
         pass
-    # The old wizard didn't write [correction]. Keep using the working default
-    # on upgrade, including for people who skipped the wizard.
-    if (
-        path == config_path()
-        and engine == "pi"
-        and model == ENGINES["pi"][0]
-        and (state_dir() / "first-run-done").exists()
-    ):
-        return True
-    return None
+    return CorrectionCheck(established)
+
+
+def remember_check(path, engine, model, ok):
+    """Share explicit checks between CLI and Home without editing config.toml."""
+    established = ok or last_check(path, engine, model).established
+    try:
+        data = {
+            "config": str(path.resolve()),
+            "engine": engine,
+            "model": model,
+            "ok": ok,
+            "established": established,
+            "time": time.time(),
+        }
+        atomic_write(state_dir() / "correction-check.json", json.dumps(data))
+    except OSError:
+        # A read-only state directory must not turn a successful check into a failure.
+        pass
+    return CorrectionCheck(established, not ok)
 
 
 def suggested_model(engine, listing):

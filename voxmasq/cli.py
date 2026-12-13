@@ -1069,7 +1069,18 @@ async def correct(config, path, text, names=(), as_json=False, term_lists=()):
 
 async def check_correction(config, path, as_json=False):
     started = time.monotonic()
-    result = await run_correction(config, path, CHECK_TEXT)
+    try:
+        result = await run_correction(config, path, CHECK_TEXT)
+    except (ValueError, RuntimeError, OSError, client.Error):
+        # A refused request has no report. Checks support disabled correction too.
+        await asyncio.to_thread(
+            firstrun.remember_check,
+            path,
+            config.value("correction", "engine"),
+            configure.correction_model(config),
+            False,
+        )
+        raise
     seconds = round(time.monotonic() - started, 3)
     await asyncio.to_thread(
         firstrun.remember_check, path, result["engine"], result["model"], not result["error"]

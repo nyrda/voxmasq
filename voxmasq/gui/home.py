@@ -72,6 +72,14 @@ def transcription_status(store):
         return "error", title, strings.TRANSCRIPTION_ERROR.format(error=error)
     if store.backend_status in ("loading", "switching"):
         return "warning", title, strings.TRANSCRIPTION_LOADING
+    # Keep the active provider visible, especially when it still receives audio.
+    for entry in store.downloads.values():
+        if entry.select and entry.error:
+            return (
+                "warning",
+                title,
+                strings.HOME_DOWNLOAD_FAILED.format(label=entry.select.label, error=entry.error),
+            )
     if recognition.backend == "qwen-local" and recognition.choice is None and model:
         return "ok", title, models.MODELS[model].label
     if recognition.backend != "qwen-local":
@@ -212,9 +220,11 @@ class HomePage(Adw.PreferencesPage):
                 )
             if not report["found"]:
                 return "idle", strings.HOME_CORRECTION, strings.HOME_ENGINE
-            if store.correction_check is False:
+            if store.correction_check.failed:
                 return "error", strings.CORRECTION_FAILS, strings.HOME_CHECK_FAILED
             return "idle", strings.HOME_CORRECTION, strings.HOME_CORRECTION_DETAIL
+        if store.correction_check.failed:
+            return "warning", strings.CORRECTION_ON.format(engine=engine), strings.HOME_CHECK_RETRY
         return "ok", strings.CORRECTION_ON.format(engine=engine), report.get("model")
 
     def update(self, store):
@@ -262,7 +272,7 @@ class HomePage(Adw.PreferencesPage):
             service_ok,
             store.keymasq_ready,
             store.keymasq_ready and any(b.enabled for b in store.bindings),
-            correction[0] == "ok",
+            correction[0] in ("ok", "warning"),
         )
         setup = not all(ready)
         self.status.set_title(strings.HOME_SETUP if setup else strings.HOME_STATUS)
@@ -278,7 +288,7 @@ class HomePage(Adw.PreferencesPage):
                 if (
                     primary
                     and not done
-                    and not (row is self.transcription and speech[0] == "warning")
+                    and not (row is self.transcription and store.speech_download)
                 ):
                     button.add_css_class("suggested-action")
                     primary = False

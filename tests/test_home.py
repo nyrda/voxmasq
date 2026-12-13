@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from voxmasq import cli, client, engines, firstrun, keymasq, models, service
+from voxmasq.backends import BACKENDS
 from voxmasq.config import ENGINES, Config, config_path
 from voxmasq.gui import strings
 from voxmasq.gui.state import Store
@@ -145,6 +146,56 @@ async def test_first_download_failure_shows_immediately_before_config_is_saved(h
     store.forget_pending()
     store.changed()
     assert home.transcription.get_title() == strings.HOME_SPEECH
+
+
+@pytest.mark.asyncio
+async def test_failed_local_download_keeps_the_active_provider_visible(home, monkeypatch):
+    store = home.store
+    store.daemon = "running"
+    store.capture_armed = True
+    store.config.backend = "openai-api"
+    store.recognition = firstrun.Recognition("openai-api", None, True, None)
+    choice = models.CHOICES[-1]
+    monkeypatch.setattr(models, "download_async", AsyncMock(side_effect=OSError("Disk full")))
+    await store.download(choice.model, select=choice).task
+    provider = BACKENDS["openai-api"].provider
+    assert home.transcription.get_title() == provider
+    assert choice.label in home.transcription.get_subtitle()
+    assert "Disk full" in home.transcription.get_subtitle()
+    assert home.try_it.hold.get_sensitive()
+    assert provider in home.try_it.hint.get_text()
+    store.forget_pending()
+    store.changed()
+    assert "Disk full" not in home.transcription.get_subtitle()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("explicit", [True, False])
+async def test_failed_check_warns_without_disabling_configured_preview(home, monkeypatch, explicit):
+    store = home.store
+    store.daemon = "running"
+    store.capture_armed = True
+    store.recognition = firstrun.Recognition("qwen-local", models.CHOICES[0], True, None)
+    checked = ("pi", ENGINES["pi"][0])
+    if explicit:
+        store.config.correction = {"engine": "pi"}
+    else:
+        await store.remember_check(*checked, True)
+    await store.remember_check(*checked, False)
+    await store._read_check()
+    store.changed()
+    assert home.correction.get_subtitle() == strings.HOME_CHECK_RETRY
+    assert not store.correction_pending
+    request = AsyncMock()
+    monkeypatch.setattr(client, "request", request)
+    home.try_it._press()
+    await asyncio.sleep(0)
+    request.assert_awaited_once_with("start")
+    home.try_it._release()
+    await asyncio.sleep(0)
+    await store.remember_check(*checked, True)
+    store.changed()
+    assert home.correction.get_subtitle() == checked[1]
 
 
 @pytest.mark.asyncio
@@ -294,7 +345,7 @@ async def test_pi_recommendation_and_correction_check_on_the_same_page(home, mon
     page.check_button.emit("clicked")
     await page.checking
     assert not store.correction_pending
-    assert firstrun.last_check(store.config_path, "pi", ENGINES["pi"][0]) is True
+    assert firstrun.last_check(store.config_path, "pi", ENGINES["pi"][0]).established
     assert not store.config_path.exists()
     store.config.correction["model"] = "custom/mine"
     store.changed()

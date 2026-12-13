@@ -14,6 +14,8 @@ setup action returns.
 
 - **Transcription** recommends a local model for your hardware. You can
   set up the rest while it downloads or choose a hosted provider instead.
+  If a download fails, Home shows the error and keeps your current model
+  active. A hosted provider still receives audio until you switch.
 - **Service** offers to install or start the background service when needed.
 - **Keymasq** runs the shortcut and delivers text. If its services are
   stopped, **How to Start** shows the commands for systemd. To add a device,

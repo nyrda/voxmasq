@@ -95,7 +95,8 @@ class Store:
         self.health = None
         self.keymasq = None
         self.keymasq_setup = None
-        self.correction_check = None
+        self.correction_check = firstrun.CorrectionCheck()
+        self._check_lock = asyncio.Lock()
         self.correction = None
         self.service_report = None
         self.service = None
@@ -221,12 +222,7 @@ class Store:
             config = self.config or await aio.blocking(Config)
             self.keymasq = await health.keymasq(config)
             self.correction = await aio.blocking(health.correction, config)
-        self.correction_check = await aio.blocking(
-            firstrun.last_check,
-            self.config_path,
-            self.correction["engine"],
-            self.correction["model"],
-        )
+        await self._read_check()
         try:
             self.service_report, reached = await service.status()
         except OSError as error:
@@ -286,6 +282,24 @@ class Store:
             and setup.device
         )
 
+    async def _read_check(self):
+        # Serialize just the state file and its in-memory copy. A poll that started
+        # before a check finished must never overwrite that check with an old read.
+        async with self._check_lock:
+            self.correction_check = await aio.blocking(
+                firstrun.last_check,
+                self.config_path,
+                self.correction["engine"],
+                self.correction["model"],
+            )
+
+    async def remember_check(self, engine, model, ok):
+        async with self._check_lock:
+            check = await aio.blocking(firstrun.remember_check, self.config_path, engine, model, ok)
+            report = self.correction
+            if report and (report["engine"], report["model"]) == (engine, model):
+                self.correction_check = check
+
     @property
     def correction_pending(self):
         """A missing or unchecked default need not block a speech-only preview."""
@@ -295,8 +309,7 @@ class Store:
         return (
             not report["found"]
             or not self.config
-            or self.correction_check is False
-            or (not self.config.correction and self.correction_check is None)
+            or (not self.config.correction and not self.correction_check.established)
         )
 
     @property

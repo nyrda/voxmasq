@@ -17,7 +17,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from .. import configure, engines, firstrun
+from .. import client, configure, engines, firstrun
 from ..backends import BACKENDS
 from ..config import ENGINES, SPEEDS
 from ..recording import (
@@ -351,16 +351,11 @@ class CorrectionPage(Adw.PreferencesPage):
         async def check():
             try:
                 result = await correct(self.store, CHECK_TEXT)
-            except (ValueError, RuntimeError, OSError) as error:
+            except (ValueError, RuntimeError, OSError, client.Error) as error:
                 result = {"error": aio.message(error)}
             used = (result.get("engine") or checked[0], result.get("model") or checked[1])
             if used == checked == self.check_key:
-                await aio.blocking(
-                    firstrun.remember_check,
-                    self.store.config_path,
-                    *checked,
-                    not result.get("error"),
-                )
+                await self.store.remember_check(*checked, not result.get("error"))
             return result, used
 
         async def run():
@@ -386,7 +381,6 @@ class CorrectionPage(Adw.PreferencesPage):
                     ),
                 )
                 return
-            self.store.correction_check = not result.get("error")
             if result.get("error"):
                 hint = engines.advice(checked[0], result["error"])
                 detail = result["error"] + (f"\n{hint}" if hint else "")

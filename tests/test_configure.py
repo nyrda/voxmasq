@@ -5,6 +5,8 @@ import json
 import os
 import stat
 from contextlib import asynccontextmanager
+from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from websockets.asyncio.client import connect
@@ -12,9 +14,9 @@ from websockets.asyncio.server import serve
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
-from voxmasq import configure, firstrun, models
+from voxmasq import cli, client, configure, firstrun, models
 from voxmasq.backends import api
-from voxmasq.config import credential_path, load
+from voxmasq.config import ENGINES, Config, credential_path, load
 
 
 @pytest.fixture
@@ -151,14 +153,59 @@ def test_correction_checks_only_apply_to_the_tested_config_engine_and_model(
 ):
     monkeypatch.setenv("XDG_STATE_HOME", str(config_path.parent / "state"))
     firstrun.remember_check(config_path, "pi", "provider/example", False)
-    assert firstrun.last_check(config_path, "pi", "provider/example") is False
-    assert firstrun.last_check(config_path, "pi", "provider/other") is None
-    assert firstrun.last_check(config_path, "codex", "provider/example") is None
+    unknown = firstrun.CorrectionCheck()
+    assert firstrun.last_check(config_path, "pi", "provider/example").failed
+    assert firstrun.last_check(config_path, "pi", "provider/other") == unknown
+    assert firstrun.last_check(config_path, "codex", "provider/example") == unknown
     assert (
-        firstrun.last_check(config_path.with_name("other.toml"), "pi", "provider/example") is None
+        firstrun.last_check(config_path.with_name("other.toml"), "pi", "provider/example")
+        == unknown
     )
     (firstrun.state_dir() / "correction-check.json").write_text("broken")
-    assert firstrun.last_check(config_path, "pi", "provider/example") is None
+    assert firstrun.last_check(config_path, "pi", "provider/example") == unknown
+
+
+def test_upgrade_recognizes_relative_and_symlinked_config_paths(config_path, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    firstrun.state_dir().mkdir(parents=True)
+    (firstrun.state_dir() / "first-run-done").touch()
+    config_path.touch()
+    monkeypatch.chdir(tmp_path)
+    link = Path("alias.toml")
+    link.symlink_to(config_path)
+    default = ("pi", ENGINES["pi"][0])
+    assert firstrun.last_check(link, *default).established
+    assert firstrun.last_check(config_path.relative_to(tmp_path), *default).established
+    assert not firstrun.last_check(Path("other.toml"), *default).established
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [RuntimeError, ValueError, OSError, client.Error])
+async def test_cli_check_records_a_refusal_and_preserves_the_error(config_path, monkeypatch, error):
+    monkeypatch.setenv("XDG_STATE_HOME", str(config_path.parent / "state"))
+    config = Config(correction={"engine": "claude", "model": "sonnet", "enabled": False})
+    checked = (config_path, "claude", "sonnet")
+    firstrun.remember_check(*checked, True)
+    monkeypatch.setattr(cli, "run_correction", AsyncMock(side_effect=error("refused")))
+    with pytest.raises(error, match="refused"):
+        await cli.check_correction(config, config_path)
+    assert firstrun.last_check(*checked).failed
+    assert not config.corrector()
+    assert not config_path.exists()
+
+
+@pytest.mark.parametrize("verified", [True, False])
+def test_failure_warning_expires_without_changing_setup(config_path, monkeypatch, verified):
+    monkeypatch.setenv("XDG_STATE_HOME", str(config_path.parent / "state"))
+    now = 10000
+    monkeypatch.setattr(firstrun.time, "time", lambda: now)
+    checked = (config_path, "pi", ENGINES["pi"][0])
+    if verified:
+        firstrun.remember_check(*checked, True)
+    firstrun.remember_check(*checked, False)
+    assert firstrun.last_check(*checked) == firstrun.CorrectionCheck(verified, failed=True)
+    now += firstrun.CHECK_WARNING_SECONDS
+    assert firstrun.last_check(*checked) == firstrun.CorrectionCheck(verified, failed=False)
 
 
 def test_keymasq_needs_a_holdable_input_even_without_a_profile_file(config_path):
