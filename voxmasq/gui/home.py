@@ -38,16 +38,14 @@ def transcription_status(store):
     recognition, config = store.recognition, store.config
     if recognition is None or config is None:
         return "idle", strings.TRANSCRIPTION, None
-    for entry in store.downloading():
-        if entry.select is not None:
-            return (
-                "warning",
-                entry.select.label,
-                strings.TRANSCRIPTION_DOWNLOADING.format(
-                    label=models.MODELS[entry.model].label, percent=widgets.percent(entry.share)
-                ),
-            )
-    backend = (store.health or {}).get("backend") or {}
+    if entry := store.speech_download:
+        return (
+            "warning",
+            entry.select.label,
+            strings.TRANSCRIPTION_DOWNLOADING.format(
+                label=models.MODELS[entry.model].label, percent=widgets.percent(entry.share)
+            ),
+        )
     if recognition.backend == "qwen-local":
         choice = recognition.choice
         # With `auto` settings: the model auto loads, which the daemon chooses.
@@ -57,9 +55,11 @@ def transcription_status(store):
         if recognition.problem == "worker":
             return "error", strings.TRANSCRIPTION_NO_WORKER, None
         if recognition.problem == "model":
-            entry = store.downloads.get(choice.model) if choice else None
-            if entry and entry.error:
-                return "error", title, strings.MODEL_FAILED.format(error=entry.error)
+            # The choice isn't written to config until the download succeeds.
+            for entry in store.downloads.values():
+                if entry.error and (entry.select or (choice and entry.model == choice.model)):
+                    label = entry.select.label if entry.select else title
+                    return "error", label, strings.MODEL_FAILED.format(error=entry.error)
             return "idle", strings.HOME_SPEECH, strings.HOME_SPEECH_DETAIL
     else:
         title = BACKENDS[recognition.backend].provider or recognition.backend
@@ -67,9 +67,10 @@ def transcription_status(store):
             return "error", title, strings.CODEX_LOGIN
         if recognition.problem == "key":
             return "error", strings.TRANSCRIPTION_NO_KEY.format(provider=title), None
-    if backend.get("status") == "error":
-        return "error", title, strings.TRANSCRIPTION_ERROR.format(error=backend.get("error") or "")
-    if backend.get("status") == "loading":
+    if store.backend_status == "error":
+        error = store.health["backend"].get("error") or ""
+        return "error", title, strings.TRANSCRIPTION_ERROR.format(error=error)
+    if store.backend_status in ("loading", "switching"):
         return "warning", title, strings.TRANSCRIPTION_LOADING
     if recognition.backend == "qwen-local" and recognition.choice is None and model:
         return "ok", title, models.MODELS[model].label
@@ -169,16 +170,11 @@ class HomePage(Adw.PreferencesPage):
                 strings.KEYMASQ_DISCONNECTED_DETAIL,
                 [widgets.button(strings.KEYMASQ_HOW, self._start_help)],
             )
-        if not setup.device or not setup.profile:
-            title, detail = (
-                (strings.KEYMASQ_ADD, strings.KEYMASQ_ADD_DETAIL)
-                if not setup.device
-                else (strings.KEYMASQ_NO_PROFILE, strings.KEYMASQ_PROFILE_DETAIL)
-            )
+        if not setup.device:
             return (
                 "idle",
-                title,
-                detail,
+                strings.KEYMASQ_ADD,
+                strings.KEYMASQ_ADD_DETAIL,
                 [widgets.button(strings.KEYMASQ_APP, self.window.open_keymasq)],
             )
         return "ok", strings.KEYMASQ_CONNECTED, None, []
@@ -216,14 +212,14 @@ class HomePage(Adw.PreferencesPage):
                 )
             if not report["found"]:
                 return "idle", strings.HOME_CORRECTION, strings.HOME_ENGINE
-            if store.correction_failure == (report["engine"], report.get("model")):
+            if store.correction_check is False:
                 return "error", strings.CORRECTION_FAILS, strings.HOME_CHECK_FAILED
             return "idle", strings.HOME_CORRECTION, strings.HOME_CORRECTION_DETAIL
         return "ok", strings.CORRECTION_ON.format(engine=engine), report.get("model")
 
     def update(self, store):
         speech = transcription_status(store)
-        change = strings.HOME_CHOOSE if speech[0] in ("idle", "error") else strings.CHANGE
+        change = strings.HOME_CHOOSE if speech[0] == "idle" else strings.CHANGE
         widgets.set_status(
             self.transcription,
             change,
@@ -235,7 +231,7 @@ class HomePage(Adw.PreferencesPage):
         if store.service is not None:
             state, action = store.service.state, store.service.action
             dot, title, subtitle = SERVICE[state]
-            service_ok = dot == "ok"
+            service_ok = dot == "ok" or state == "starting"
             if state == "running":
                 action = "restart"
             elif state in ("missing", "stopped"):
@@ -262,7 +258,7 @@ class HomePage(Adw.PreferencesPage):
 
         # The same rows serve as the checklist and the everyday status page.
         ready = (
-            speech[0] == "ok",
+            store.speech_configured,
             service_ok,
             store.keymasq_ready,
             store.keymasq_ready and any(b.enabled for b in store.bindings),

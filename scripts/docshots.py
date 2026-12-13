@@ -400,7 +400,7 @@ def _serve(sock_path: Path, mode: str) -> int:
     store.daemon = "running"
     store.service = firstrun.Service("running", None)
     store.keymasq = {"reachable": True, "connected": True, "version": "0.21.0"}
-    store.keymasq_setup = firstrun.KeymasqSetup(True, True, True)
+    store.keymasq_setup = firstrun.KeymasqSetup(installed=True, device=True)
     store.recognition = firstrun.Recognition("qwen-local", models.CHOICES[0], True, None)
     store.health = {"backend": {"name": "qwen-local", "status": "loaded"}}
     store.correction = {

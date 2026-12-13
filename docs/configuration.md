@@ -18,8 +18,8 @@ setup action returns.
 - **Keymasq** runs the shortcut and delivers text. If its services are
   stopped, **How to Start** shows the commands for systemd. To add a device,
   open Keymasq, click **+**, select the device, and save its layout.
-  Return to Home and click **Choose Key** once Keymasq has a device and
-  a profile. Voxmasq [creates the binding](keymasq.md#push-to-talk) for you.
+  Return to Home and click **Choose Key**. Voxmasq
+  [creates the profile and binding](keymasq.md#push-to-talk) for you.
 - **Correction** offers [automatic edits and spoken instructions](correction.md#set-it-up)
   or **Type Live** for streaming speech models. One-pass models handle
   correction themselves.

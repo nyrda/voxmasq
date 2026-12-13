@@ -146,14 +146,26 @@ def test_recognition_needs_a_model_or_a_key(config_path, tmp_path, monkeypatch):
     assert firstrun.recognition(load(config_path)).problem == "worker"
 
 
-def test_keymasq_needs_a_profile_and_a_holdable_input(config_path):
+def test_correction_checks_only_apply_to_the_tested_config_engine_and_model(
+    config_path, monkeypatch
+):
+    monkeypatch.setenv("XDG_STATE_HOME", str(config_path.parent / "state"))
+    firstrun.remember_check(config_path, "pi", "provider/example", False)
+    assert firstrun.last_check(config_path, "pi", "provider/example") is False
+    assert firstrun.last_check(config_path, "pi", "provider/other") is None
+    assert firstrun.last_check(config_path, "codex", "provider/example") is None
+    assert (
+        firstrun.last_check(config_path.with_name("other.toml"), "pi", "provider/example") is None
+    )
+    (firstrun.state_dir() / "correction-check.json").write_text("broken")
+    assert firstrun.last_check(config_path, "pi", "provider/example") is None
+
+
+def test_keymasq_needs_a_holdable_input_even_without_a_profile_file(config_path):
     root = config_path.parents[1] / "keymasq"
-    (root / "profiles").mkdir(parents=True)
-    (root / "hardware").mkdir()
-    (root / "profiles/Default.toml").write_text('[profile]\nname = "Default"\n')
+    (root / "hardware").mkdir(parents=True)
     hardware = root / "hardware/mouse.toml"
     hardware.write_text('[[hardware.layout.buttons]]\nid = "up"\ntype = "wheel"\n')
-    assert firstrun.keymasq_setup().profile
     assert not firstrun.keymasq_setup().device
     hardware.write_text('[[hardware.layout.buttons]]\nid = "btn_side"\n')
     assert firstrun.keymasq_setup().device

@@ -124,25 +124,20 @@ class TryIt(Gtk.Box):
     def update(self, store):
         self.set_narrow(getattr(self.window, "narrow", False))
         bound = store.keymasq_ready and any(b.enabled for b in store.bindings)
-        downloading = [d for d in store.downloading() if d.select is not None]
         # A previous hosted backend can still be active during a local download.
-        active = (store.health or {}).get("backend") or {}
-        ready = bool(
-            store.recognition
-            and store.recognition.ready
-            and not downloading
-            and active.get("status") != "error"
-            and active.get("name", store.recognition.backend) == store.recognition.backend
-        )
+        switching = store.backend_status == "switching"
+        ready = store.speech_configured and not switching
         self.hold.set_sensitive(store.capture_armed and (ready or self.holding))
         if store.daemon != "running":
             self.hint.set_label(strings.TRY_NOT_RUNNING)
         elif store.capture_error == "taken":
             self.hint.set_label(strings.TRY_TAKEN)
-        elif downloading:
+        elif downloading := store.speech_download:
             self.hint.set_label(
-                strings.TRY_WAIT_MODEL.format(percent=widgets.percent(downloading[0].share))
+                strings.TRY_WAIT_MODEL.format(percent=widgets.percent(downloading.share))
             )
+        elif switching and store.speech_configured:
+            self.hint.set_label(strings.TRANSCRIPTION_LOADING)
         elif not ready or not store.config:
             self.hint.set_label(strings.TRY_NO_SPEECH)
         elif self.recording is None:

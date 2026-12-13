@@ -72,9 +72,8 @@ def choice_subtitle(choice, store, shown_on):
 def selected(store):
     """The setup or provider shown as chosen: a setup waiting for its download, else
     what the configuration selects."""
-    for entry in store.downloads.values():
-        if entry.running and entry.select is not None:
-            return entry.select
+    if entry := store.speech_download:
+        return entry.select
     config = store.config
     if config is None:
         return None

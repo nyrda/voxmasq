@@ -348,12 +348,25 @@ class CorrectionPage(Adw.PreferencesPage):
         )
         checked = self.check_key
 
-        async def run():
-            started = time.monotonic()
+        async def check():
             try:
                 result = await correct(self.store, CHECK_TEXT)
             except (ValueError, RuntimeError, OSError) as error:
                 result = {"error": aio.message(error)}
+            used = (result.get("engine") or checked[0], result.get("model") or checked[1])
+            if used == checked == self.check_key:
+                await aio.blocking(
+                    firstrun.remember_check,
+                    self.store.config_path,
+                    *checked,
+                    not result.get("error"),
+                )
+            return result, used
+
+        async def run():
+            started = time.monotonic()
+            try:
+                result, used = await check()
             finally:
                 self.checking = None
                 self.check_button.set_sensitive(True)
@@ -361,7 +374,6 @@ class CorrectionPage(Adw.PreferencesPage):
                 # The engine or model changed meanwhile; the result is for the old one.
                 self._unchecked()
                 return
-            used = (result.get("engine") or checked[0], result.get("model") or checked[1])
             if used != checked:
                 # The service checked what it still runs, such as before a change that
                 # it could not load.
@@ -374,16 +386,12 @@ class CorrectionPage(Adw.PreferencesPage):
                     ),
                 )
                 return
+            self.store.correction_check = not result.get("error")
             if result.get("error"):
-                self.store.correction_failure = checked
                 hint = engines.advice(checked[0], result["error"])
                 detail = result["error"] + (f"\n{hint}" if hint else "")
                 self._show_check("error", strings.CORRECTION_FAILS, detail)
             else:
-                self.store.correction_failure = None
-                if not self.store.config.correction:
-                    # Remember an explicit successful check of the untouched default.
-                    await self.store.change_correction(enabled=True)
                 self._show_check(
                     "ok",
                     strings.CORRECTION_WORKS,

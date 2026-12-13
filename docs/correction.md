@@ -74,7 +74,10 @@ Terra listed by Codex or Claude Code’s `sonnet` alias. With **pi**, the
 app recommends DeepSeek V4.1 Flash when available. Choose among your own
 providers and variants, or open **Model** to search the full list. Existing
 model choices are kept when you open the app. **Check** sends a sample
-sentence with your vocabulary hints, trigger phrases and prompts.
+sentence with your vocabulary hints, trigger phrases and prompts. Home
+recognizes checks from the app and the CLI. Voxmasq saves the last check’s
+result with the config path, engine and model in its local state directory.
+Checking a model leaves your settings unchanged.
 
 ![Voxmasq settings app Correction page showing engine selection, model picker, speed tier, and Check Correction](images/settings-correction.png)
 

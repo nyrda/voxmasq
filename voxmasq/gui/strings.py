@@ -48,7 +48,8 @@ CLOSE_KEEP = "Keep Open"
 CLOSE_STOP = "Stop and Close"
 
 # Keymasq
-KEYMASQ_MISSING = "Keymasq is not running"
+KEYMASQ_MISSING = "Keymasq is not installed"
+KEYMASQ_STOPPED = "Keymasq is not running"
 KEYMASQ_MISSING_DETAIL = "Keymasq runs your shortcut and types or pastes into other apps."
 KEYMASQ_HOME = "Open Home for setup help."
 KEYMASQ_INSTALL = "Install Keymasq"
@@ -65,8 +66,6 @@ KEYMASQ_ADD = "Add a device in Keymasq"
 KEYMASQ_ADD_DETAIL = (
     "Click +, choose your keyboard, mouse or controller, then save its layout. No remapping needed."
 )
-KEYMASQ_NO_PROFILE = "Create a profile in Keymasq"
-KEYMASQ_PROFILE_DETAIL = "Keymasq needs a profile to listen for your shortcut."
 KEYMASQ_APP = "Open Keymasq"
 KEYMASQ_DISCONNECTED = "Keymasq is not connected to its system service"
 KEYMASQ_DISCONNECTED_DETAIL = "Check that the system service keymasqd is running."

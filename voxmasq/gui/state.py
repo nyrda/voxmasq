@@ -71,7 +71,13 @@ class Download:
 
     @property
     def running(self):
-        return self.task is not None and not self.task.done() and not self.cancelling
+        # _download notifies the pages of a failure just before the task ends.
+        return (
+            not self.error
+            and self.task is not None
+            and not self.task.done()
+            and not self.cancelling
+        )
 
     @property
     def share(self):
@@ -89,7 +95,7 @@ class Store:
         self.health = None
         self.keymasq = None
         self.keymasq_setup = None
-        self.correction_failure = None
+        self.correction_check = None
         self.correction = None
         self.service_report = None
         self.service = None
@@ -215,6 +221,12 @@ class Store:
             config = self.config or await aio.blocking(Config)
             self.keymasq = await health.keymasq(config)
             self.correction = await aio.blocking(health.correction, config)
+        self.correction_check = await aio.blocking(
+            firstrun.last_check,
+            self.config_path,
+            self.correction["engine"],
+            self.correction["model"],
+        )
         try:
             self.service_report, reached = await service.status()
         except OSError as error:
@@ -241,6 +253,29 @@ class Store:
             self.vocabulary, self.vocabulary_error = None, aio.message(error)
 
     @property
+    def backend_status(self):
+        """Ignore the previous backend's errors while the daemon changes models."""
+        backend = (self.health or {}).get("backend") or {}
+        if self.recognition and backend.get("name") and backend["name"] != self.recognition.backend:
+            return "switching"
+        return backend.get("status")
+
+    @property
+    def speech_download(self):
+        """Only a download selected for use should hold up the preview."""
+        return next((d for d in self.downloading() if d.select is not None), None)
+
+    @property
+    def speech_configured(self):
+        """A model that is still loading needs no further setup."""
+        return bool(
+            self.recognition
+            and self.recognition.ready
+            and not self.speech_download
+            and self.backend_status != "error"
+        )
+
+    @property
     def keymasq_ready(self):
         setup = self.keymasq_setup
         return bool(
@@ -249,7 +284,6 @@ class Store:
             and self.keymasq["connected"]
             and setup
             and setup.device
-            and setup.profile
         )
 
     @property
@@ -261,8 +295,8 @@ class Store:
         return (
             not report["found"]
             or not self.config
-            or not self.config.correction
-            or self.correction_failure == (report["engine"], report.get("model"))
+            or self.correction_check is False
+            or (not self.config.correction and self.correction_check is None)
         )
 
     @property

@@ -228,11 +228,16 @@ class Window(Adw.ApplicationWindow):
         ):
             self.banner.hide()
         else:
+            title = strings.KEYMASQ_DISCONNECTED
+            if not report["reachable"]:
+                title = (
+                    strings.KEYMASQ_STOPPED
+                    if store.keymasq_setup and store.keymasq_setup.installed
+                    else strings.KEYMASQ_MISSING
+                )
             self.banner.show(
-                ("keymasq", report["reachable"]),
-                strings.KEYMASQ_MISSING
-                if not report["reachable"]
-                else strings.KEYMASQ_DISCONNECTED,
+                ("keymasq", title),
+                title,
                 strings.KEYMASQ_HOME,
                 [widgets.button(strings.HOME, lambda: self.show_page("home"))],
             )

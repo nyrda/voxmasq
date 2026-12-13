@@ -5,6 +5,7 @@ service needs: these read the configuration, the models, and systemd, and
 decide nothing about how they are shown.
 """
 
+import json
 import os
 import re
 import shutil
@@ -13,7 +14,7 @@ from pathlib import Path
 
 from . import models
 from .backends import BACKENDS
-from .config import ENGINES
+from .config import ENGINES, atomic_write, config_path
 from .locations import qwen_worker
 
 # pi providers spell the same release as v4.1, v4-1 or v4p1.
@@ -40,6 +41,41 @@ def state_dir():
     return base / "voxmasq"
 
 
+def remember_check(path, engine, model, ok):
+    """Share the last explicit check between CLI and Home without editing config.toml."""
+    try:
+        data = {"config": str(path.resolve()), "engine": engine, "model": model, "ok": ok}
+        atomic_write(state_dir() / "correction-check.json", json.dumps(data))
+    except OSError:
+        # A read-only state directory must not turn a successful check into a failure.
+        pass
+
+
+def last_check(path, engine, model):
+    """Return the matching check result, or None when no check is known."""
+    try:
+        data = json.loads((state_dir() / "correction-check.json").read_text())
+        if (
+            data["config"] == str(path.resolve())
+            and data["engine"] == engine
+            and data["model"] == model
+            and isinstance(data["ok"], bool)
+        ):
+            return data["ok"]
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    # The old wizard didn't write [correction]. Keep using the working default
+    # on upgrade, including for people who skipped the wizard.
+    if (
+        path == config_path()
+        and engine == "pi"
+        and model == ENGINES["pi"][0]
+        and (state_dir() / "first-run-done").exists()
+    ):
+        return True
+    return None
+
+
 def suggested_model(engine, listing):
     """For a newly selected Codex or Claude engine, prefer Terra or Sonnet."""
     available = [m["id"] for m in listing["models"] if m.get("listed", True)]
@@ -57,7 +93,6 @@ def suggested_model(engine, listing):
 @dataclass(frozen=True)
 class KeymasqSetup:
     installed: bool
-    profile: bool
     device: bool
 
 
@@ -67,7 +102,6 @@ def keymasq_setup():
 
     return KeymasqSetup(
         installed=shutil.which("keymasq") is not None,
-        profile=bool(keymasq.profile_names()),
         device=any(
             button.get("type") != "wheel"
             for _, buttons in keymasq.devices().values()

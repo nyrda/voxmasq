@@ -917,9 +917,9 @@ async def capture(socket, profile=None):
     and Error when Keymasq cannot listen."""
     loop = asyncio.get_running_loop()
     while True:
-        name = profile or next(iter(await asyncio.to_thread(profile_names)), None)
-        if name is None:
-            raise Error("Keymasq has no profile yet; set up your devices in Keymasq first")
+        # The session creates Default on first run. It may already know it
+        # before a profile file is visible here.
+        name = profile or next(iter(await asyncio.to_thread(profile_names)), "Default")
         started = loop.time()
         response = await request(
             socket,
