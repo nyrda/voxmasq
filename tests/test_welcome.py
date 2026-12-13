@@ -6,9 +6,35 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from voxmasq.config import Config
+from voxmasq import engines
+from voxmasq.config import ENGINES, Config
 from voxmasq.gui import strings
 from voxmasq.gui.state import Store
+
+
+async def available(engine, command, current):
+    models = {
+        "pi": engines.pi_entries(
+            [
+                {"id": "gpt-6.1-terra", "provider": "openai-codex", "name": "GPT-6.1 Terra"},
+                {"id": "claude-sonnet-5-5", "provider": "anthropic", "name": "Sonnet 5.5"},
+                {"id": "custom", "provider": "local", "name": "Other model"},
+            ]
+        ),
+        "codex": engines.codex_entries(
+            [{"model": "gpt-6.2-terra", "displayName": "GPT-6.2 Terra"}]
+        ),
+        "claude": engines.claude_entries(
+            [{"value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5"}]
+        ),
+    }
+    return {
+        "engine": engine,
+        "default": ENGINES[engine][0],
+        "models": engines.with_current(models[engine], current, engine),
+        "error": None,
+        "note": None,
+    }
 
 
 @pytest.fixture
@@ -25,6 +51,7 @@ def wizard(tmp_path, monkeypatch):
 
     Adw.init()
     monkeypatch.setattr(welcome, "qwen_worker", lambda: "/fake/worker")
+    monkeypatch.setattr(engines, "offered", available)
     monkeypatch.setattr(correction, "daemon_correction", AsyncMock(side_effect=AssertionError))
     check = AsyncMock(return_value={"error": None})
     monkeypatch.setattr(correction, "local_correction", check)
@@ -42,6 +69,7 @@ def wizard(tmp_path, monkeypatch):
         await asyncio.sleep(0)
         setup.current = setup.step_widgets.index(setup.correction)
         setup.refresh()
+        await asyncio.sleep(0)
         return setup, check
 
     return open_setup
@@ -59,10 +87,15 @@ async def test_selected_engine_is_checked_before_saving_and_can_retry(wizard):
     setup, check = await wizard()
     step = setup.correction
     step.engine.set_selected(step.installed.index("codex"))
+    assert not setup.next.get_sensitive()
+    await asyncio.sleep(0)
+    assert step.engine.get_subtitle() == "GPT-6.2 Terra"
+    assert not step.model.get_visible()
     check.assert_not_called()
     check.return_value = {"error": "Not logged in"}
     await advance(setup)
     assert check.call_args.args[0].value("correction", "engine") == "codex"
+    assert check.call_args.args[0].correction["model"] == "gpt-6.2-terra"
     assert setup.store.config.value("correction", "engine") == "pi"
     assert not setup.store.config_path.exists()
     assert step.error.get_visible() and "Not logged in" in step.error.get_label()
@@ -72,6 +105,55 @@ async def test_selected_engine_is_checked_before_saving_and_can_retry(wizard):
     assert setup.store.config.value("correction", "engine") == "codex"
     assert setup.current == setup.route[-1]
     assert check.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_pi_picker_and_check_use_the_same_model(wizard, monkeypatch):
+    from voxmasq.gui.picker import PickerDialog
+
+    setup, check = await wizard()
+    step = setup.correction
+    assert step.model.get_visible()
+    assert step.model.get_subtitle() == "GPT-6.1 Terra · openai-codex"
+    dialogs = []
+    monkeypatch.setattr(PickerDialog, "present", lambda dialog, parent: dialogs.append(dialog))
+    step.model.emit("activated")
+    (dialog,) = dialogs
+    await dialog.task
+    assert [item.value for item, _ in dialog.fixed] == [
+        "openai-codex/gpt-6.1-terra",
+        "anthropic/claude-sonnet-5-5",
+    ]
+    assert [item.value for item in dialog.items] == ["local/custom"]
+    dialog._pick("anthropic/claude-sonnet-5-5")
+    assert not setup.store.config_path.exists()
+    step.engine.set_selected(step.installed.index("claude"))
+    await asyncio.sleep(0)
+    assert step.engine.get_subtitle() == "Sonnet (latest) · Sonnet 5.5"
+    step.engine.set_selected(step.installed.index("pi"))
+    await asyncio.sleep(0)
+    assert step.model.get_subtitle() == "Sonnet 5.5 · anthropic"
+    check.assert_not_called()
+    await advance(setup)
+    assert check.call_args.args[0].correction["model"] == "anthropic/claude-sonnet-5-5"
+    assert setup.store.config.correction["model"] == "anthropic/claude-sonnet-5-5"
+
+
+@pytest.mark.asyncio
+async def test_pi_needs_a_choice_without_the_default_provider(wizard, monkeypatch):
+    async def no_chatgpt(*args):
+        data = await available(*args)
+        data["models"] = [m for m in data["models"] if m["provider"] != "openai-codex"]
+        return data
+
+    monkeypatch.setattr(engines, "offered", no_chatgpt)
+    setup, check = await wizard()
+    assert setup.correction.model.get_subtitle() == strings.MODEL_CHOOSE
+    assert not setup.next.get_sensitive()
+    setup.correction._pick_model("local/custom")
+    assert setup.next.get_sensitive()
+    assert setup.correction.model.get_subtitle() == "Other model · local"
+    check.assert_not_called()
 
 
 @pytest.mark.asyncio

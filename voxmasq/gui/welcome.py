@@ -20,6 +20,7 @@ from ..locations import qwen_worker
 from ..recording import CHECK_TEXT
 from . import aio, correction, strings, widgets
 from .keydialog import KeyForm, ProviderIntro
+from .picker import PickerRow
 from .pushtotalk import Capture, save
 from .transcription import PROVIDERS, provider_subtitle
 from .tryit import TryIt
@@ -415,9 +416,17 @@ class CorrectionStep(Gtk.Box):
         self.correct = radio_row(strings.SETUP_CORRECT, strings.SETUP_CORRECT_DETAIL, None)
         self.live = radio_row(strings.SETUP_LIVE, strings.SETUP_LIVE_DETAIL, self.correct.radio)
         self.engine = Adw.ComboRow(title=strings.CORRECTION_ENGINE)
+        self.model = PickerRow(strings.CORRECTION_MODEL, self._open_models)
+        self.model_key = None
+        self.listing = None
+        self.pi_choice = None
+        self.selected_model = None
         rows.append(self.correct)
         rows.append(self.engine)
+        rows.append(self.model)
         rows.append(self.live)
+        self.model_note = widgets.caption()
+        self.append(self.model_note)
         self.install = widgets.button(
             strings.SETUP_INSTALL_ENGINE,
             lambda: widgets.open_uri(self, doclinks.url(*doclinks.CORRECTION)),
@@ -455,6 +464,66 @@ class CorrectionStep(Gtk.Box):
             return self.installed[self.engine.get_selected()]
         return None
 
+    def _open_models(self):
+        _, command, _ = self.model_key
+        correction.model_picker(
+            "pi",
+            command,
+            self.selected_model,
+            listing=self.listing,
+            on_pick=self._pick_model,
+            setup=True,
+        ).present(self.welcome.window)
+
+    def _pick_model(self, value):
+        self.pi_choice = value
+        # A picker opened after a login failure may have obtained a fresh list.
+        if self.listing["error"]:
+            self.model_key = None
+        self._changed()
+
+    def _update_model(self, config):
+        engine = self._engine()
+        self.model.set_visible(engine == "pi")
+        self.model_note.set_visible(False)
+        self.engine.set_subtitle("")
+        if engine is None:
+            return
+        # A custom command and model belong to the configured engine only.
+        saved = config.correction if engine == config.value("correction", "engine") else {}
+        key = (engine, saved.get("command") or engine, saved.get("model"))
+        if self.model_key != key:
+            self.model_key = key
+            self.listing = None
+            self.selected_model = None
+
+            async def load():
+                listing = await engines.offered(*key)
+                if key == self.model_key:
+                    self.listing = listing
+                    self.welcome.refresh()
+
+            aio.spawn(load())
+        if self.listing is None:
+            label = strings.MODEL_LOADING.format(engine=strings.ENGINE_NAMES[engine])
+        else:
+            current = self.pi_choice if engine == "pi" and self.pi_choice else key[2]
+            self.selected_model = firstrun.suggested_model(engine, current, self.listing)
+            label = (
+                correction.model_name(self.listing, engine, self.selected_model)
+                if self.selected_model
+                else strings.MODEL_CHOOSE
+            )
+            note = self.listing["error"] or self.listing["note"]
+            if note:
+                self.model_note.set_label(note)
+                self.model_note.set_visible(True)
+        if engine == "pi":
+            self.model.show(label)
+            self.model.set_sensitive(self.listing is not None)
+        else:
+            self.engine.set_subtitle(widgets.escape(label))
+
     def _update_engines(self, store):
         found = correction.engines_found(store)
         installed = [name for name in strings.ENGINE_ORDER if found.get(name)]
@@ -487,6 +556,8 @@ class CorrectionStep(Gtk.Box):
         self._update_engines(store)
         checking = self.correct.radio.get_active()
         self.engine.set_visible(checking)
+        if self.welcome.step_widgets[self.welcome.current] is self:
+            self._update_model(store.config)
         self.install.set_visible(not self.installed or self.error.get_visible())
         backend = self.welcome.transcription.backend()
         if backend is None:
@@ -513,6 +584,7 @@ class CorrectionStep(Gtk.Box):
         return (
             self.installed is not None
             and store.config is not None
+            and (self._engine() is None or self.selected_model is not None)
             and not self.waiting.get_visible()
         )
 
@@ -528,8 +600,9 @@ class CorrectionStep(Gtk.Box):
         if engine is None:
             await store.change_correction(enabled=False)
             return True
+        choice = {"enabled": True, "engine": engine, "model": self.selected_model}
         try:
-            result = await correction.correct(store, CHECK_TEXT, try_engine=engine)
+            result = await correction.correct(store, CHECK_TEXT, candidate=choice)
             error = result.get("error")
         except (ValueError, RuntimeError, OSError) as exc:
             error = aio.message(exc)
@@ -539,7 +612,7 @@ class CorrectionStep(Gtk.Box):
             self.error.set_visible(True)
             self.without.set_visible(True)
             return False
-        await store.change_correction(enabled=True, engine=engine)
+        await store.change_correction(**choice)
         return True
 
 

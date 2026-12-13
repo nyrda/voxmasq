@@ -20,6 +20,17 @@ the main menu.
   suggests this when it finds no engine or you previously disabled correction.
   You can enable correction later on the **Correction** page.
 
+The wizard shows the model before you check it. It keeps an explicitly
+configured model. Otherwise, Codex uses the latest Terra it lists and Claude
+Code uses its Sonnet alias when available. You can change either model later
+on the **Correction** page.
+
+With **pi**, open **Model** to search by name or provider, browse the available
+models, or enter a model ID. The picker highlights tested options that pi
+lists. If the default ChatGPT model is unavailable and you have no saved
+choice, select a model before continuing. Voxmasq won't choose a different
+provider for you.
+
 One-pass models skip the engine choice and use the current correction setting.
 With **Try it** in focus, test your key without copying text or sending keys to
 another app. With correction on, try “Good morning, send” to preview both the

@@ -344,6 +344,13 @@ ENGINE_URLS = {
 # The order engines are listed in.
 ENGINE_ORDER = ("claude", "codex", "pi")
 CORRECTION_MODEL = "Model"
+MODEL_CHOOSE = "Choose a model"
+MODEL_BROWSE = "Browse all models"
+MODEL_RECOMMENDATIONS = {
+    "fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast": "Fastest tested",
+    "openai-codex/gpt-6.1-terra": "ChatGPT plan",
+    "anthropic/claude-sonnet-5-5": "High accuracy",
+}
 MODEL_DEFAULT = "Engine default"
 MODEL_DEFAULT_DETAIL = "{model}, Voxmasq’s choice for {engine}"
 MODEL_DEFAULT_ROW = "Engine default: {model}"

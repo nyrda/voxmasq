@@ -81,21 +81,65 @@ def model_name(listing, engine, model):
     entry = next((m for m in (listing or {}).get("models", []) if m["id"] == model), None)
     if entry is None:
         return engines.own_name(engine, model)
+    if engine == "claude" and entry.get("resolved"):
+        return f"{entry['name']} · {engines.own_name(engine, entry['resolved'])}"
     if entry["provider"] and engine == "pi":
         return f"{entry['name']} · {entry['provider']}"
     return entry["name"]
 
 
-async def correct(store, text, names=(), term_lists=(), *, try_engine=None):
+def model_picker(engine, command, current, *, listing, on_pick, setup=False):
+    """The same search, provider groups and manual ID field on both pages.
+    First run promotes a few available pi models instead of a generic default."""
+    name = strings.ENGINE_NAMES[engine]
+
+    def choices(data):
+        fixed, items = model_items(data, engine, current)
+        if setup:
+            fixed = [item for item in fixed if item.value != "default"]
+            by_id = {item.value: item for item in items}
+            for value, tag in strings.MODEL_RECOMMENDATIONS.items():
+                if item := by_id.pop(value, None):
+                    fixed.append(replace(item, tag=tag))
+            items = list(by_id.values())
+        return fixed, items
+
+    if (listing or {}).get("engine") != engine:
+        listing = {
+            "engine": engine,
+            "default": ENGINES[engine][0],
+            "models": engines.with_current([], current, engine),
+        }
+    fixed, _ = choices(listing)
+
+    async def load():
+        data = await engines.offered(engine, command, current)
+        top, items = choices(data)
+        return Loaded(items, data["error"] or data["note"], top)
+
+    return PickerDialog(
+        strings.CORRECTION_MODEL,
+        fixed=fixed,
+        load=load,
+        current=current if setup else current or "default",
+        near=None if setup else ENGINES[engine][0],
+        on_pick=on_pick,
+        loading=strings.MODEL_LOADING.format(engine=name),
+        other=(strings.MODEL_OTHER, strings.MODEL_OTHER_HINT.format(engine=name)),
+        list_title=strings.MODEL_BROWSE if setup else "",
+    )
+
+
+async def correct(store, text, names=(), term_lists=(), *, candidate=None):
     """Check a first-run choice before saving it. The daemon only knows the
     saved engine, so run an unsaved choice here, like a check without a daemon."""
-    if try_engine is None:
+    if candidate is None:
         result = await daemon_correction(store.config_path, text, names, term_lists)
         if result is not None:
             return result
         config = store.config
     else:
-        config = configure.set_correction(replace(store.config), engine=try_engine, enabled=True)
+        config = configure.set_correction(replace(store.config), **candidate)
 
     def run():
         # Both pages may check at once, and every run here shares the one Codex
@@ -235,41 +279,10 @@ class CorrectionPage(Adw.PreferencesPage):
     def _open_models(self):
         if self.store.config is None:
             return
-        engine, command, current = self._settings()
-        name = strings.ENGINE_NAMES.get(engine, engine)
-        listing = self.listing if self.listing and self.listing["engine"] == engine else None
-        if listing is None:
-            # Before the list comes, the configured model shows as configured.
-            models = (
-                [
-                    {
-                        "id": current,
-                        "name": engines.own_name(engine, current),
-                        "provider": "",
-                        "detail": current,
-                        "listed": False,
-                    }
-                ]
-                if current
-                else []
-            )
-            listing = {"engine": engine, "default": ENGINES[engine][0], "models": models}
-        fixed, _ = model_items(listing, engine, current)
-
-        async def load():
-            listing = await engines.offered(engine, command, current)
-            fixed, items = model_items(listing, engine, current)
-            return Loaded(items, listing["error"] or listing["note"], fixed)
-
-        PickerDialog(
-            strings.CORRECTION_MODEL,
-            fixed=fixed,
-            load=load,
-            current=current or "default",
-            near=ENGINES[engine][0],
+        model_picker(
+            *self._settings(),
+            listing=self.listing,
             on_pick=lambda value: self._change(model=value),
-            loading=strings.MODEL_LOADING.format(engine=name),
-            other=(strings.MODEL_OTHER, strings.MODEL_OTHER_HINT.format(engine=name)),
         ).present(self.window)
 
     def _pick_speed(self, *_):

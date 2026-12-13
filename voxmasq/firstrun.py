@@ -6,11 +6,13 @@ decide nothing about how they are shown.
 """
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import models
 from .backends import BACKENDS
+from .config import ENGINES
 from .locations import qwen_worker
 
 
@@ -45,6 +47,25 @@ def suggested_engine(config, installed):
         return None
     current = config.value("correction", "engine")
     return current if current in installed else installed[0]
+
+
+def suggested_model(engine, current, listing):
+    """Keep explicit choices. Never substitute a different pi provider just
+    because its model happens to be listed first."""
+    if current:
+        return current
+    available = [m["id"] for m in listing["models"] if m.get("listed", True)]
+    default = ENGINES[engine][0]
+    if engine == "pi":
+        return default if default in available else None
+    if engine == "codex":
+        terra = {
+            tuple(map(int, match.groups())): model
+            for model in available
+            if (match := re.fullmatch(r"gpt-(\d+)\.(\d+)-terra", model))
+        }
+        return terra[max(terra)] if terra else default
+    return "sonnet" if "sonnet" in available else default
 
 
 async def suggested_choice():

@@ -207,6 +207,22 @@ def test_first_run_suggests_an_installed_engine_or_live_typing(settings, install
     assert firstrun.suggested_engine(Config(correction=settings), installed) == expected
 
 
+@pytest.mark.parametrize(
+    "engine, current, ids, expected",
+    [
+        ("codex", None, ["gpt-6.9-terra", "gpt-6.10-terra", "gpt-7.0-astra"], "gpt-6.10-terra"),
+        ("codex", "custom", ["gpt-6.1-terra"], "custom"),
+        ("claude", None, ["opus", "sonnet"], "sonnet"),
+        ("claude", "claude-sonnet-5", ["sonnet"], "claude-sonnet-5"),
+        ("pi", None, ["fireworks/paid"], None),
+        ("pi", "custom/private", [], "custom/private"),
+    ],
+)
+def test_setup_uses_the_configured_model_or_an_available_default(engine, current, ids, expected):
+    listing = {"models": [{"id": name} for name in ids]}
+    assert firstrun.suggested_model(engine, current, listing) == expected
+
+
 def test_correction_reports_which_engines_are_installed(tmp_path, monkeypatch):
     from voxmasq import health
     from voxmasq.config import Config

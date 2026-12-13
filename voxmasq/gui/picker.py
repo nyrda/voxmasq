@@ -88,9 +88,12 @@ class PickerDialog(Adw.Dialog):
     (title, hint) of a field for a value typed by hand. The group holding `current`
     opens, or the one holding `near`, such as the default it stands for."""
 
-    def __init__(self, title, *, fixed, load, current, on_pick, loading, other=None, near=None):
+    def __init__(
+        self, title, *, fixed, load, current, on_pick, loading, other=None, near=None, list_title=""
+    ):
         super().__init__(title=title, content_width=520, content_height=640)
         self.current, self.on_pick, self.near = current, on_pick, near
+        self.list_title = list_title
         self.items = None
         self.searching = None
         self.current_row = None
@@ -226,7 +229,9 @@ class PickerDialog(Adw.Dialog):
         self._clear()
         query = self.search.get_text().strip()
         for item, row in self.fixed:
-            row.set_visible(not query or matches(query, item.title, item.subtitle, item.value))
+            row.set_visible(
+                not query or matches(query, item.title, item.subtitle, item.value, item.group)
+            )
         if not self.items:
             # The note says why, such as an engine that could not list.
             return
@@ -242,7 +247,7 @@ class PickerDialog(Adw.Dialog):
                 self._add(item_row(item, self.current, self._pick, self._shown))
             if len(found) > SHOWN:
                 self.list.set_description(strings.PICKER_MORE.format(count=len(found) - SHOWN))
-            elif not found:
+            elif not found and not any(row.get_visible() for _, row in self.fixed):
                 self.list.set_description(strings.PICKER_NONE)
                 self.list.set_visible(True)
         elif len(groups) == 1:
@@ -251,6 +256,7 @@ class PickerDialog(Adw.Dialog):
             for item in self.items:
                 self._add(item_row(item, self.current, self._pick, self._shown))
         else:
+            self.list.set_title(widgets.escape(self.list_title))
             for name in groups:
                 members = [item for item in self.items if item.group == name]
                 self._add(self._expander(name, members))
