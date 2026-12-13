@@ -5,7 +5,7 @@
 Voxmasq is a Linux streaming dictation app, shipped as an AppImage, packaged
 with Nix, AUR, DEB and RPM packages, or built from source with CMake, Cargo, and
 `python -m build`. It has a `voxmasq` CLI, a GTK 4 and libadwaita settings
-app run as `voxmasq gui` with a first run, and a `voxmasq.service` systemd
+app run as `voxmasq gui` with setup on Home, and a `voxmasq.service` systemd
 user service running `voxmasq daemon`. The AppImage installs itself per user without root, from
 its settings app or `--install`, and updates itself from signed releases.
 Keymasq is required: it delivers the text and runs the push-to-talk key,
@@ -87,12 +87,12 @@ for lifecycle and protocol details.
 - `voxmasq/cli.py`, `voxmasq/config.py`: CLI, setup, settings, and credentials.
 - `voxmasq/configure.py`, `voxmasq/firstrun.py`: the configuration changes the
   settings app makes and the CLI shares, such as keys checked with the
-  provider and instructions edited one table at a time, and the first run's
-  and Home's decisions, such as what the service needs.
+  provider and instructions edited one table at a time, and Home's setup
+  decisions, such as what the service needs.
 - `voxmasq/gui/`: the settings app. `state.py` is the store the pages read,
   kept current from the files, systemd, and one daemon subscription; `aio.py`
   runs asyncio on GLib's main loop; `strings.py` holds every text it shows;
-  one module per page, dialog, and the first run (`welcome.py`), `picker.py`
+  one module per page or dialog, `home.py` for the setup checklist, `picker.py`
   for the searchable model and microphone pickers, and
   `appimage.py` for the AppImage's install page and updates. Everything it
   does is also a CLI command.

@@ -7,7 +7,7 @@ pages from the backend descriptors. Links to the docs come from
 """
 
 APP_NAME = "Voxmasq"
-KEYMASQ_URL = "https://github.com/nyrda/keymasq"
+KEYMASQ_URL = "https://github.com/nyrda/keymasq#quick-start"
 WEBSITE = "https://github.com/nyrda/voxmasq"
 ISSUES = "https://github.com/nyrda/voxmasq/issues"
 
@@ -23,9 +23,22 @@ PICKER_COUNT = "{count} models"
 # Window and navigation
 HOME = "Home"
 HOME_STATUS = "Status"
+HOME_SETUP = "Set Up Voxmasq"
+HOME_GUIDE = "You can try dictation here before setting up a shortcut."
+HOME_SPEECH = "Choose a speech model"
+HOME_SPEECH_DETAIL = "Download a local model or connect a speech provider."
+HOME_CHOOSE = "Choose Model"
+HOME_DOWNLOAD_FAILED = "Couldn’t download {label}. {error}"
+HOME_SERVICE = "Run Voxmasq in the background to listen when you press your key."
+HOME_CORRECTION = "Correction and spoken instructions"
+HOME_CORRECTION_DETAIL = "Check your correction model or type live as you speak."
+HOME_ENGINE = "Set up pi, Claude Code or Codex, or type live without correction."
+HOME_LIVE = "Type Live"
+HOME_SETUP_BUTTON = "Set Up"
+HOME_CHECK_FAILED = "Check the selected model or turn correction off."
+HOME_CHECK_RETRY = "The last check failed. Dictation will still try to correct your words."
 TRANSCRIPTION = "Transcription"
 MENU_MAIN = "Main Menu"
-MENU_SETUP = "Set Up Again…"
 MENU_FOLDER = "Open Settings Folder"
 MENU_ABOUT = "About Voxmasq"
 CLOSE_HEADING = "Stop the download?"
@@ -37,13 +50,29 @@ CLOSE_KEEP = "Keep Open"
 CLOSE_STOP = "Stop and Close"
 
 # Keymasq
-KEYMASQ_MISSING = "Keymasq is not running"
-KEYMASQ_MISSING_DETAIL = "Voxmasq needs it to paste and type."
+KEYMASQ_MISSING = "Keymasq is not installed"
+KEYMASQ_STOPPED = "Keymasq is not running"
+KEYMASQ_MISSING_DETAIL = "Keymasq runs your shortcut and types or pastes into other apps."
+KEYMASQ_HOME = "Open Home for setup help."
+KEYMASQ_INSTALL = "Install Keymasq"
+KEYMASQ_START = "Start Keymasq"
+KEYMASQ_HOW = "How to Start"
+KEYMASQ_SERVICES = (
+    "On systemd, run the following in a terminal. Voxmasq checks again when you return."
+)
+KEYMASQ_SYSTEM = "sudo systemctl enable --now keymasqd"
+KEYMASQ_SESSION = "systemctl --user enable --now keymasq-session"
+KEYMASQ_GUIDE = "Installation Guide"
+KEYMASQ_CLOSE = "Close"
+KEYMASQ_ADD = "Add a device in Keymasq"
+KEYMASQ_ADD_DETAIL = (
+    "Click +, choose your keyboard, mouse or controller, then save its layout. No remapping needed."
+)
+KEYMASQ_APP = "Open Keymasq"
 KEYMASQ_DISCONNECTED = "Keymasq is not connected to its system service"
-KEYMASQ_DISCONNECTED_DETAIL = "Start keymasqd, the service Keymasq installs."
+KEYMASQ_DISCONNECTED_DETAIL = "Check that the system service keymasqd is running."
 KEYMASQ_CONNECTED = "Connected to Keymasq"
 KEYMASQ_GET = "Get Keymasq"
-KEYMASQ_CHECK = "Check Again"
 KEYMASQ_CHECKING = "Checking…"
 KEYMASQ_OPEN = "Open in Keymasq"
 KEYMASQ_OPEN_FAILED = "Keymasq could not be opened: {error}"
@@ -71,13 +100,12 @@ SERVICE_FAILED_TOAST = "The service could not be started: {error}"
 
 # Transcription, on Home and its page
 LOCAL_GROUP = "On this computer"
-LOCAL_DESCRIPTION = "Downloads a speech model once."
+LOCAL_RECOMMENDED = "Recommended for this computer · {detail}"
 LOCAL_ABOUT = (
     "Qwen3-ASR by Alibaba’s Qwen team. Runs offline, your audio never leaves your computer."
 )
 LOCAL_DOCS = "About local models"
 PROVIDER_GROUP = "With a provider"
-PROVIDER_DESCRIPTION = "Uses an API key or your Codex login."
 PROVIDER_ABOUT = (
     "Click a name for settings. Use the circle to choose where your audio goes. "
     "API charges or plan limits apply."
@@ -137,7 +165,6 @@ KEY_REMOVE_IN_USE = (
 )
 KEY_REMOVED = "{provider} key removed"
 TRANSCRIPTION_SAVED = "Transcription changed"
-TRANSCRIPTION_NO_MODEL = "No speech model yet"
 TRANSCRIPTION_NO_KEY = "{provider} needs a key"
 TRANSCRIPTION_NO_WORKER = "Local transcription is not installed"
 TRANSCRIPTION_LOADING = "Loading the speech model"
@@ -215,7 +242,9 @@ ENGINE_NAMES = {
 PTT_HOLD = "Push-to-talk: hold {key}"
 PTT_MISSING = "Push-to-talk is not set up"
 PTT_MISSING_DETAIL = "Choose a key to hold while you speak"
-PTT_SET_UP = "Set Up"
+PTT_SET_UP = "Choose Key"
+PTT_WAIT = "Push-to-talk"
+PTT_WAIT_DETAIL = "Set up Keymasq first to choose a key."
 PTT_CHANGE = "Change Key"
 PTT_ELSEWHERE = "In your own Keymasq profiles"
 PTT_DISABLED = "The Voxmasq profile is turned off in Keymasq"
@@ -225,7 +254,6 @@ PTT_QUESTION = "Which key do you want to hold while you speak?"
 PTT_KINDS = "A keyboard key, a mouse button, or a controller button."
 PTT_PRESS = "Press it now"
 PTT_AGAIN = "Press Another"
-PTT_CREATE = "Create Profile"
 PTT_SAVE = "Save"
 PTT_NOTE = (
     'Creates the "Voxmasq" profile in Keymasq, active in every app. Change it later in Keymasq.'
@@ -240,8 +268,13 @@ PTT_DIALOG_TITLE = "Push-to-Talk"
 
 # Try it
 TRY_TITLE = "Try it"
-TRY_HINT = "Hold your push-to-talk key and say something. Nothing is pasted."
-TRY_HINT_NO_KEY = "Hold the button and say something. Nothing is pasted."
+TRY_HINT = "Hold your key and say “Good morning”. Nothing is pasted."
+TRY_HINT_NO_KEY = "Hold the button and say “Good morning”. Nothing is pasted."
+TRY_SEND = "Say “Good morning, send” while holding your key or the button. Nothing is pasted."
+TRY_NO_KEY_SEND = "Hold the button and say “Good morning, send”. Nothing is pasted."
+TRY_NO_SPEECH = "Choose a working speech model to try dictation."
+TRY_PLAIN = "Hold the button to try transcription without correction. Nothing is pasted."
+TRY_HOSTED = "{provider} receives your audio."
 TRY_HOLD = "Hold to Talk"
 TRY_LISTENING = "Listening…"
 TRY_STARTING = "Starting…"
@@ -252,6 +285,7 @@ TRY_TAKEN = "Another program is trying dictations, such as voxmasq try. Close it
 TRY_FAILED = "Dictation failed: {error}"
 TRY_CANCELLED = "Dictation cancelled"
 TRY_NOTHING = "Nothing was recognized"
+TRY_ENTER = "Would {delivery} and press Enter"
 TRY_WOULD = "Would {delivery}"
 TRY_DELIVERY = {
     "paste": "paste it",
@@ -263,30 +297,6 @@ TRY_DELIVERY = {
 }
 TRY_CORRECTION_FAILED = "Correction failed, so this is the draft: {error}"
 TRY_WAIT_MODEL = "Waiting for the model download: {percent}"
-
-# First run
-SETUP_TITLE = "Set Up Voxmasq"
-SETUP_SKIP = "Skip"
-SETUP_BACK = "Back"
-SETUP_CONTINUE = "Continue"
-SETUP_CHECK_CONTINUE = "Check and Continue"
-SETUP_FINISH = "Finish"
-SETUP_STEPS = ("Keymasq", "Transcription", "Push-to-talk", "Try it")
-SETUP_KEYMASQ_FOUND = "Keymasq is running"
-SETUP_KEYMASQ_FOUND_DETAIL = (
-    "Voxmasq pastes and types through it, and Keymasq runs your push-to-talk key."
-)
-SETUP_KEYMASQ_MISSING = "Voxmasq needs Keymasq"
-SETUP_KEYMASQ_MISSING_DETAIL = (
-    "Keymasq pastes and types the text, and runs your push-to-talk key. "
-    "Install it and start it, then check again."
-)
-SETUP_KEYMASQ_DISCONNECTED_DETAIL = "The Keymasq session runs, but its system service keymasqd does not. Start it, then check again."
-SETUP_WHERE = "Where should speech be transcribed?"
-SETUP_PRESELECTED = "The download continues while you finish setup."
-SETUP_TRY_TITLE = "Try it"
-SETUP_SERVICE_STARTING = "Starting Voxmasq…"
-SETUP_SERVICE_FAILED = "Voxmasq could not be started: {error}"
 
 # Pages added after Home and Transcription
 CORRECTION = "Correction"
@@ -312,6 +322,13 @@ CORRECTION_SWITCH_DETAIL = (
 )
 CORRECTION_ENGINE = "Engine"
 CORRECTION_ENGINE_DETAIL = "Install one and log in to it. Voxmasq uses your login."
+CORRECTION_PRIVACY = (
+    "Your provider receives the draft, vocabulary hints, trigger phrases and prompts."
+)
+DEEPSEEK = "DeepSeek V4.1 Flash"
+DEEPSEEK_DETAIL = "Recommended for fast, accurate correction."
+DEEPSEEK_USE = "Use DeepSeek"
+DEEPSEEK_CHOOSE = "Choose…"
 ENGINE_INSTALLED = "Installed"
 ENGINE_MISSING = "Not installed"
 ENGINE_INSTALL = "How to install"
@@ -324,6 +341,7 @@ ENGINE_URLS = {
 ENGINE_ORDER = ("claude", "codex", "pi")
 CORRECTION_MODEL = "Model"
 MODEL_DEFAULT = "Engine default"
+MODEL_CHOOSE = "Choose a model available through pi."
 MODEL_DEFAULT_DETAIL = "{model}, Voxmasq’s choice for {engine}"
 MODEL_DEFAULT_ROW = "Engine default: {model}"
 MODEL_LOADING = "Asking {engine} for its models…"
@@ -333,10 +351,7 @@ CORRECTION_SPEED = "Speed"
 CORRECTION_SPEED_DETAIL = "OpenAI’s service tier. Faster tiers use more of your plan."
 SPEEDS = {"standard": "Standard", "fast": "Fast", "ultrafast": "Ultrafast"}
 CORRECTION_CHECK = "Check Correction"
-CORRECTION_CHECK_DETAIL = (
-    "Corrects a short sentence with {engine} and {model}. "
-    "Check it after you change the engine or the model."
-)
+CORRECTION_CHECK_DETAIL = "Send a sample to {model} through {engine}."
 CORRECTION_CHECK_BUTTON = "Check"
 CORRECTION_UNCHECKED = "Not checked yet"
 CORRECTION_UNCHECKED_DETAIL = "Takes a few seconds"

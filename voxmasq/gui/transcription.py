@@ -14,7 +14,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from .. import doclinks, models
+from .. import doclinks, firstrun, models
 from ..audio import levels, microphones
 from ..backends import BACKENDS, vercel
 from ..locations import qwen_worker
@@ -72,9 +72,8 @@ def choice_subtitle(choice, store, shown_on):
 def selected(store):
     """The setup or provider shown as chosen: a setup waiting for its download, else
     what the configuration selects."""
-    for entry in store.downloads.values():
-        if entry.running and entry.select is not None:
-            return entry.select
+    if entry := store.speech_download:
+        return entry.select
     config = store.config
     if config is None:
         return None
@@ -307,6 +306,8 @@ class TranscriptionPage(Adw.PreferencesPage):
         )
         self.add(local)
         self.choices = {}
+        self.recommended = None
+        self.probed = False
         if qwen_worker() is None:
             local.add(Adw.ActionRow(title=strings.LOCAL_UNAVAILABLE))
         else:
@@ -672,6 +673,14 @@ class TranscriptionPage(Adw.PreferencesPage):
     # cannot be read.
 
     def _mapped(self):
+        if self.choices and not self.probed:
+            self.probed = True
+
+            async def recommend():
+                self.recommended = await firstrun.suggested_choice()
+                self.update(self.store)
+
+            aio.spawn(recommend())
         self.meter_failed.clear()
         self.focus.watch()
         aio.spawn(self._load_microphones())
@@ -732,6 +741,13 @@ class TranscriptionPage(Adw.PreferencesPage):
             row.radio.set_active(current == choice)
             on = shown_on(choice.model, current, store)
             subtitle, progress = choice_subtitle(choice, store, on)
+            if (
+                choice == self.recommended
+                and current == "qwen-local"
+                and not progress
+                and not (store.recognition and store.recognition.ready)
+            ):
+                subtitle = strings.LOCAL_RECOMMENDED.format(detail=subtitle)
             row.set_subtitle(widgets.escape(subtitle))
             entry = store.downloads.get(choice.model)
             row.progress.set_visible(progress)

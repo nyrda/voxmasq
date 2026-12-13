@@ -238,7 +238,7 @@ through asyncio, never waiting on it:
   under Details. Installed already, it offers to open the installed Voxmasq,
   or to install this AppImage's version in its place. After an install, Open
   Voxmasq closes the window and starts the wrapper's `voxmasq gui`, which goes
-  on with the first run.
+  to Home for setup.
 - The installed AppImage runs `--check-update` once a day, also while the app
   stays open, and remembers when and what it found in
   `$XDG_STATE_HOME/voxmasq/appimage-update-check.json`, so a release found
@@ -275,7 +275,7 @@ runtime and the one before it.
 
 The installer refuses to replace a `~/.local/bin/voxmasq` it did not write,
 and leaves a unit or menu entry it did not write alone. It writes no
-superkey: the settings app's first run or `voxmasq push-to-talk set` does.
+superkey: **Choose Key** on Home or `voxmasq push-to-talk set` does.
 It points the superkeys Voxmasq wrote for another installation, such as a
 wheel or the loose AppImage, at the wrapper, the push-to-talk one and every
 instruction's own key, with `voxmasq push-to-talk refresh`. Each keeps its file

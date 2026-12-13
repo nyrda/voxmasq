@@ -12,6 +12,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Gtk
 
 from .. import client
+from ..backends import BACKENDS
 from . import aio, strings, widgets
 
 STATES = {
@@ -97,10 +98,11 @@ class TryIt(Gtk.Box):
             self.store.want_capture(wanted)
 
     def _press(self):
-        if not self.store.capture_armed or self.holding:
+        if not self.store.capture_armed or self.holding or not self.hold.get_sensitive():
             return
         self.holding = True
-        aio.spawn(client.request("start"), on_error=self._failed)
+        options = {"correction": False} if self.store.correction_pending else {}
+        aio.spawn(client.request("start", **options), on_error=self._failed)
 
     def _release(self):
         if not self.holding:
@@ -121,20 +123,35 @@ class TryIt(Gtk.Box):
 
     def update(self, store):
         self.set_narrow(getattr(self.window, "narrow", False))
-        bound = any(b.enabled for b in store.bindings)
-        self.hold.set_sensitive(store.capture_armed)
+        bound = store.keymasq_ready and any(b.enabled for b in store.bindings)
+        # A previous hosted backend can still be active during a local download.
+        switching = store.backend_status == "switching"
+        ready = store.speech_configured and not switching
+        self.hold.set_sensitive(store.capture_armed and (ready or self.holding))
         if store.daemon != "running":
             self.hint.set_label(strings.TRY_NOT_RUNNING)
         elif store.capture_error == "taken":
             self.hint.set_label(strings.TRY_TAKEN)
-        elif (store.recognition is None or not store.recognition.ready) and (
-            waiting := [d for d in store.downloading() if d.select is not None]
-        ):
+        elif downloading := store.speech_download:
             self.hint.set_label(
-                strings.TRY_WAIT_MODEL.format(percent=widgets.percent(waiting[0].share))
+                strings.TRY_WAIT_MODEL.format(percent=widgets.percent(downloading.share))
             )
+        elif switching and store.speech_configured:
+            self.hint.set_label(strings.TRANSCRIPTION_LOADING)
+        elif not ready or not store.config:
+            self.hint.set_label(strings.TRY_NO_SPEECH)
         elif self.recording is None:
-            self.hint.set_label(strings.TRY_HINT if bound else strings.TRY_HINT_NO_KEY)
+            send = store.config.instructions.get("send", {})
+            if store.correction_pending:
+                hint = strings.TRY_PLAIN
+            elif store.config.value("correction", "enabled") and "send" in send.get("say", ()):
+                hint = strings.TRY_SEND if bound else strings.TRY_NO_KEY_SEND
+            else:
+                hint = strings.TRY_HINT if bound else strings.TRY_HINT_NO_KEY
+            backend = BACKENDS[store.config.backend]
+            if backend.provider:
+                hint += " " + strings.TRY_HOSTED.format(provider=backend.provider)
+            self.hint.set_label(hint)
 
     def on_event(self, event):
         kind = event.get("event")
@@ -171,7 +188,10 @@ class TryIt(Gtk.Box):
         lines = []
         delivery = event.get("delivery") or {}
         if mode := delivery.get("mode"):
-            lines.append(strings.TRY_WOULD.format(delivery=strings.TRY_DELIVERY.get(mode, mode)))
+            template = strings.TRY_WOULD
+            if mode in ("paste", "type") and delivery.get("after") == "<enter>":
+                template = strings.TRY_ENTER
+            lines.append(template.format(delivery=strings.TRY_DELIVERY.get(mode, mode)))
         if error := (event.get("metrics") or {}).get("correction_error"):
             lines.append(strings.TRY_CORRECTION_FAILED.format(error=error))
         self._show_detail("\n".join(lines))

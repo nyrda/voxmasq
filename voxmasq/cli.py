@@ -12,7 +12,7 @@ from pathlib import Path
 
 import tomlkit
 
-from . import __version__, client, configure, engines, models
+from . import __version__, client, configure, engines, firstrun, models
 from .audio import levels, microphones
 from .backends import BACKENDS, model_name
 from .client import control
@@ -110,7 +110,7 @@ def parser():
         "setup", help="Configure Voxmasq in the terminal, then push-to-talk and the service"
     )
     s = sub.add_parser("gui", help="Open the settings app")
-    s.add_argument("--setup", action="store_true", help="Open its first run")
+    s.add_argument("--setup", action="store_true", help="Show setup and status on Home")
     k = sub.add_parser(
         "push-to-talk", help="Show or choose the key held to dictate, through Keymasq"
     ).add_subparsers(dest="action", required=True)
@@ -1069,8 +1069,22 @@ async def correct(config, path, text, names=(), as_json=False, term_lists=()):
 
 async def check_correction(config, path, as_json=False):
     started = time.monotonic()
-    result = await run_correction(config, path, CHECK_TEXT)
+    try:
+        result = await run_correction(config, path, CHECK_TEXT)
+    except (ValueError, RuntimeError, OSError, client.Error):
+        # A refused request has no report. Checks support disabled correction too.
+        await asyncio.to_thread(
+            firstrun.remember_check,
+            path,
+            config.value("correction", "engine"),
+            configure.correction_model(config),
+            False,
+        )
+        raise
     seconds = round(time.monotonic() - started, 3)
+    await asyncio.to_thread(
+        firstrun.remember_check, path, result["engine"], result["model"], not result["error"]
+    )
     hint = engines.advice(result["engine"], result["error"]) if result["error"] else None
     if as_json:
         print(json.dumps({"ok": not result["error"], "seconds": seconds, "advice": hint, **result}))
@@ -1363,8 +1377,8 @@ def show_output(config, path):
 
 
 async def setup_service():
-    """Start the service when it does not run, as the settings app's first run does."""
-    from . import firstrun, service
+    """Start the service when it does not run, as on Home."""
+    from . import service
 
     try:
         await control({"command": "status"})

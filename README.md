@@ -83,21 +83,23 @@ service. Voxmasq checks for [signed updates](docs/cli.md#appimage) daily.
 
 ## First run
 
-1. **Add your device in Keymasq.** Click **+**, choose your keyboard, mouse,
-   or controller, and save its layout. You can leave the keys as they are.
-2. **Open Voxmasq** from your app menu or run `voxmasq gui`. The setup wizard
-   helps you choose a speech model and a push-to-talk key. If you choose a
-   local model, wait for the download to finish before dictating.
-3. **Choose how to correct live drafts.** Click **Finish** to open settings.
-   Correction is on by default. On the **Correction** page,
-   [set up `pi`, Claude Code, or Codex](docs/correction.md#set-it-up) for
-   automatic edits and spoken instructions, or turn correction off to type
+Open **Voxmasq** from your app menu or run `voxmasq gui`. **Home** shows
+what’s ready and what still needs attention.
+
+1. **Choose a speech model.** Download a local model or connect a provider.
+   Back on **Home**, install or start the Voxmasq service if prompted.
+   Once the model is ready, you can use **Hold to Talk** to try dictation.
+2. **Choose a push-to-talk key.** If prompted, open Keymasq, click **+**,
+   choose your keyboard, mouse or controller, and save its layout. You can
+   leave the keys as they are. Back in Voxmasq, click **Choose Key**.
+3. **Choose how your words appear.** For automatic edits and spoken
+   instructions, [set up `pi`, Claude Code, or Codex](docs/correction.md#set-it-up)
+   and click **Check**. Choose **Type Live** to turn correction off and type
    as you speak. One-pass models handle correction themselves.
-4. **Test your key.** On **Home**, keep Voxmasq in focus, hold your key,
-   say “Good morning,” and release. The **Try it** panel shows the result
-   without pasting anything into another app.
-5. **Dictate in another app.** Switch to a text editor and try the same
-   phrase. Your words appear at the cursor.
+4. **Try it.** Keep **Home** in focus, hold your key and say “Good morning,
+   send” with correction on, or “Good morning” with live typing. Release to
+   see the result without sending anything to another app. Then switch to
+   a text editor and dictate “Good morning” to type it at the cursor.
 
 ![Voxmasq Home shows the active model, push-to-talk button, and corrected text in Try it](docs/images/settings-home.png)
 

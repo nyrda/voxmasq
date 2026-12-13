@@ -360,6 +360,7 @@ def claude_entries(models):
                 }
             )
             if resolved and resolved != value:
+                aliases[-1]["resolved"] = resolved
                 pinned.append(
                     {"id": resolved, "name": name, "provider": "Anthropic", "detail": detail}
                 )

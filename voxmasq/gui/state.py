@@ -71,7 +71,13 @@ class Download:
 
     @property
     def running(self):
-        return self.task is not None and not self.task.done() and not self.cancelling
+        # _download notifies the pages of a failure just before the task ends.
+        return (
+            not self.error
+            and self.task is not None
+            and not self.task.done()
+            and not self.cancelling
+        )
 
     @property
     def share(self):
@@ -88,6 +94,9 @@ class Store:
         self.daemon_error = None
         self.health = None
         self.keymasq = None
+        self.keymasq_setup = None
+        self.correction_check = firstrun.CorrectionCheck()
+        self._check_lock = asyncio.Lock()
         self.correction = None
         self.service_report = None
         self.service = None
@@ -213,6 +222,7 @@ class Store:
             config = self.config or await aio.blocking(Config)
             self.keymasq = await health.keymasq(config)
             self.correction = await aio.blocking(health.correction, config)
+        await self._read_check()
         try:
             self.service_report, reached = await service.status()
         except OSError as error:
@@ -229,6 +239,7 @@ class Store:
         self.models = await aio.blocking(
             lambda: {name: models.status(name, self.config) for name in models.MODELS}
         )
+        self.keymasq_setup = await aio.blocking(firstrun.keymasq_setup)
         self.bindings = await aio.blocking(keymasq.bindings)
         self.instruction_keys = await aio.blocking(keymasq.instruction_keys)
         try:
@@ -236,6 +247,70 @@ class Store:
             self.vocabulary_error = None
         except (OSError, ValueError) as error:
             self.vocabulary, self.vocabulary_error = None, aio.message(error)
+
+    @property
+    def backend_status(self):
+        """Ignore the previous backend's errors while the daemon changes models."""
+        backend = (self.health or {}).get("backend") or {}
+        if self.recognition and backend.get("name") and backend["name"] != self.recognition.backend:
+            return "switching"
+        return backend.get("status")
+
+    @property
+    def speech_download(self):
+        """Only a download selected for use should hold up the preview."""
+        return next((d for d in self.downloading() if d.select is not None), None)
+
+    @property
+    def speech_configured(self):
+        """A model that is still loading needs no further setup."""
+        return bool(
+            self.recognition
+            and self.recognition.ready
+            and not self.speech_download
+            and self.backend_status != "error"
+        )
+
+    @property
+    def keymasq_ready(self):
+        setup = self.keymasq_setup
+        return bool(
+            self.keymasq
+            and self.keymasq["reachable"]
+            and self.keymasq["connected"]
+            and setup
+            and setup.device
+        )
+
+    async def _read_check(self):
+        # Serialize just the state file and its in-memory copy. A poll that started
+        # before a check finished must never overwrite that check with an old read.
+        async with self._check_lock:
+            self.correction_check = await aio.blocking(
+                firstrun.last_check,
+                self.config_path,
+                self.correction["engine"],
+                self.correction["model"],
+            )
+
+    async def remember_check(self, engine, model, ok):
+        async with self._check_lock:
+            check = await aio.blocking(firstrun.remember_check, self.config_path, engine, model, ok)
+            report = self.correction
+            if report and (report["engine"], report["model"]) == (engine, model):
+                self.correction_check = check
+
+    @property
+    def correction_pending(self):
+        """A missing or unchecked default need not block a speech-only preview."""
+        report = self.correction
+        if not report or not report["enabled"] or report.get("one_pass"):
+            return False
+        return (
+            not report["found"]
+            or not self.config
+            or (not self.config.correction and not self.correction_check.established)
+        )
 
     @property
     def vocabulary_path(self):

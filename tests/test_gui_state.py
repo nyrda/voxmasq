@@ -4,11 +4,39 @@ import asyncio
 
 import pytest
 
+from voxmasq import firstrun
 from voxmasq.backends import BACKENDS, vercel
 from voxmasq.config import Config
+from voxmasq.gui import aio
 from voxmasq.gui.state import Store
 
 MODEL = "xai/grok-stt"
+
+
+@pytest.mark.asyncio
+async def test_poll_cannot_undo_a_new_correction_check(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    store = Store(tmp_path / "config.toml")
+    checked = ("pi", "provider/example")
+    store.correction = {"engine": checked[0], "model": checked[1]}
+    read, resume = asyncio.Event(), asyncio.Event()
+
+    async def pause_old_read(function, *args):
+        result = function(*args)
+        if function is firstrun.last_check:
+            read.set()
+            await resume.wait()
+        return result
+
+    monkeypatch.setattr(aio, "blocking", pause_old_read)
+    poll = asyncio.create_task(store._read_check())
+    await read.wait()
+    save = asyncio.create_task(store.remember_check(*checked, True))
+    await asyncio.sleep(0)
+    resume.set()
+    await asyncio.gather(poll, save)
+    assert store.correction_check.established
+    assert store.correction_check == firstrun.last_check(store.config_path, *checked)
 
 
 @pytest.mark.asyncio

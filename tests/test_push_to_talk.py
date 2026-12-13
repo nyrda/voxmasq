@@ -394,6 +394,19 @@ async def test_capture_asks_again_until_an_input_is_pressed(keymasq_config, tmp_
 
 
 @pytest.mark.asyncio
+async def test_capture_uses_session_default_before_a_profile_file_is_visible(
+    keymasq_config, tmp_path
+):
+    (keymasq_config / "profiles/Desktop.toml").unlink()
+    pressed = {"evdev": "btn_side", "hardware_id": "1532:00b4", "source": "mouse"}
+    replies = [(0, {"status": "ok", "events": [pressed]})]
+    async with Session(tmp_path / "session.sock", replies) as session:
+        target = await keymasq.capture(tmp_path / "session.sock")
+    assert session.requests[0]["profile_name"] == "Default"
+    assert keymasq.set_push_to_talk(target) == keymasq_config / "profiles/Voxmasq.toml"
+
+
+@pytest.mark.asyncio
 async def test_capture_reports_refusals_and_combinations(keymasq_config, tmp_path):
     chord = [
         {"evdev": "key_leftctrl", "hardware_id": "1532:00b4", "source": "if02"},

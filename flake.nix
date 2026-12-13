@@ -237,8 +237,15 @@
                     p.tomlkit
                     p.pytest
                     p.pytest-asyncio
+                    p.pygobject3
                   ]))
+                  pkgs.gobject-introspection
+                  pkgs.xvfb-run
                   pkgs.ruff
+                ];
+                buildInputs = [
+                  pkgs.gtk4
+                  pkgs.libadwaita
                 ];
               }
               ''
@@ -259,7 +266,9 @@
                 cp ${./scripts/latency.py} scripts/latency.py
                 chmod -R u+w voxmasq tests packaging native
                 ruff check voxmasq tests scripts
-                PYTHONPATH=$PWD pytest -q tests
+                # Exercise the GTK pages in the sandbox, without a desktop session.
+                export GDK_BACKEND=x11 GTK_A11Y=none GSETTINGS_BACKEND=memory VOXMASQ_TEST_GTK=1
+                PYTHONPATH=$PWD xvfb-run -a pytest -q tests
                 touch $out
               '';
           # The overlay's Rust tests run in its build. This adds rustfmt and clippy.

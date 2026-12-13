@@ -1,4 +1,4 @@
-"""The main window: a sidebar of pages, the Keymasq banner, and the first run.
+"""The main window: a sidebar of pages and the setup status on Home.
 
 A loose AppImage opens on the install page instead, until it is installed or the
 installed Voxmasq is opened."""
@@ -9,9 +9,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gio, Gtk
 
-from .. import __version__, appimage, firstrun, keymasq
+from .. import __version__, appimage, keymasq
 from . import aio, strings, widgets
 from .appimage import InstallPage, UpdatesDialog
 from .correction import CorrectionPage
@@ -20,7 +20,6 @@ from .instructions import InstructionsPage
 from .output import OutputPage
 from .transcription import TranscriptionPage
 from .vocabulary import VocabularyPage
-from .welcome import Welcome
 
 PAGES = (
     ("home", strings.HOME, "user-home-symbolic", HomePage),
@@ -33,7 +32,7 @@ PAGES = (
 
 
 class Window(Adw.ApplicationWindow):
-    def __init__(self, application, store, setup=False):
+    def __init__(self, application, store):
         super().__init__(application=application, title=strings.APP_NAME)
         self.set_default_size(880, 680)
         self.set_size_request(360, 480)
@@ -59,11 +58,10 @@ class Window(Adw.ApplicationWindow):
         breakpoint.connect("unapply", lambda *_: self._set_narrow(False))
         self.add_breakpoint(breakpoint)
 
-        self.welcome = None
         self._actions()
         self.connect("close-request", self._close_request)
         store.listen(self.update)
-        self.first = setup or firstrun.should_open(store.config_path)
+        self.connect("notify::is-active", lambda *_: self.is_active() and store.wake())
         self.install = None
         if store.appimage is not None:
             # Until the launcher says whether this AppImage is installed.
@@ -74,10 +72,8 @@ class Window(Adw.ApplicationWindow):
             self._open()
 
     def _open(self):
-        if self.first:
-            self.show_setup()
-        else:
-            self.stack.set_visible_child_name("main")
+        self.stack.set_visible_child_name("main")
+        self.show_page("home")
 
     # Layout
 
@@ -105,7 +101,6 @@ class Window(Adw.ApplicationWindow):
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
         menu = Gio.Menu()
-        menu.append(strings.MENU_SETUP, "win.setup")
         menu.append(strings.MENU_FOLDER, "win.folder")
         menu.append(strings.MENU_CONFIG, "win.config")
         if self.store.appimage is not None:
@@ -136,7 +131,6 @@ class Window(Adw.ApplicationWindow):
 
     def _actions(self):
         for name, callback in (
-            ("setup", lambda *_: self.show_setup()),
             ("folder", lambda *_: self._open_folder()),
             ("config", lambda *_: self._open_config()),
             ("about", lambda *_: self._about()),
@@ -161,22 +155,6 @@ class Window(Adw.ApplicationWindow):
                 self.sidebar.select_row(self.sidebar.get_row_at_index(index))
         self.split.set_show_content(True)
         self._update_banner(self.store)
-
-    def show_setup(self):
-        if self.welcome is not None:
-            self.stack.remove(self.welcome)
-        self.welcome = Welcome(self, self.store)
-        self.stack.add_named(self.welcome, "setup")
-        self.stack.set_visible_child_name("setup")
-
-    def finish_setup(self):
-        aio.spawn(aio.blocking(firstrun.mark_done))
-        self.stack.set_visible_child_name("main")
-        self.show_page("home")
-        if self.welcome is not None:
-            welcome, self.welcome = self.welcome, None
-            # Removed once the transition ended, which also releases its capture.
-            GLib.timeout_add(400, lambda: self.stack.remove(welcome) or False)
 
     def skip_install(self):
         if self.install is not None:
@@ -249,26 +227,19 @@ class Window(Adw.ApplicationWindow):
             or (report["reachable"] and report["connected"])
         ):
             self.banner.hide()
-        elif not report["reachable"]:
-            self.banner.show(
-                "missing",
-                strings.KEYMASQ_MISSING,
-                strings.KEYMASQ_MISSING_DETAIL,
-                [
-                    widgets.button(
-                        strings.KEYMASQ_GET,
-                        lambda: widgets.open_uri(self, strings.KEYMASQ_URL),
-                        link=True,
-                    ),
-                    widgets.button(strings.KEYMASQ_CHECK, store.wake),
-                ],
-            )
         else:
+            title = strings.KEYMASQ_DISCONNECTED
+            if not report["reachable"]:
+                title = (
+                    strings.KEYMASQ_STOPPED
+                    if store.keymasq_setup and store.keymasq_setup.installed
+                    else strings.KEYMASQ_MISSING
+                )
             self.banner.show(
-                "disconnected",
-                strings.KEYMASQ_DISCONNECTED,
-                strings.KEYMASQ_DISCONNECTED_DETAIL,
-                [widgets.button(strings.KEYMASQ_CHECK, store.wake)],
+                ("keymasq", title),
+                title,
+                strings.KEYMASQ_HOME,
+                [widgets.button(strings.HOME, lambda: self.show_page("home"))],
             )
 
     def update(self, store):

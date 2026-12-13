@@ -139,8 +139,8 @@ systemctl --user enable --now keymasq-session
 ```
 
 Follow [first run](../README.md#first-run) to add your device in Keymasq
-and choose your push-to-talk key in Voxmasq. The settings app starts the
-packaged user service. Local GPU inference needs your distribution's Vulkan
+and choose your push-to-talk key in Voxmasq. Click **Start** on **Home**
+if the packaged user service is stopped. Local GPU inference needs your distribution's Vulkan
 driver. No models or drivers are bundled.
 
 ## Update or remove

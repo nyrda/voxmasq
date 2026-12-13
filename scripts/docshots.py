@@ -355,6 +355,7 @@ def _serve(sock_path: Path, mode: str) -> int:
     transcription_mod.microphones = _fake_microphones
     transcription_mod.qwen_worker = lambda: Path("/usr/lib/voxmasq/qwen-live-worker")
     locations.qwen_worker = lambda: Path("/usr/lib/voxmasq/qwen-live-worker")
+    firstrun.qwen_worker = lambda: None
 
     async def _fake_levels(_mic):
         yield 0.42
@@ -383,7 +384,7 @@ def _serve(sock_path: Path, mode: str) -> int:
         ],
     }
 
-    async def _fake_offered(engine, command, current=None):
+    async def _fake_offered(engine, command=None, current=None):
         return fixture_listing
 
     engines.offered = _fake_offered
@@ -399,11 +400,13 @@ def _serve(sock_path: Path, mode: str) -> int:
     store.daemon = "running"
     store.service = firstrun.Service("running", None)
     store.keymasq = {"reachable": True, "connected": True, "version": "0.21.0"}
+    store.keymasq_setup = firstrun.KeymasqSetup(installed=True, device=True)
     store.recognition = firstrun.Recognition("qwen-local", models.CHOICES[0], True, None)
     store.health = {"backend": {"name": "qwen-local", "status": "loaded"}}
     store.correction = {
         "enabled": True,
         "engine": "pi",
+        "model": fixture_listing["default"],
         "found": True,
         "engines": {
             "pi": {"found": True},
@@ -505,8 +508,7 @@ def _serve(sock_path: Path, mode: str) -> int:
 
         def do_activate(self):
             if self.window is None:
-                self.window = Window(self, store, setup=False)
-                self.window.first = False
+                self.window = Window(self, store)
                 self.window.stack.set_visible_child_name("main")
                 self.window.pages.set_transition_duration(0)
                 self.window.set_resizable(False)
@@ -525,8 +527,8 @@ def _serve(sock_path: Path, mode: str) -> int:
                     "event": "result",
                     "captured": True,
                     "status": "completed",
-                    "text": "Bump the version to 0.2.0 in pyproject.toml and add a changelog entry.",
-                    "delivery": {"mode": "paste"},
+                    "text": "Good morning",
+                    "delivery": {"mode": "paste", "after": "<enter>"},
                     "metrics": {},
                 },
             )
@@ -547,7 +549,7 @@ def _serve(sock_path: Path, mode: str) -> int:
                 strings.CORRECTION_WORKS_DETAIL.format(
                     model="GPT-6.1 Terra · openai-codex",
                     seconds=0.9,
-                    text="Open the README and run pytest on the PipeWire module.",
+                    text="Can you send me the train tickets?",
                 ),
             )
 
