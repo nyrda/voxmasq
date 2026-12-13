@@ -294,7 +294,9 @@ SETUP_NO_ENGINE = "Install pi, Claude Code, or Codex for correction. You can do 
 SETUP_INSTALL_ENGINE = "How to set up correction"
 SETUP_AUDIO_LOCAL = "Audio stays on this device."
 SETUP_AUDIO_HOSTED = "{provider} receives your audio and any supported vocabulary hints."
-SETUP_ONE_PASS = "Correction uses the same request and includes your instruction phrases and prompts."
+SETUP_ONE_PASS = (
+    "Correction uses the same request and includes your instruction phrases and prompts."
+)
 SETUP_CHECK_PRIVACY = (
     "Your correction provider receives text, vocabulary hints, trigger phrases and prompts. "
     "The check uses a sample sentence."
@@ -346,8 +348,12 @@ ENGINE_ORDER = ("claude", "codex", "pi")
 CORRECTION_MODEL = "Model"
 MODEL_CHOOSE = "Choose a model"
 MODEL_BROWSE = "Browse all models"
+PI_DEEPSEEK = "fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast"
+SETUP_DEEPSEEK = "DeepSeek V4.1 Flash Ultra Fast on Fireworks"
+SETUP_DEEPSEEK_DETAIL = "Fastest in our tests (0.33 s median). Fireworks bills per use."
+SETUP_DEEPSEEK_SELECT = "Use DeepSeek"
 MODEL_RECOMMENDATIONS = {
-    "fireworks/accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast": "Fastest tested",
+    PI_DEEPSEEK: "Fastest tested",
     "openai-codex/gpt-6.1-terra": "ChatGPT plan",
     "anthropic/claude-sonnet-5-5": "High accuracy",
 }

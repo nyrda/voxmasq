@@ -114,6 +114,7 @@ async def test_pi_picker_and_check_use_the_same_model(wizard, monkeypatch):
     setup, check = await wizard()
     step = setup.correction
     assert step.model.get_visible()
+    assert not step.deepseek.get_visible()
     assert step.model.get_subtitle() == "GPT-6.1 Terra · openai-codex"
     dialogs = []
     monkeypatch.setattr(PickerDialog, "present", lambda dialog, parent: dialogs.append(dialog))
@@ -137,6 +138,48 @@ async def test_pi_picker_and_check_use_the_same_model(wizard, monkeypatch):
     await advance(setup)
     assert check.call_args.args[0].correction["model"] == "anthropic/claude-sonnet-5-5"
     assert setup.store.config.correction["model"] == "anthropic/claude-sonnet-5-5"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("saved", [None, "local/custom"])
+async def test_direct_fireworks_is_an_opt_in_suggestion_for_new_pi_users(
+    wizard, monkeypatch, saved
+):
+    async def with_fireworks(*args):
+        data = await available(*args)
+        data["models"] += engines.pi_entries(
+            [
+                {
+                    "provider": "fireworks",
+                    "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-ultrafast",
+                    "name": "DeepSeek V4.1 Flash Ultra Fast",
+                }
+            ]
+        )
+        return data
+
+    monkeypatch.setattr(engines, "offered", with_fireworks)
+    setup, check = await wizard()
+    step = setup.correction
+    assert step.selected_model == "openai-codex/gpt-6.1-terra"
+    assert step.deepseek.get_visible()
+    step.live.radio.set_active(True)
+    assert not step.deepseek.get_visible()
+    if saved:
+        setup.store.config.correction["model"] = saved
+    step.correct.radio.set_active(True)
+    await asyncio.sleep(0)
+    if not saved:
+        step.deepseek.get_activatable_widget().emit("clicked")
+        assert step.model.get_subtitle() == "DeepSeek V4.1 Flash Ultra Fast · fireworks"
+        assert step.model_note.get_visible()
+    assert not step.deepseek.get_visible()
+    check.assert_not_called()
+    assert not setup.store.config_path.exists()
+    await advance(setup)
+    expected = saved or strings.PI_DEEPSEEK
+    assert check.call_args.args[0].correction["model"] == expected
+    assert setup.store.config.correction["model"] == expected
 
 
 @pytest.mark.asyncio

@@ -417,6 +417,14 @@ class CorrectionStep(Gtk.Box):
         self.live = radio_row(strings.SETUP_LIVE, strings.SETUP_LIVE_DETAIL, self.correct.radio)
         self.engine = Adw.ComboRow(title=strings.CORRECTION_ENGINE)
         self.model = PickerRow(strings.CORRECTION_MODEL, self._open_models)
+        self.deepseek = Adw.ActionRow(
+            title=strings.SETUP_DEEPSEEK, subtitle=strings.SETUP_DEEPSEEK_DETAIL, visible=False
+        )
+        select = widgets.button(
+            strings.SETUP_DEEPSEEK_SELECT, lambda: self._pick_model(strings.PI_DEEPSEEK)
+        )
+        self.deepseek.add_suffix(select)
+        self.deepseek.set_activatable_widget(select)
         self.model_key = None
         self.listing = None
         self.pi_choice = None
@@ -424,6 +432,7 @@ class CorrectionStep(Gtk.Box):
         rows.append(self.correct)
         rows.append(self.engine)
         rows.append(self.model)
+        rows.append(self.deepseek)
         rows.append(self.live)
         self.model_note = widgets.caption()
         self.append(self.model_note)
@@ -488,6 +497,7 @@ class CorrectionStep(Gtk.Box):
         self.model_note.set_visible(False)
         self.engine.set_subtitle("")
         if engine is None:
+            self.deepseek.set_visible(False)
             return
         # A custom command and model belong to the configured engine only.
         saved = config.correction if engine == config.value("correction", "engine") else {}
@@ -504,6 +514,7 @@ class CorrectionStep(Gtk.Box):
                     self.welcome.refresh()
 
             aio.spawn(load())
+        offer_deepseek = False
         if self.listing is None:
             label = strings.MODEL_LOADING.format(engine=strings.ENGINE_NAMES[engine])
         else:
@@ -515,9 +526,18 @@ class CorrectionStep(Gtk.Box):
                 else strings.MODEL_CHOOSE
             )
             note = self.listing["error"] or self.listing["note"]
+            if engine == "pi" and not note:
+                if current == strings.PI_DEEPSEEK:
+                    note = strings.SETUP_DEEPSEEK_DETAIL
+                elif not current:
+                    offer_deepseek = any(
+                        m["id"] == strings.PI_DEEPSEEK and m.get("listed", True)
+                        for m in self.listing["models"]
+                    )
             if note:
                 self.model_note.set_label(note)
                 self.model_note.set_visible(True)
+        self.deepseek.set_visible(offer_deepseek)
         if engine == "pi":
             self.model.show(label)
             self.model.set_sensitive(self.listing is not None)

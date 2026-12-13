@@ -26,10 +26,13 @@ Code uses its Sonnet alias when available. You can change either model later
 on the **Correction** page.
 
 With **pi**, open **Model** to search by name or provider, browse the available
-models, or enter a model ID. The picker highlights tested options that pi
-lists. If the default ChatGPT model is unavailable and you have no saved
-choice, select a model before continuing. Voxmasq won't choose a different
-provider for you.
+models, or enter a model ID. If you haven't chosen a model and pi lists
+**DeepSeek V4.1 Flash Ultra Fast** directly through Fireworks, the wizard
+offers **Use DeepSeek**. It was [the fastest in our tests](benchmarks.md#correction-models)
+at a median of 0.33 seconds after you stop speaking. Fireworks bills per use.
+Selecting it sends nothing until **Check and Continue**. If the default
+ChatGPT model is unavailable and you have no saved choice, select a model
+before continuing. Voxmasq won't choose a different provider for you.
 
 One-pass models skip the engine choice and use the current correction setting.
 With **Try it** in focus, test your key without copying text or sending keys to
