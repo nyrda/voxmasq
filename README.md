@@ -157,24 +157,28 @@ uploads audio while you speak. Both return the finished text after you stop.
 
 ## Benchmarks
 
-With local GPU transcription and Sonnet 5.5 correction, Voxmasq took a
-median of **0.82 seconds** after key release to finish correcting the text
-and resolve spoken instructions.
+How much does correction help, and how long do you wait for it? We tested
+local GPU transcription with Sonnet 5.5 correction on English and German
+dictations from one speaker.
 
-**Accuracy.** Across 91 English and German dictations from one speaker,
-correction reduced the word error rate from **6.1% to 2.2%**. The share of
-dictations with both the right text and the right actions rose from
-**70% to 89%**.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/correction-impact-dark.svg">
+  <img alt="Correction raised fully correct dictations from 64 to 81 out of 91 and reduced word error rate from 6.1% to 2.2%. Across 62 replays, the median wait after key release was 0.12 seconds for the draft and 0.82 seconds for corrected text and actions." src="docs/images/correction-impact-light.svg">
+</picture>
 
-**Why streaming matters.** With streaming, the transcript of a 55-second
-recording was ready **0.37 seconds** after the audio ended. We ran the
-same model twice on an RX 7900 XT with correction off. One run started
-transcribing as the audio played. The other waited until the end.
+<details>
+<summary>How much time does streaming save?</summary>
+
+We ran the same model on an RX 7900 XT with correction off. For each
+recording, one run started transcribing as the audio played. The other
+waited until the end.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/streaming-wait-dark.svg">
   <img alt="Wait after 11, 33, and 55 seconds of speech with correction off. Streaming took 0.23, 0.24, and 0.37 seconds. Starting after recording took 1.67, 5.49, and 9.40 seconds." src="docs/images/streaming-wait-light.svg">
 </picture>
+
+</details>
 
 <details>
 <summary>Compare speech backends by accuracy, speed, and cost</summary>

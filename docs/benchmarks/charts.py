@@ -726,6 +726,62 @@ def models_chart():
     return width, height, "Correction models: accuracy, safety, speed, and API cost", "".join(parts)
 
 
+def correction_chart():
+    """Local GPU results, with one square per dictation and a shared time axis."""
+    row = next(r for r in BACKENDS["backends"] if r["label"] == "qwen-local (GPU)")
+    count = BACKENDS["recordings"]
+    before = round(count * row["draft_pass"] / 100)
+    after = round(count * row["corrected_pass"] / 100)
+    columns = 13
+    grid_height = 15 * ((count + columns - 1) // columns)
+    divider = 106 + grid_height
+    width = 760
+    parts = [
+        txt(24, 35, f"Correction got {after - before} more dictations right", 22, weight=700),
+        txt(24, 60, "Each square is one dictation. Color means the text and actions were both right.", 16, "muted"),
+    ]
+    for x, label, passed, wer, color in (
+        (24, "Draft", before, row["draft_wer"], "blue"),
+        (396, "Corrected", after, row["corrected_wer"], "green"),
+    ):
+        for i in range(count):
+            y, col = divmod(i, columns)
+            parts.append(rrect(x + col * 15, 83 + y * 15, 12, 12, 3, color if i < passed else "track"))
+        parts.extend(
+            [
+                txt(x + 210, 99, label, 17, weight=600),
+                txt(x + 208, 137, passed, 34, color, weight=700),
+                txt(x + 256, 137, f"of {count}", 17, "muted"),
+                txt(x + 210, 170, f"{wer:.1f}% word error rate", 14),
+            ]
+        )
+
+    left, span = 32, width - 64
+    y = divider + 98
+    parts.extend(
+        [
+            rrect(24, divider, width - 48, 1, 0, "border"),
+            txt(24, divider + 34, "After you release the key", 19, weight=700),
+            txt(width - 24, divider + 34, "Median of 62 replays", 15, "muted", "end"),
+            rrect(left, y - 4, span, 8, 4, "track"),
+            rrect(left, y - 4, span * row["text_ready_seconds"], 8, 4, "green"),
+            rrect(left, y - 4, span * row["final_draft_seconds"], 8, 4, "blue"),
+        ]
+    )
+    for label, seconds, color in (
+        ("Draft ready", row["final_draft_seconds"], "blue"),
+        ("Text and actions ready", row["text_ready_seconds"], "green"),
+    ):
+        x = left + seconds * span
+        parts.append(txt(x, y - 22, f"{label} · {seconds:.2f} s", 16, color, "middle", 650))
+        parts.append(rrect(x - 8, y - 8, 16, 16, 8, color, "surface", 3))
+    for i in range(5):
+        x = left + span * i / 4
+        parts.append(rrect(x, y + 9, 1, 6, 0, "border"))
+        parts.append(txt(x, y + 33, f"{i / 4:g} s", 13, "muted", "middle"))
+    return width, y + 54, "Local GPU transcription before and after correction", "".join(parts)
+
+
 def streaming_chart():
     runs = OCT09["streaming"]["runs"]
     width, pad = 760, 24
@@ -783,6 +839,7 @@ def streaming_chart():
 
 def main():
     charts = (
+        ("correction-impact", correction_chart),
         ("correction-backends", backends_chart),
         ("correction-models", models_chart),
         ("streaming-wait", streaming_chart),
