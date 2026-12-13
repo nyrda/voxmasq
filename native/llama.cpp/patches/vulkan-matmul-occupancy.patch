@@ -16,9 +16,9 @@
 -            return (uint32_t)configs.size() - 1;
 +            const uint32_t last = (uint32_t)configs.size() - 1;
 +            const uint32_t preferred = (m <= 64 || n <= 64) ? 1 : last;
-+            if (!rdna3 || !shader_core_count) return preferred;
++            if (!rdna3 || shader_core_count < 32) return preferred;
 +
-+            // Prefer smaller tiles on RDNA 3 when few workgroups would occupy the GPU.
++            // Prefer smaller tiles on larger RDNA 3 GPUs when few workgroups would occupy the GPU.
 +            auto tiles = [&](uint32_t index) {
 +                const auto & wg = configs[index].unaligned->wg_denoms;
 +                return CEIL_DIV(m, wg[0]) * CEIL_DIV(n, wg[1]);

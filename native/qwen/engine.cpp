@@ -252,6 +252,16 @@ Engine::Window Engine::encode(const float *samples, size_t count) {
 // Feeds items [begin, end) at their positions, mixing audio rows and text tokens in one batch.
 void Engine::process(const std::vector<Item> &items, size_t begin, size_t end, bool logits,
                      const std::vector<const Window *> &audio) {
+    // Feed a long leading text-only prefix separately so llama_batch_ext does not allocate
+    // dense float embeddings for thousands of vocabulary prompt tokens.
+    if (!audio.empty()) {
+        size_t text_end = begin;
+        while (text_end < end && items[text_end].first < 0) text_end++;
+        if (text_end < end && text_end - begin >= 128) {
+            process(items, begin, text_end, false, {});
+            begin = text_end;
+        }
+    }
     const size_t max_batch = llama_n_batch(ctx_);
     while (begin < end) {
         const size_t stop = std::min(end, begin + max_batch);
@@ -297,7 +307,12 @@ int Engine::decode(const std::vector<Item> &items, const std::vector<const Windo
 int Engine::feed_token(int token) {
     const size_t pos = fed_.size();
     fed_.push_back({-1, token});
-    process(fed_, pos, fed_.size(), true, {});
+    try {
+        process(fed_, pos, fed_.size(), true, {});
+    } catch (...) {
+        fed_.pop_back();
+        throw;
+    }
     return argmax();
 }
 
@@ -370,17 +385,19 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
         const double started = now();
         const int64_t total = base + (int64_t)local.size();
         // If the previous chunk already encoded all audio through EOF and finished
-        // cleanly at EOS, commit its remaining rolled-back tail without redoing work.
+        // cleanly at EOS without repeat-dropping, commit its rolled-back tail directly.
         if (eof && cursor >= total && last_eof_ready && last_cursor == cursor) {
             auto marker = std::find(raw.begin(), raw.end(), kAsrText);
             const size_t text_start = marker == raw.end() ? 0 : marker - raw.begin() + 1;
             const int n_text = (int)(raw.size() - text_start);
             commit_candidate(raw.data() + text_start, n_text, n_text);
+            const double elapsed = now() - started;
+            compute_seconds_ += elapsed;
             if (options_.trace) {
                 fprintf(stderr,
                         "{\"chunk\":%d,\"audio\":%.2f,\"step_sec\":0,\"final\":true,\"encode_ms\":0.0,\"prefill\":0,"
                         "\"reused\":%zu,\"prefill_ms\":0.0,\"generated\":0,\"decode_ms\":0.0,\"ms\":%.1f}\n",
-                        chunk_idx, cursor / (double)kSampleRate, fed_.size(), (now() - started) * 1e3);
+                        chunk_idx, cursor / (double)kSampleRate, fed_.size(), elapsed * 1e3);
             }
             break;
         }
@@ -518,7 +535,7 @@ std::string Engine::stream(LiveAudio &audio, const std::function<void(const std:
             }
         }
         last_cursor = cursor;
-        last_eof_ready = !is_final && !reset && (token == kEndOfText || token == kImEnd);
+        last_eof_ready = !is_final && !reset && dropped == 0 && (token == kEndOfText || token == kImEnd);
 
         const double finished = now();
         compute_seconds_ += finished - started;
