@@ -180,7 +180,9 @@ for lifecycle and protocol details.
 - `scripts/release-attach.sh`: attaches files to a tag's GitHub release,
   creating it first, for every release job.
 - `lab/nvidia/`: a NixOS test VM with one NVIDIA card, rented on Vast.ai, and
-  the checks run on it, `check.sh` and `nvml.py`. Its README records the
+  the checks run on it, `check.sh` and `nvml.py`. `nvidia-ab` with
+  `check-ab.sh` and `ab-report.py` measures a change against `main` on the same
+  card, and `rent.sh` runs a whole rental unattended. Its README records the
   procedure and each run.
 - `tests/`: pytest suite.
 - `docs/`, `examples/`: architecture, usage, the correction pass, benchmarks,

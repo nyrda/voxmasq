@@ -72,6 +72,39 @@ the instance and check that `vastai show instances` is empty.
 `nvidia-smi` of nixpkgs' 595.104.02 driver segfaulted in the dynamic loader on the first
 run. The driver itself worked.
 
+## Before and after
+
+To measure what a change does on NVIDIA, `nvidia-ab` installs the packages of
+`voxmasq-base` beside those of this checkout, under `/etc/voxmasq-lab/vulkan-base` and
+`cuda-base`, and `check-ab.sh` runs every sample through both builds of each package back
+to back on the same card. Odd passes start with the base and even ones with the change, so
+drift in the session hits both. `voxmasq-base` is `main` as locked in `flake.lock` and
+follows this checkout's nixpkgs, so the two differ only in Voxmasq. To compare against
+another commit, lock it before building, and restore `flake.lock` afterwards:
+
+    nix flake lock --override-input voxmasq-base "git+file://$(realpath ../..)?rev=<commit>"
+    nix build .#nixosConfigurations.nvidia-ab.config.system.build.toplevel
+
+The install then uploads both builds' workers, which made it take 11 to 19 minutes.
+`check-ab.sh` names its results `SETUP.{base,new}.SAMPLE.rPASS.{txt,err}` and skips the
+overlay steps. `ab-report.py` prints for each setup the median and p90 wait after stop
+before and after, the change in summed inference time, and the transcripts that differ:
+
+    python3 ab-report.py ~/.local/share/voxmasq-lab/<label>-<date>/results
+
+`rent.sh` does a whole rental without waiting on anyone, which keeps the rented time to the
+install and the checks: it creates the instance, arms the destroy timer, waits for SSH,
+installs, starts the check once the session is up, polls `steps.log`, copies the results
+to `~/.local/share/voxmasq-lab/<label>-<date>` and destroys the instance, also when a step
+fails. Several cards can run at once, each from its own `rent.sh`:
+
+    ./rent.sh rtx5060ti <offer> samples nvidia-ab check-ab.sh &
+    ./rent.sh rtx4060ti <offer> samples nvidia-ab check-ab.sh &
+
+Follow `driver.log` in the output folder, and check `vastai show instances` is empty
+afterwards. To find offers per card, search with each `gpu_name`, such as `RTX_5060_Ti`,
+`RTX_4060_Ti` or `RTX_5070`, and sort by `dph_total`.
+
 ## Runs
 
 2026-12-11, RTX 5060 Ti 16 GB (ASUS) in Manitoba at $0.135/h, driver 595.104.02 (open
@@ -83,13 +116,13 @@ the audio ended, against 0.15 s on an RX 7900 XT, and 1.7B took 2.8 GiB (Vulkan)
 3.0 GiB (CUDA) of the card's memory. The overlay drew on the Hyprland session on the card,
 and `voxmasq doctor` passed with both packages.
 
-2026-12-14, the llama.cpp worker changes before and after, on two cards rented at once:
-an RTX 5060 Ti 16 GB in Manitoba at $0.135/h (15 vCPUs) and an RTX 4060 Ti 16 GB in Spain
-at $0.136/h (11 vCPUs), driver 595.104.02. Each VM got the packages of `main` (27267bb)
-beside those of the change, and a variant of `check.sh` ran every sample through both in
-turn, 1.7B twice with each package and 0.6B once, without the overlay steps. The installs
-took 19 and 11 minutes, the checks 12 and 14, and both rentals about $0.14 in all. All
-70 transcripts matched between the two builds, both cards kept the original BF16 encoder
+2026-12-14, the llama.cpp worker changes before and after with `rent.sh`, `nvidia-ab` and
+`check-ab.sh`, on two cards rented at once: an RTX 5060 Ti 16 GB in Manitoba at $0.135/h
+(15 vCPUs) and an RTX 4060 Ti 16 GB in Spain at $0.136/h (11 vCPUs), driver 595.104.02.
+Each VM got the packages of `main` (27267bb) beside those of the change, and every sample
+ran through both in turn, 1.7B twice with each package and 0.6B once. The installs took 19
+and 11 minutes, the checks 12 and 14, and both rentals about $0.14 in all. All 70
+transcripts matched between the two builds, both cards kept the original BF16 encoder
 weights (`vulkaninfo` reports native BF16 and `NV_coopmat2`), and every setup finished
 sooner after stop with the change. With 1.7B the median wait went from 0.066 to 0.057 s
 (CUDA) and 0.091 to 0.079 s (Vulkan) on the RTX 5060 Ti, and from 0.130 to 0.112 s and
