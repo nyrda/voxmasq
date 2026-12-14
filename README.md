@@ -179,7 +179,7 @@ We scored the text and spoken instructions together. **Correction fixed
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/local-hardware-dark.svg">
-  <img alt="Local Qwen3-ASR wait after stop across desktop GPUs, Steam Deck, AMD Vega iGPU, and an 8-core CPU" src="docs/images/local-hardware-light.svg">
+  <img alt="Local Qwen3-ASR wait after stop across AMD, NVIDIA, and Intel desktop GPUs, Steam Deck, AMD Vega iGPU, and an 8-core CPU" src="docs/images/local-hardware-light.svg">
 </picture>
 
 </details>

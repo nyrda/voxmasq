@@ -960,7 +960,7 @@ def local_hardware_chart():
         txt(
             pad,
             footer_y + 12,
-            "GPUs timed locally on four public 39C3 excerpts (4 to 7 s, English and German, 160 ms real-time pacing). CPU timed on 91 recordings.",
+            "AMD and Intel GPUs timed on four public 39C3 excerpts (4 to 7 s, 160 ms pacing), NVIDIA on rented VMs (5 samples), CPU on 91 recordings.",
             10.5,
             "muted",
         )
@@ -969,7 +969,7 @@ def local_hardware_chart():
         txt(
             pad,
             footer_y + 28,
-            "RX 7900 XT also averaged 0.09 s median (0.16 s p90) on 91 dictations. Earlier RTX 5060 Ti check (Dec 11): 0.09 s Vulkan, 0.06 s CUDA.",
+            "Experimental CUDA package, 1.7B median: RTX 5060 Ti 0.06 s, RTX 4060 Ti 0.11 s. RX 7900 XT: 0.09 s median (0.16 s p90) on 91 dictations.",
             10.5,
             "muted",
         )

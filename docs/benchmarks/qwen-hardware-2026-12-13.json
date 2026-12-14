@@ -1,6 +1,12 @@
 {
  "date": "2026-12-13",
- "description": "Current qwen-local wait after stop across desktop GPUs, a handheld APU, an older integrated GPU, and a desktop CPU (correction off, llama.cpp fcac190). GPU rows were timed locally on each machine across four public 39C3 excerpts (4 to 7 s, English and German, 160 ms real-time pacing). The RX 7900 XT corpus row uses 91 natural-length dictations with no whole-second endings. CPU rows reuse the October 31 91-recording measurements.",
+ "description": "Current qwen-local wait after stop across desktop GPUs, a handheld APU, an older integrated GPU, and a desktop CPU (correction off, llama.cpp fcac190). AMD and Intel GPU rows were timed locally on each machine across four public 39C3 excerpts (4 to 7 s, English and German, 160 ms real-time pacing). NVIDIA rows were timed on rented VMs (see nvidia_lab). The RX 7900 XT corpus row uses 91 natural-length dictations with no whole-second endings. CPU rows reuse the October 31 91-recording measurements.",
+ "nvidia_lab": {
+  "date": "2026-12-14",
+  "description": "Vast.ai KVM VMs with the whole card passed through (lab/nvidia), NixOS with driver 595.104.02 (open module). Five samples through voxmasq demo at speaking pace (four 4 to 6 s English and German, and the 11 s public JFK sample), 1.7B twice and 0.6B once per package. models are the default Vulkan package and cuda the #qwen-cuda package. VRAM is the card's peak memory use above the idle desktop session.",
+  "rtx-5060-ti_host": "Ryzen 9 5950X host, 15 vCPUs",
+  "rtx-4060-ti_host": "Xeon E5-2687W v4 host, 11 vCPUs"
+ },
  "devices": [
   {
    "id": "rx-7900-xt",
@@ -36,6 +42,80 @@
     "talk55_median_seconds": 0.086,
     "talk54_4_median_seconds": 0.077,
     "talk30_median_seconds": 0.066
+   }
+  },
+  {
+   "id": "rtx-5060-ti",
+   "label": "NVIDIA RTX 5060 Ti",
+   "sub": "Blackwell desktop GPU · Vulkan",
+   "encoder": "BF16",
+   "tiles": "Upstream",
+   "recommended": "1.7B",
+   "date": "2026-12-14",
+   "models": {
+    "1.7b": {
+     "median_seconds": 0.079,
+     "p90_seconds": 0.169,
+     "vram_mib": 2825,
+     "runs": 10
+    },
+    "0.6b": {
+     "median_seconds": 0.059,
+     "p90_seconds": 0.062,
+     "vram_mib": 1411,
+     "runs": 5
+    }
+   },
+   "cuda": {
+    "1.7b": {
+     "median_seconds": 0.057,
+     "p90_seconds": 0.124,
+     "vram_mib": 3049,
+     "runs": 10
+    },
+    "0.6b": {
+     "median_seconds": 0.036,
+     "p90_seconds": 0.038,
+     "vram_mib": 1656,
+     "runs": 5
+    }
+   }
+  },
+  {
+   "id": "rtx-4060-ti",
+   "label": "NVIDIA RTX 4060 Ti",
+   "sub": "Ada desktop GPU · Vulkan",
+   "encoder": "BF16",
+   "tiles": "Upstream",
+   "recommended": "1.7B",
+   "date": "2026-12-14",
+   "models": {
+    "1.7b": {
+     "median_seconds": 0.149,
+     "p90_seconds": 0.261,
+     "vram_mib": 2831,
+     "runs": 10
+    },
+    "0.6b": {
+     "median_seconds": 0.132,
+     "p90_seconds": 0.151,
+     "vram_mib": 1417,
+     "runs": 5
+    }
+   },
+   "cuda": {
+    "1.7b": {
+     "median_seconds": 0.112,
+     "p90_seconds": 0.222,
+     "vram_mib": 2975,
+     "runs": 10
+    },
+    "0.6b": {
+     "median_seconds": 0.083,
+     "p90_seconds": 0.083,
+     "vram_mib": 1571,
+     "runs": 5
+    }
    }
   },
   {

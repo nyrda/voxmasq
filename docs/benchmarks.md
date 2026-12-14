@@ -93,27 +93,34 @@ English clips it drifted into German.
 ## Local hardware
 
 Local `qwen-local` adapts automatically to your GPU or CPU. Discrete desktop
-GPUs run the **1.7B** model near-instantly (~0.09 to 0.33 s after stop), while
+GPUs run the **1.7B** model near-instantly (~0.08 to 0.33 s after stop), while
 **0.6B** stays under half a second on handhelds and older AMD integrated GPUs
 and under a second on an 8-core desktop CPU.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/local-hardware-dark.svg">
-  <img alt="Local Qwen3-ASR wait after stop by hardware: RX 7900 XT 1.7B at 0.10 s median (0.12 s p90), Intel Arc A770 1.7B at 0.33 s and 0.6B at 0.19 s, Steam Deck 0.6B at 0.42 s and 1.7B at 0.85 s, AMD Radeon Vega iGPU 0.6B at 0.46 s and 1.7B at 1.16 s, and Ryzen 7 5800X3D CPU 0.6B at 0.74 s." src="images/local-hardware-light.svg">
+  <img alt="Local Qwen3-ASR wait after stop by hardware: RX 7900 XT 1.7B at 0.10 s median (0.12 s p90), NVIDIA RTX 5060 Ti 1.7B at 0.08 s and 0.6B at 0.06 s, NVIDIA RTX 4060 Ti 1.7B at 0.15 s and 0.6B at 0.13 s, Intel Arc A770 1.7B at 0.33 s and 0.6B at 0.19 s, Steam Deck 0.6B at 0.42 s and 1.7B at 0.85 s, AMD Radeon Vega iGPU 0.6B at 0.46 s and 1.7B at 1.16 s, and Ryzen 7 5800X3D CPU 0.6B at 0.74 s." src="images/local-hardware-light.svg">
 </picture>
 
 <details><summary>Per-device measurements, long recordings, and runtime paths</summary>
 
-All GPU rows below were timed locally on each machine across four public 39C3
-excerpts (4 to 7 s, English and German, 160 ms real-time pacing, correction
-off). The RX 7900 XT also ran the 91 natural-length recordings (no whole-second
-endings) at **0.09 s median / 0.16 s p90** and 30 to 55 s recordings at
-**0.07 to 0.09 s median** (`speech30`: 0.09 s, `talk55`: 0.09 s, `talk30`:
-0.07 s).
+AMD and Intel GPU rows below were timed locally on each machine across four
+public 39C3 excerpts (4 to 7 s, English and German, 160 ms real-time pacing,
+correction off). NVIDIA rows were timed on rented VMs with the card passed
+through ([lab/nvidia](../lab/nvidia/README.md), driver 595) on five samples (4
+to 11 s) at speaking pace, with the default Vulkan package and the experimental
+`#qwen-cuda` package. The RX 7900 XT also ran the 91 natural-length recordings
+(no whole-second endings) at **0.09 s median / 0.16 s p90** and 30 to 55 s
+recordings at **0.07 to 0.09 s median** (`speech30`: 0.09 s, `talk55`: 0.09 s,
+`talk30`: 0.07 s).
 
 | Hardware | Model | Wait after stop (med / p90) | VRAM / Peak RSS | Encoder path | Notes |
 | --- | --- | ---: | ---: | --- | --- |
 | AMD RX 7900 XT (RDNA 3) | 1.7B | 0.10 / 0.12 s | 2.8 GB / 141 MB | FP16 + RDNA 3 tiles | 0.09 / 0.16 s on 91 dictations |
+| NVIDIA RTX 5060 Ti (Blackwell) | 1.7B | 0.08 / 0.17 s | 2.8 GB / — | Original BF16 | CUDA: 0.06 / 0.12 s, 3.0 GB |
+| NVIDIA RTX 5060 Ti (Blackwell) | 0.6B | 0.06 / 0.06 s | 1.4 GB / — | Original BF16 | CUDA: 0.04 / 0.04 s, 1.6 GB |
+| NVIDIA RTX 4060 Ti (Ada) | 1.7B | 0.15 / 0.26 s | 2.8 GB / — | Original BF16 | CUDA: 0.11 / 0.22 s, 2.9 GB |
+| NVIDIA RTX 4060 Ti (Ada) | 0.6B | 0.13 / 0.15 s | 1.4 GB / — | Original BF16 | CUDA: 0.08 / 0.08 s, 1.5 GB |
 | Intel Arc A770 | 1.7B | 0.33 / 0.63 s | 2.8 GB / 130 MB | Original BF16 | 0.26 s median on 4-clip confirmation |
 | Intel Arc A770 | 0.6B | 0.19 / 0.37 s | 1.4 GB / — | Original BF16 | Recommended for lower VRAM |
 | Steam Deck (Van Gogh RDNA 2) | 0.6B | 0.42 / 0.63 s | shared | FP16 | Recommended on handheld APU |
@@ -121,7 +128,6 @@ endings) at **0.09 s median / 0.16 s p90** and 30 to 55 s recordings at
 | AMD Radeon Vega iGPU (4750U) | 0.6B | 0.46 / 0.69 s | shared | FP16 | Recommended on older iGPU |
 | AMD Radeon Vega iGPU (4750U) | 1.7B | 1.16 / 1.63 s | shared | FP16 | Adaptive multi-second steps |
 | Intel Arc A310 (low-profile) | 1.7B | 0.98 / 1.41 s | 2.8 GB / 115 MB | Original BF16 | Timed over SSH |
-| NVIDIA RTX 5060 Ti (Dec 11) | 1.7B | 0.09 s Vulkan / 0.06 s CUDA | 2.8 / 3.0 GB | Original BF16 | 5-sample lab run ([lab/nvidia](../lab/nvidia/README.md)) |
 | AMD Ryzen 7 5800X3D (CPU) | 0.6B | 0.74 / 1.31 s | none / 1.5 GB | Original BF16 | 8 cores, AVX2 (91 recordings) |
 
 [Run details](benchmarks/qwen-hardware-2026-12-13.json).

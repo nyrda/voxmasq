@@ -82,3 +82,16 @@ rentals cost $0.05 in all. Both packages transcribed all five samples on the GPU
 the audio ended, against 0.15 s on an RX 7900 XT, and 1.7B took 2.8 GiB (Vulkan) and
 3.0 GiB (CUDA) of the card's memory. The overlay drew on the Hyprland session on the card,
 and `voxmasq doctor` passed with both packages.
+
+2026-12-14, the llama.cpp worker changes before and after, on two cards rented at once:
+an RTX 5060 Ti 16 GB in Manitoba at $0.135/h (15 vCPUs) and an RTX 4060 Ti 16 GB in Spain
+at $0.136/h (11 vCPUs), driver 595.104.02. Each VM got the packages of `main` (27267bb)
+beside those of the change, and a variant of `check.sh` ran every sample through both in
+turn, 1.7B twice with each package and 0.6B once, without the overlay steps. The installs
+took 19 and 11 minutes, the checks 12 and 14, and both rentals about $0.14 in all. All
+70 transcripts matched between the two builds, both cards kept the original BF16 encoder
+weights (`vulkaninfo` reports native BF16 and `NV_coopmat2`), and every setup finished
+sooner after stop with the change. With 1.7B the median wait went from 0.066 to 0.057 s
+(CUDA) and 0.091 to 0.079 s (Vulkan) on the RTX 5060 Ti, and from 0.130 to 0.112 s and
+0.156 to 0.149 s on the RTX 4060 Ti, with 4 to 6% less GPU compute. The numbers are in
+[docs/benchmarks.md](../../docs/benchmarks.md#local-hardware).
