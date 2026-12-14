@@ -4,8 +4,9 @@
 # Usage: rent.sh LABEL OFFER SAMPLES_DIR [CONFIGURATION] [CHECK]
 #   CONFIGURATION is nvidia (default) or nvidia-ab, CHECK check.sh (default) or check-ab.sh.
 # Writes ~/.local/share/voxmasq-lab/LABEL-DATE: driver.log, create.json, stage0.log,
-# install.log, status (DONE or FAILED) and results/. Needs `vastai` with an API key and
-# ~/.ssh/id_ed25519.pub. Build the configuration first, so no rented time goes to building.
+# install.log, results/ and status, DONE when every step passed and otherwise FAILED with
+# the reason. Needs `vastai` with an API key and ~/.ssh/id_ed25519.pub. Build the
+# configuration first, so no rented time goes to building.
 set -u
 label=${1:?label} offer=${2:?offer id} samples=$(realpath "${3:?samples folder}")
 config=${4:-nvidia} check=${5:-check.sh}
@@ -25,7 +26,7 @@ vastai create instance "$offer" --image docker.io/vastai/kvm:ubuntu_cli_22.04-20
 id=$(python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); print(d["new_contract"] if d.get("success") else "")' "$out/create.json")
 if [ -z "$id" ]; then
   log "create failed"
-  echo FAILED >"$out/status"
+  echo "FAILED create" >"$out/status"
   exit 1
 fi
 # A forgotten or hung run stops billing after 75 minutes.
@@ -50,7 +51,7 @@ print(d.get("actual_status"), (d.get("public_ipaddr") or "").strip() or "-", p[0
     break
   fi
   case $state in exited | offline | failed)
-    echo FAILED >"$out/status"
+    echo "FAILED instance $state" >"$out/status"
     exit 1
     ;;
   esac
@@ -58,7 +59,7 @@ print(d.get("actual_status"), (d.get("public_ipaddr") or "").strip() or "-", p[0
 done
 if ! ssh "${ssh_options[@]}" -p "$port" root@"$address" 'lspci -nnk | grep -A3 -i nvidia; nproc; free -g' >"$out/stage0.log" 2>&1; then
   log "no ssh"
-  echo FAILED >"$out/status"
+  echo "FAILED no ssh" >"$out/status"
   exit 1
 fi
 log "ssh up $address:$port"
@@ -69,8 +70,13 @@ log "install start"
 (cd "$here" && nix run github:nix-community/nixos-anywhere -- --flake ".#$config" --extra-files "$keys" \
   --ssh-port "$port" --post-kexec-ssh-port "$port" --ssh-option Compression=yes \
   --ssh-option StrictHostKeyChecking=no --ssh-option UserKnownHostsFile=/dev/null root@"$address") >"$out/install.log" 2>&1
-log "install exit $?"
+installed=$?
 rm -rf "$keys"
+log "install exit $installed"
+if [ "$installed" -ne 0 ]; then
+  echo "FAILED install" >"$out/status"
+  exit 1
+fi
 
 # The checks need the Hyprland session on the card.
 for _ in $(seq 30); do
@@ -88,5 +94,15 @@ for _ in $(seq 150); do
   [ "$last" = "done" ] && break
 done
 scp "${ssh_options[@]}" -P "$port" -r lab@"$address":results "$out/" >/dev/null
-log "fetched $(find "$out/results" -type f | wc -l) files"
-echo DONE >"$out/status"
+log "fetched $(find "$out/results" -type f 2>/dev/null | wc -l) files"
+steps=$out/results/steps.log
+if [ ! -f "$steps" ]; then
+  echo "FAILED checks did not start" >"$out/status"
+elif [ "$(tail -n 1 "$steps")" != "done" ]; then
+  echo "FAILED checks did not finish in time" >"$out/status"
+elif grep -q '^fail ' "$steps"; then
+  echo "FAILED $(grep '^fail ' "$steps" | cut -d' ' -f2 | tr '\n' ' ')" >"$out/status"
+else
+  echo DONE >"$out/status"
+fi
+log "$(cat "$out/status")"

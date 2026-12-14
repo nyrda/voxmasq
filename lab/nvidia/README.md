@@ -101,7 +101,9 @@ fails. Several cards can run at once, each from its own `rent.sh`:
     ./rent.sh rtx5060ti <offer> samples nvidia-ab check-ab.sh &
     ./rent.sh rtx4060ti <offer> samples nvidia-ab check-ab.sh &
 
-Follow `driver.log` in the output folder, and check `vastai show instances` is empty
+Follow `driver.log` in the output folder. `status` there ends a rental with `DONE` when
+every step passed, or `FAILED` and the reason, such as the install, checks that did not
+finish in time or the names of failed steps. Check `vastai show instances` is empty
 afterwards. To find offers per card, search with each `gpu_name`, such as `RTX_5060_Ti`,
 `RTX_4060_Ti` or `RTX_5070`, and sort by `dph_total`.
 
