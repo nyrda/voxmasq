@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-12-15
 
 - `qwen-local` finishes dictations faster and uses less GPU compute without
   changing model files or VRAM usage. The worker now combines audio and text

@@ -622,8 +622,10 @@ async def test_command_line_settings_hold_through_configuration_commands(app):
 
 @pytest.fixture
 def watching(tmp_path, monkeypatch, request):
-    """A daemon over the files in tmp_path, and the notifications it shows. The settings
-    file is config.toml unless a test names another, as `voxmasq --config` can."""
+    """A daemon over the files in tmp_path, the notifications it shows, and a wait for
+    its watchers' first passes, which take what was saved during startup without a
+    notification. The settings file is config.toml unless a test names another, as
+    `voxmasq --config` can."""
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
     monkeypatch.setattr(BackendSpec, "create", lambda spec, config: FakeBackend())
     app = daemon.Daemon(
@@ -633,7 +635,28 @@ def watching(tmp_path, monkeypatch, request):
     save(app.config, app.path)
     shown = []
     monkeypatch.setattr(app.notifications, "show", lambda message, **_: shown.append(message))
-    return app, shown
+    watch, started, starting = app.watch, [], set()
+
+    async def watched(folder, suffix, label, apply, failed):
+        async def applied():
+            try:
+                return await apply()
+            finally:
+                starting.discard(label)
+
+        started.append(label)
+        starting.add(label)
+        try:
+            await watch(folder, suffix, label, applied, failed)
+        finally:
+            starting.discard(label)
+
+    monkeypatch.setattr(app, "watch", watched)
+
+    async def settled():
+        await until(lambda: started and not starting)
+
+    return app, shown, settled
 
 
 async def until(condition):
@@ -644,7 +667,7 @@ async def until(condition):
 
 @pytest.mark.asyncio
 async def test_saved_instructions_apply_without_restart(tmp_path, watching):
-    app, shown = watching
+    app, shown, settled = watching
 
     def instructions():
         return app.config.instructions
@@ -656,6 +679,8 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
     try:
         await until(lambda: "guild" in instructions())
         assert shown == []
+        # Every watcher's first pass is over, so the next change is announced.
+        await settled()
         # The file may be removed; it comes back with the shipped instructions.
         file.unlink()
         await until(lambda: "guild" not in instructions() and "translate" in instructions())
@@ -690,7 +715,7 @@ async def test_saved_instructions_apply_without_restart(tmp_path, watching):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("watching", ["config.toml", "voxmasq.conf"], indirect=True)
 async def test_saved_settings_apply_without_restart(tmp_path, watching):
-    app, shown = watching
+    app, shown, settled = watching
     backend, text = app.backend, app.path.read_text()
     # Saved after the configuration was read, before the watcher started.
     app.path.write_text(text + '\n[correction]\nengine = "claude"\n')
@@ -698,6 +723,8 @@ async def test_saved_settings_apply_without_restart(tmp_path, watching):
     try:
         await until(lambda: app.config.value("correction", "engine") == "claude")
         assert shown == []
+        # Every watcher's first pass is over, so the next change is announced.
+        await settled()
         # A correction change leaves the backend, and a model it loaded, alone.
         app.path.write_text(text + '\n[correction]\nengine = "claude"\ntimeout_seconds = 30\n')
         await until(lambda: app.config.value("correction", "timeout_seconds") == 30)
@@ -797,7 +824,7 @@ async def test_daemon_suggest_command(app, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_terms_folder_watcher_reports_reloads_and_errors(tmp_path, watching):
-    app, shown = watching
+    app, shown, _ = watching
     task = asyncio.create_task(app.run())
     try:
         await until(lambda: app.state == "idle" and app.snapshot()["reload"] is not None)
