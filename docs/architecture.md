@@ -118,6 +118,16 @@ baseline) as shared libraries from the worker directory only.
   cache prefix reuse, keeping the last 5 tokens open for revision. Communicates
   over a private `qwen-1` pipe protocol (`P` partial snapshots, `F` final, `D`
   done, bulleted UTF-8 spelling hints per recording).
+- **Vulkan tuning:** The encoder's own Vulkan device decides weight conversion
+  from its reported capabilities. On AMD Vulkan devices with FP16 enabled and no
+  native BF16 support (such as Vega, RDNA 1, RDNA 2, and RDNA 3, or any AMD
+  device whose driver or build lacks BF16), the loader converts BF16 encoder
+  weights to FP16 in memory without changing the model file. On AMD RDNA 3 and
+  RDNA 3.5 GPUs with at least 32 compute units, Vulkan matrix multiplications
+  across the worker (encoder and decoder) prefer smaller tiles when the default
+  tiles would leave too few workgroups to keep the GPU busy. AMD GPUs with
+  native BF16, Intel, NVIDIA, CUDA, and CPU keep original weight precision, and
+  all other GPUs keep upstream Vulkan tile scheduling.
 - **Lifecycle:** `--check-gpu` enumerates devices without loading weights. The
   worker loads lazily on first dictation, warms up on silence, stays loaded
   until `idle_timeout_seconds`, and is reaped on cancel, backend switch, or

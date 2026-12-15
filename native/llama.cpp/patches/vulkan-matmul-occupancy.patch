@@ -1,0 +1,30 @@
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -2847,13 +2847,23 @@
+             return 0;
+         };
+     } else {
+-        device->matmul_tile_selector = [](uint32_t m, uint32_t n, uint32_t /*k*/, uint32_t /*shader_core_count*/,
+-                                          const std::vector<vk_matmul_pipeline_pair>& configs) -> uint32_t {
++        const bool rdna3 = device->architecture == AMD_RDNA3;
++        device->matmul_tile_selector = [rdna3](uint32_t m, uint32_t n, uint32_t /*k*/, uint32_t shader_core_count,
++                                               const std::vector<vk_matmul_pipeline_pair>& configs) -> uint32_t {
+             if (configs.size() <= 1) return 0;
+             if (m <= 32 || n <= 32) return 0;
+             if (configs.size() == 2) return 1;
+-            if (m <= 64 || n <= 64) return 1;
+-            return (uint32_t)configs.size() - 1;
++            const uint32_t last = (uint32_t)configs.size() - 1;
++            const uint32_t preferred = (m <= 64 || n <= 64) ? 1 : last;
++            if (!rdna3 || shader_core_count < 32) return preferred;
++
++            // Prefer smaller tiles on larger RDNA 3 GPUs when few workgroups would occupy the GPU.
++            auto tiles = [&](uint32_t index) {
++                const auto & wg = configs[index].unaligned->wg_denoms;
++                return CEIL_DIV(m, wg[0]) * CEIL_DIV(n, wg[1]);
++            };
++            if (preferred == last && tiles(last) >= shader_core_count) return last;
++            return tiles(1) < shader_core_count / 2 ? 0 : 1;
+         };
+         device->matmul_id_tile_selector = device->matmul_tile_selector;
+     }

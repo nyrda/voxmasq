@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `qwen-local` finishes dictations faster and uses less GPU compute without
+  changing model files or VRAM usage. The worker now combines audio and text
+  into one prefill batch, reuses its decoder batch, and skips redundant
+  finalization passes when the last step already finished and no audio arrived
+  after it. On AMD Vulkan GPUs that support FP16 without native BF16 (such as
+  Vega, RDNA 1, RDNA 2, and RDNA 3), encoder weights convert to FP16 in memory
+  at load, and AMD RDNA 3 GPUs with at least 32 compute units pick smaller
+  Vulkan matmul tiles when default tiles would underfill the GPU.
 - Home now guides setup and troubleshooting in one place. Try speech
   recognition before setting up a shortcut, see when Keymasq needs a device,
   and choose live typing or a correction model from your installed engines.

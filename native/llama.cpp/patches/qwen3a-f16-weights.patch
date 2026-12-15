@@ -1,0 +1,88 @@
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -16216,11 +16216,25 @@
+     return devices[device];
+ }
+ 
++// Query the encoder's actual device without linking mtmd to the Vulkan module.
++static bool ggml_backend_vk_prefer_f16(ggml_backend_dev_t dev) {
++    auto * ctx = static_cast<ggml_backend_vk_device_context *>(dev->context);
++    const auto & device = ggml_vk_get_device(ctx->device);
++    return device->vendor_id == VK_VENDOR_ID_AMD && device->fp16 && !device->bf16 && !device->coopmat_bf16_support;
++}
++
++static void * ggml_backend_vk_get_proc_address(ggml_backend_reg_t, const char * name) {
++    if (strcmp(name, "ggml_backend_vk_prefer_f16") == 0) {
++        return reinterpret_cast<void *>(ggml_backend_vk_prefer_f16);
++    }
++    return nullptr;
++}
++
+ static const struct ggml_backend_reg_i ggml_backend_vk_reg_i = {
+     /* .get_name         = */ ggml_backend_vk_reg_get_name,
+     /* .get_device_count = */ ggml_backend_vk_reg_get_device_count,
+     /* .get_device       = */ ggml_backend_vk_reg_get_device,
+-    /* .get_proc_address = */ NULL,
++    /* .get_proc_address = */ ggml_backend_vk_get_proc_address,
+ };
+ 
+ ggml_backend_reg_t ggml_backend_vk_reg() {
+--- a/tools/mtmd/clip.cpp
++++ b/tools/mtmd/clip.cpp
+@@ -2224,6 +2224,16 @@
+             throw std::runtime_error(string_format("%s: failed to init ggml context\n", __func__));
+         }
+ 
++        bool prefer_f16 = false;
++        if (model.proj_type == PROJECTOR_TYPE_QWEN3A) {
++            ggml_backend_dev_t dev = ggml_backend_get_device(ctx_clip.backend);
++            using prefer_f16_fn = bool (*)(ggml_backend_dev_t);
++            auto query = reinterpret_cast<prefer_f16_fn>(ggml_backend_reg_get_proc_address(
++                ggml_backend_dev_backend_reg(dev), "ggml_backend_vk_prefer_f16"));
++            prefer_f16 = query && query(dev);
++            LOG_INF("%s: Qwen3-ASR encoder weights: %s\n", __func__, prefer_f16 ? "BF16 to FP16" : "original");
++        }
++
+         // helper function
+         std::unordered_set<std::string> loaded_tensor_names;
+         auto get_tensor = [&](const std::string & name, bool required = true) {
+@@ -2237,7 +2247,10 @@
+             }
+             if (cur) {
+                 tensors_to_load.push_back(cur);
+-                ggml_tensor * data_tensor = ggml_dup_tensor(ctx_clip.ctx_data.get(), cur);
++                const bool cast_f16 = prefer_f16 && cur->type == GGML_TYPE_BF16;
++                ggml_tensor * data_tensor = cast_f16
++                    ? ggml_new_tensor(ctx_clip.ctx_data.get(), GGML_TYPE_F16, ggml_n_dims(cur), cur->ne)
++                    : ggml_dup_tensor(ctx_clip.ctx_data.get(), cur);
+                 ggml_set_name(data_tensor, cur->name);
+                 loaded_tensor_names.insert(name);
+                 cur = data_tensor;
+@@ -3742,13 +3755,27 @@
+                         throw std::runtime_error(string_format("%s: failed to seek for tensor %s\n", __func__, t->name));
+                     }
+                     size_t num_bytes = ggml_nbytes(cur);
++                    const bool cast_f16 = t->type == GGML_TYPE_BF16 && cur->type == GGML_TYPE_F16;
++                    auto convert_bf16_to_f16 = [](void * dst, size_t n_bytes) {
++                        const int64_t n = (int64_t)(n_bytes / sizeof(uint16_t));
++                        auto * src = reinterpret_cast<const ggml_bf16_t *>(dst);
++                        auto * out = reinterpret_cast<ggml_fp16_t *>(dst);
++                        float tmp[4096];
++                        for (int64_t i = 0; i < n; i += 4096) {
++                            const int64_t chunk = std::min<int64_t>(4096, n - i);
++                            ggml_bf16_to_fp32_row(src + i, tmp, chunk);
++                            ggml_fp32_to_fp16_row(tmp, out + i, chunk);
++                        }
++                    };
+                     if (ggml_backend_buft_is_host(buft)) {
+                         // for the CPU and Metal backend, we can read directly into the tensor
+                         fin.read(reinterpret_cast<char *>(cur->data), num_bytes);
++                        if (cast_f16) convert_bf16_to_f16(cur->data, num_bytes);
+                     } else {
+                         // read into a temporary buffer first, then copy to device memory
+                         read_buf.resize(num_bytes);
+                         fin.read(reinterpret_cast<char *>(read_buf.data()), num_bytes);
++                        if (cast_f16) convert_bf16_to_f16(read_buf.data(), num_bytes);
+                         ggml_backend_tensor_set(cur, read_buf.data(), 0, num_bytes);
+                     }
+                     data_loaded += num_bytes;

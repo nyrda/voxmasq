@@ -43,7 +43,8 @@
           "voxmasq",
           "nixpkgs"
         ],
-        "voxmasq": "voxmasq"
+        "voxmasq": "voxmasq",
+        "voxmasq-base": "voxmasq-base"
       }
     },
     "voxmasq": {
@@ -59,6 +60,26 @@
         "type": "path"
       },
       "parent": []
+    },
+    "voxmasq-base": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797155880,
+        "narHash": "sha256-6f7nRGBLVEutkddfCe0sWLJLXrU6kLJpcK3lBka7GF0=",
+        "owner": "nyrda",
+        "repo": "voxmasq",
+        "rev": "27267bbf49eba9910e37ac32582cf6f2735e886c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nyrda",
+        "repo": "voxmasq",
+        "type": "github"
+      }
     }
   },
   "root": "root",

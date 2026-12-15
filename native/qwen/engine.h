@@ -12,6 +12,7 @@
 
 #include "ggml-backend.h"
 
+struct llama_batch_ext;
 struct llama_context;
 struct llama_model;
 struct llama_vocab;
@@ -94,6 +95,7 @@ private:
     Options options_;
     llama_model *model_ = nullptr;
     llama_context *ctx_ = nullptr;
+    llama_batch_ext *batch_ = nullptr;
     mtmd_context *mtmd_ = nullptr;
     const llama_vocab *vocab_ = nullptr;
     int n_embd_ = 0;

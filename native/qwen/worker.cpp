@@ -203,11 +203,11 @@ int main(int argc, char **argv) {
     fprintf(stderr, "qwen-live-worker: %s (%s)\n", ggml_backend_dev_name(options.device),
             ggml_backend_dev_description(options.device));
     event('L', std::to_string(seconds_since(started)));
-    // Warm up on silence of every length a step can encode, one to eight seconds,
-    // so the first recording meets no uncompiled shapes. The CPU compiles no
-    // shaders: one second checks the pipeline, and all eight took seconds.
+    // Warm up from the largest window down to one second so clip allocates its
+    // compute buffer once at peak size and compiles every shape. The CPU
+    // compiles no shaders: one second checks the pipeline, and all eight took seconds.
     try {
-        for (int seconds = 1; seconds <= (cpu ? 1 : 8); seconds++) {
+        for (int seconds = cpu ? 1 : 8; seconds >= 1; seconds--) {
             qasr::LiveAudio silence;
             std::vector<float> zeros((size_t)seconds * qasr::kSampleRate, 0.0f);
             silence.append(zeros.data(), zeros.size());
