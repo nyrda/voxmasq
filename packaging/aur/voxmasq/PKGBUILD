@@ -7,7 +7,7 @@
 # packaging/aur/README.md.
 
 pkgname=voxmasq
-pkgver=0.2.1rc1
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Streaming dictation for Linux with local Qwen3-ASR or hosted backends and an LLM correction pass'
 arch=('x86_64')
